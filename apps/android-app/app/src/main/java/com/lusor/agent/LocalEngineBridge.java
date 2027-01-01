@@ -32,6 +32,7 @@ public final class LocalEngineBridge {
     public static final int KEYCODE_DEL = InputInjector.KEYCODE_DEL;
     public static final int KEYCODE_APP_SWITCH = InputInjector.KEYCODE_APP_SWITCH;
     public static final int MAX_TYPE_CHARS = 4_096;
+    public static final int MAX_HUMANIZED_TYPE_CHARS = HumanizedMotion.MAX_HUMANIZED_TEXT_CHARS;
 
     public interface CharKeyMapper {
         boolean hasKeyEvents(char ch);
@@ -114,6 +115,10 @@ public final class LocalEngineBridge {
     public static ValidatedTap validateTap(Double count, Double intervalMs, Double holdMs) {
         TapGesture gesture = TapGesture.of(count, intervalMs, holdMs);
         return new ValidatedTap(gesture.count, gesture.intervalMs, gesture.holdMs);
+    }
+
+    public static boolean textTooLongForHumanize(int chars) {
+        return HumanizedMotion.textTooLongForHumanize(chars);
     }
 
     public static void validateDexTypeText(String text) {

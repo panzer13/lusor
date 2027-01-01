@@ -1,0 +1,162 @@
+---
+title: "Mastra"
+description: "通过 @mastra/mcp 的 MCPClient 以 Streamable HTTP MCP 将 Mastra 智能体连接到 Lusor，或使用 @mastra/core 的 createTool 封装 @lusor/sdk 调用。"
+---
+
+通过两种方式将 TypeScript Mastra 智能体连接到 Lusor：使用 `@mastra/mcp` 的 `MCPClient` 从 `https://mcp.lusor.ai/mcp` 加载 Lusor 的 27 个 API 密钥 MCP 工具，或使用 `createTool` 定义由 [`@lusor/sdk`](/zh/sdks/typescript) 支持的带类型 `@mastra/core` 工具。
+
+## 前提条件
+
+- Node.js 22.13.0 或更高版本（`@mastra/core` 1.x 和 `@mastra/mcp` 2.x 要求 `node >=22.13.0` 和 `zod >=4.2.0`）。
+- 从 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 获取 Lusor 工作区 API 密钥，并从密钥管理器或运行时环境加载为 `LUSOR_API_KEY`（不要将密钥写入 shell 历史记录、仓库文件或静态请求头）。参见[身份验证](/zh/authentication)。
+- 在 **Phones** 下至少连接一台手机（已配对的个人 iPhone 或 Android 手机，或 Cloud Android / Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)）。
+- 当你显式启用模型驱动的 `agent.generate()` 轮次时，在 `MASTRA_MODEL` 中设置所选的 Mastra 模型路由字符串（并在运行时环境中设置对应的提供商 API 密钥）。
+
+安装已发布的 npm 包：
+
+```bash
+npm install @mastra/core @mastra/mcp @lusor/sdk zod
+```
+
+从密钥管理器或服务器环境加载 `LUSOR_API_KEY`（仅在运行模型轮次时加载 `MASTRA_MODEL` 及提供商密钥）。
+
+## 方案 1：Streamable HTTP MCP（`@mastra/mcp` 的 `MCPClient`）
+
+传入 `url: new URL("https://mcp.lusor.ai/mcp")`，并在 `requestInit.headers` 中提供 Bearer 令牌。先调用 `await mcpClient.listTools()` 可在零模型费用、零 Lusor 额度消耗的情况下验证身份验证。在将工具传给 `Agent` 之前，将返回的工具过滤为最小只读允许列表（`lusor_list_phones` 和 `lusor_check_connection`），并将 `agent.generate()` 置于显式启用条件之后（`RUN_AGENT_TURN=1` 和 `MASTRA_MODEL`）。务必在 `finally` 块中调用 `await mcpClient.disconnect()`。
+
+```ts mastra-mcp.ts
+import { Agent } from "@mastra/core/agent";
+import { MCPClient } from "@mastra/mcp";
+
+const lusorApiKey = process.env.LUSOR_API_KEY?.trim();
+if (!lusorApiKey) {
+  throw new Error("Set LUSOR_API_KEY in your environment.");
+}
+
+const mcpClient = new MCPClient({
+  id: "lusor-mcp-client",
+  servers: {
+    lusor: {
+      url: new URL("https://mcp.lusor.ai/mcp"),
+      requestInit: {
+        headers: {
+          Authorization: `Bearer ${lusorApiKey}`,
+        },
+      },
+    },
+  },
+});
+
+try {
+  // Deterministic check with zero model or Lusor credit spend
+  const mcpTools = await mcpClient.listTools();
+  console.log("Loaded Lusor MCP tools:", Object.keys(mcpTools).length);
+
+  const readOnlyTools = Object.fromEntries(
+    Object.entries(mcpTools).filter(
+      ([name]) =>
+        name.endsWith("lusor_list_phones") || name.endsWith("lusor_check_connection"),
+    ),
+  );
+
+  const model = process.env.MASTRA_MODEL?.trim();
+  if (process.env.RUN_AGENT_TURN === "1" && model) {
+    const agent = new Agent({
+      id: "lusor-mobile-agent",
+      name: "Lusor Mobile Agent",
+      instructions:
+        "Use Lusor MCP tools to inspect phones and report concise, verified answers.",
+      model,
+      tools: readOnlyTools,
+    });
+    const response = await agent.generate(
+      "Call lusor_list_phones without opening any app.",
+    );
+    console.log(response.text);
+  }
+} finally {
+  await mcpClient.disconnect();
+}
+```
+
+### 静态 `listTools()` 与按请求 `listToolsets()`
+
+- 当单个服务器级 Lusor 工作区为智能体提供服务时，使用 `await mcpClient.listTools()`，并过滤为仅包含该智能体所需的精确工具。
+- 当每个调用方自带工作区密钥时，在请求处理程序内使用 `await userMcpClient.listToolsets()`，将 `{ toolsets }` 传入 `agent.generate(prompt, { toolsets })`，并在 `finally` 中调用 `await userMcpClient.disconnect()`。
+
+通过远程 MCP，`lusor_agent` 接受 `phone_id`、`prompt`、可选的 `schema`、可选的 `wait_seconds`（最大 `50`）以及可选的 `max_duration_seconds`。远程 MCP 的 `lusor_agent` 不接受 `maxCredits`。它返回 `id` 和 `status`（进行中时为 `started`、`queued`、`running` 或 `executing`）。完成后，`status` 为 `completed`，并带有 `result`、可选的 `data`（仅在设置了 `schema` 且返回了数据时）以及可选的 `recording.urls`（仅在录制可用时；这两个字段并非总会返回）。使用相同的 `id` 和 `wait_seconds: 50` 轮询 `lusor_agent_status`，直到 `status` 进入终态（`completed`、`failed` 或 `cancelled`）或 `awaiting_human`。切勿再次调用 `lusor_agent` 作为轮询。
+
+## 方案 2：使用 `@lusor/sdk` 的带类型 `@mastra/core` `createTool`
+
+当你需要严格的 `inputSchema` 和 `outputSchema` 校验、显式指定 `LUSOR_DEVICE_ID` 目标，或对 `lusor.agent()` 设置 `maxCredits` 支出上限时，使用 `createTool` 封装特定的 `@lusor/sdk` 方法。在下面的 schema 中，`app://settings/general/about` 读取英文 iPhone 上的设置；在 Android 或其他语言环境下，请替换为与手机匹配的地址。
+
+```ts lusor-tool.ts
+import Lusor from "@lusor/sdk";
+import { createTool } from "@mastra/core/tools";
+import { z } from "zod";
+
+const lusorApiKey = process.env.LUSOR_API_KEY?.trim();
+if (!lusorApiKey) {
+  throw new Error("Set LUSOR_API_KEY in your environment.");
+}
+
+const lusor = new Lusor({ apiKey: lusorApiKey });
+const deviceId = process.env.LUSOR_DEVICE_ID?.trim();
+
+export const scrapeAppScreenTool = createTool({
+  id: "lusor-sdk-scrape",
+  description: "Read a mobile app screen via @lusor/sdk and return Markdown.",
+  inputSchema: z.object({
+    url: z
+      .string()
+      .min(1)
+      .describe(
+        "App address (for example app://settings/general/about on an English-language iPhone; on Android or other languages, substitute an address that matches the phone)",
+      ),
+    maxScreens: z.number().int().min(1).max(50).optional(),
+  }),
+  outputSchema: z.object({
+    url: z.string(),
+    markdown: z.string().nullable(),
+  }),
+  execute: async (input) => {
+    const doc = await lusor.scrape(input.url, {
+      formats: ["markdown"],
+      ...(deviceId ? { device: deviceId } : {}),
+      ...(typeof input.maxScreens === "number" ? { maxScreens: input.maxScreens } : {}),
+    });
+    return {
+      url: doc.metadata?.url ?? input.url,
+      markdown: doc.markdown ?? null,
+    };
+  },
+});
+```
+
+可以在 `Agent` 上单独挂载 `scrapeAppScreenTool`，也可以通过传入 `tools: { ...readOnlyTools, scrapeAppScreenTool }` 将其与过滤后的只读 MCP 工具组合使用。在智能体轮次之前运行 `await lusor.devices.list()`，可进行零额度的工作区检查。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复 |
+| --- | --- | --- |
+| `MCPClient` 拒绝 `url` | 传入的是原始字符串而非 `URL` 实例 | 在 `servers.lusor` 中传入 `url: new URL("https://mcp.lusor.ai/mcp")`。 |
+| `listTools()` 或 `listToolsets()` 返回 `401` | `LUSOR_API_KEY` 缺失或已撤销 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 下验证 `LUSOR_API_KEY`，并在 `requestInit.headers` 中发送 `Authorization: Bearer`。 |
+| 进程或服务器泄漏打开的连接 | 未调用 `mcpClient.disconnect()` | 务必在 `finally` 块中调用 `await mcpClient.disconnect()`。 |
+| `createTool` 中出现 `400 device_required` | 存在多台手机且省略了 `device` | 从 `await lusor.devices.list()` 读取手机 id，并在运行时环境中设置 `LUSOR_DEVICE_ID`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="TypeScript SDK" icon="code" href="/zh/sdks/typescript">
+    查看所有 @lusor/sdk 方法、交互会话和设备管理。
+  </Card>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具和 OAuth 权限。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    从应用屏幕提取 Markdown、结构化 JSON 和截图。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    为 REST 和 @lusor/sdk 智能体运行设置 maxCredits 支出上限，并查看手机安全边界。
+  </Card>
+</CardGroup>

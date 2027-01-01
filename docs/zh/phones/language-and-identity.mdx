@@ -1,0 +1,127 @@
+---
+title: "语言与身份"
+description: "更改 Lusor Phone 的系统语言、应用读取的设备身份以及广告 ID。"
+---
+
+这些路由用于更改 Lusor Phone 向应用呈现自身的方式。它们仅适用于 Lusor Phone。其他任何手机都会返回 `409 not_managed_phone`。
+
+API 密钥可以在其自身工作区中执行这些更改。在应用中，管理员和成员可以执行。
+
+## 更改如何生效
+
+这里的每项更改都遵循相同流程：
+
+1. `PUT` 或 `POST` 立即返回 `202`，并带有 `state: "pending"`。
+2. 读取对应的 `GET`，直到 `state` 变为 `applied` 或 `failed`。
+
+| 字段 | 含义 |
+| --- | --- |
+| `state` | 更改应用期间为 `pending`，之后为 `applied`、`failed` 或 `unknown`。如果从未进行过更改，则为 `null`。 |
+| `error` | 更改未能应用的原因。`phone_not_ready`、`phone_offline`、`task_failed` 和 `device_busy` 表示更改失败且没有任何变化：再次发送即可重试。`task_unconfirmed` 和 `dispatch_unconfirmed` 与 `unknown` 一同出现。 |
+| `inProgress` | 某项更改仍在应用时为 `language`、`identity` 或 `ad_id_reset`，否则为 `null`。 |
+
+同一时间只运行一项更改。在另一项更改完成之前，新的更改会被拒绝并返回 `409 phone_busy`。
+
+`unknown` 表示手机可能已接受该更改，也可能没有。在支持团队解决之前，后续更改会被拒绝并返回 `phone_busy`，因此不可逆的广告 ID 重置绝不会被意外重复。如果遇到这种情况，请联系支持团队。
+
+`GET` 路由报告的值是手机实际收到的值。`failed` 或 `unknown` 的更改不会改变这些值。
+
+## 语言
+
+`PUT …/language` 设置手机的系统语言，并可选设置其地区。
+
+| 字段 | 含义 |
+| --- | --- |
+| `language` | ISO 639 语言代码，例如 `de`。必填。 |
+| `country` | ISO 3166-1 两位地区代码，例如 `DE`。可选。 |
+
+<CodeGroup>
+
+```bash cURL
+curl -X PUT https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/language \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "language": "de", "country": "DE" }'
+```
+
+```python Python
+import os, time, requests
+
+BASE = f"https://api.lusor.ai/v1/workspaces/{os.environ['WS']}/devices/{os.environ['DEVICE']}"
+H = {"X-Api-Key": os.environ["LUSOR_API_KEY"]}
+
+requests.put(f"{BASE}/language", headers=H, json={"language": "de", "country": "DE"})
+while True:
+    lang = requests.get(f"{BASE}/language", headers=H).json()["data"]
+    if lang["state"] != "pending":
+        break
+    time.sleep(5)
+print(lang)
+```
+
+```javascript Node.js
+const BASE = `https://api.lusor.ai/v1/workspaces/${process.env.WS}/devices/${process.env.DEVICE}`;
+const H = { "X-Api-Key": process.env.LUSOR_API_KEY, "Content-Type": "application/json" };
+
+await fetch(`${BASE}/language`, {
+  method: "PUT", headers: H, body: JSON.stringify({ language: "de", country: "DE" }),
+});
+let lang;
+do {
+  await new Promise((r) => setTimeout(r, 5000));
+  lang = (await (await fetch(`${BASE}/language`, { headers: H })).json()).data;
+} while (lang.state === "pending");
+console.log(lang);
+```
+
+</CodeGroup>
+
+手机可能会重启以应用该设置。`GET …/language` 返回最后一次设置的 `language` 和 `country`，如果从未设置则为 `null`。
+
+当会话或实时查看器正在使用手机时，语言更改会被拒绝并返回 `409 phone_busy`。
+
+## 身份
+
+`PUT …/identity` 设置应用读取的设备身份。只发送你想要更改的字段。至少需要一个字段。
+
+| 字段 | 含义 | 示例 |
+| --- | --- | --- |
+| `brand` | 品牌 | `google` |
+| `manufacturer` | 制造商 | `Google` |
+| `model` | 型号名称 | `Pixel 8` |
+| `device` | 设备代号 | `shiba` |
+| `name` | 产品名称 | `shiba` |
+| `fingerprint` | 构建指纹，`brand/name/device:release/id/incremental:type/tags`，最多 200 个字符 | |
+| `androidId` | Android ID，16 个十六进制数字 | |
+
+文本字段为 1 到 64 个字母、数字、空格或 `. _ + -`。任何其他键（例如原始 Android 系统属性）都会返回 `400 identity_prop_refused`。
+
+<Warning>
+值写入后（`state: "applied"`，`restartQueued: true`），**手机会重启**以应用这些值。这需要几分钟。
+</Warning>
+
+这些值在重启和重置后仍会保留。要撤销更改，请再次设置旧值。
+
+`GET …/identity` 返回你已设置的每个字段的最新值。你从未设置的字段会保留手机自身的值，并且不会出现在返回结果中。
+
+## 广告 ID
+
+`POST …/advertising-id/reset` 为手机分配新的 Google 广告 ID。不需要请求体。
+
+<Warning>
+此操作不可逆。之前的 ID 无法恢复。
+</Warning>
+
+`GET …/advertising-id` 报告上次重置的结果。不会返回 ID 本身。
+
+## 错误
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `language_invalid`, `identity_invalid` | 某个值无效。 |
+| `400` | `identity_prop_refused` | 键不属于身份字段之一。 |
+| `402` | `billing_required` | 在未由有效付费计划覆盖的 Lusor Phone 上重置广告 ID。 |
+| `409` | `not_managed_phone` | 不是 Lusor Phone。 |
+| `409` | `phone_busy` | 会话、实时查看器、重启或重置，或其他更改正在占用手机。没有任何变化。 |
+| `409` | `phone_not_ready` | 手机尚未设置完成，或已被移除。 |
+| `502` | `change_outcome_unknown` | 请求超时，更改可能仍会被应用。重试前请先读取该设置。 |

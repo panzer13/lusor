@@ -1,0 +1,94 @@
+---
+title: "VS Code Copilot"
+description: "使用 .vscode/mcp.json 或用户配置中的 mcp.json，将 Lusor 添加到 VS Code 中的 GitHub Copilot。"
+---
+
+VS Code Copilot 通过 `.vscode/mcp.json`（工作区）或 VS Code 用户配置中的 `mcp.json` 顶层 `servers` 键下配置的远程 Streamable HTTP MCP 服务器进行连接。此格式与 [GitHub Copilot CLI](/zh/connect/copilot-cli) 不同，后者读取 `~/.copilot/mcp-config.json` 或 `.mcp.json` 中的 `mcpServers`。
+
+## 前提条件
+
+- 已启用 GitHub Copilot Chat 的 Visual Studio Code。
+- 在 [app.lusor.ai](https://app.lusor.ai) 拥有 Lusor 账户，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+- 企业版计划需确认组织的 MCP 策略允许 `https://mcp.lusor.ai/mcp`。
+
+## 通过 OAuth 在 VS Code 中添加 Lusor
+
+<Steps>
+  <Step title="打开用户或工作区的 mcp.json">
+    打开命令面板（macOS 上为 `Cmd+Shift+P`，Windows 和 Linux 上为 `Ctrl+Shift+P`），运行 **MCP: Open User Configuration** 以对所有工作区生效，或在单个工作区中创建 `.vscode/mcp.json`。在 `servers` 下添加 `lusor`，并设置 `"type": "http"`：
+
+    ```json .vscode/mcp.json
+    {
+      "servers": {
+        "lusor": {
+          "type": "http",
+          "url": "https://mcp.lusor.ai/mcp"
+        }
+      }
+    }
+    ```
+
+    VS Code 会优先尝试 Streamable HTTP，并通过 Client ID Metadata Documents 或 Dynamic Client Registration 自动处理 MCP OAuth。
+  </Step>
+  <Step title="启动服务器并登录">
+    在 `mcp.json` 中 `lusor` 上方选择 **Start** CodeLens（或在 **Agent** 模式下打开 Copilot Chat）。VS Code 会打开浏览器，让你登录 Lusor 并选择工作区。OAuth 登录会提供 20 个工具。
+  </Step>
+  <Step title="尝试零额度的只读检查">
+    在 Copilot Chat（**Agent** 模式）中提问：*"列出我的 Lusor 手机并检查连接状态。"*
+
+    预期结果：Copilot 调用 `lusor_list_phones` 和 `lusor_check_connection`，不消耗额度，也不会打开应用。
+  </Step>
+  <Step title="尝试只读屏幕读取">
+    让 Copilot 抓取某个屏幕，例如 `app://settings/general/about`（英文 iPhone 设置路径；在 Android 或其他语言环境下请替换为实际可见路径）。对于多步骤代理运行，远程 MCP `lusor_agent` 接受 `max_duration_seconds`（而非 `maxCredits`），并返回任务 `id`，你可以通过 `lusor_agent_status` 跟踪。
+  </Step>
+</Steps>
+
+## 在 VS Code 中使用 API 密钥和输入提示
+
+切勿将明文令牌提交到 `.vscode/mcp.json`。如果你需要在 VS Code 中使用全部 27 个 API 密钥工具（20 个登录工具加上 7 个 Lusor Phone 管理和 `/v1` API 工具），请在用户配置的 `mcp.json` 中使用密码类型的 `promptString` 输入，让 VS Code 将密钥存储在 SecretStorage 中：
+
+```json mcp.json
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "lusor-api-key",
+      "description": "Lusor API key",
+      "password": true
+    }
+  ],
+  "servers": {
+    "lusor": {
+      "type": "http",
+      "url": "https://mcp.lusor.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:lusor-api-key}"
+      }
+    }
+  }
+}
+```
+
+<Note>
+VS Code 会将已配置的 MCP 服务器转发到 Copilot Agent Host，但依赖交互式 `${input:...}` 变量的服务器除外。如果你希望自动转发到 Agent Host，请优先使用上方的浏览器 OAuth，或按照 [GitHub Copilot CLI 指南](/zh/connect/copilot-cli) 使用可移植的 `.mcp.json` / `~/.copilot/mcp-config.json`。
+</Note>
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 的开源 Kits 和 App Skills，让 Copilot 遵循经过验证的移动应用流程：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+Copilot 还可以在 VS Code 集成终端中运行 [Local CLI](/zh/core/local-cli) 命令（`npx lusor-ai`），操作本地 Android 手机（通过 Wi-Fi `adb connect` 和无线调试、USB `adb` 或 Android 模拟器）、本地 iPhone（通过运行 Xcode 和 WebDriverAgent 的 Mac 并使用 `--wda-url`、USB `iproxy` 或 iOS 模拟器）或 Lusor Cloud Phones。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| `.vscode/mcp.json` 中的服务器被忽略 | 使用了 `"mcpServers"` 而不是 `"servers"` | 将 `.vscode/mcp.json` 或用户 `mcp.json` 中的顶层键重命名为 `"servers"`。 |
+| Copilot Chat 中不显示工具 | Copilot Chat 处于 Ask 或 Edit 模式而非 Agent 模式，或服务器已停止 | 将 Copilot Chat 切换到 **Agent** 模式，并在 `mcp.json` 或 **MCP SERVERS - INSTALLED** 视图中点击 **Start**。 |
+| Agent Host 中缺少服务器 | `${input:...}` 交互式请求头不会转发到 Agent Host | 移除 `inputs` 和 `headers` 以使用浏览器 OAuth，或使用 `${LUSOR_API_KEY}` 配置可移植的 `.mcp.json`。 |
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。

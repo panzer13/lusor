@@ -1,0 +1,282 @@
+---
+title: "Web API"
+icon: "globe"
+description: "跨 10 个来源的同步 POST /v1/web/* 查询（29 个端点，1 到 5 个积分，0 手机分钟），并可交接给真实手机。"
+---
+
+Lusor Web API（`POST /v1/web/*`、`client.web.*`）跨 10 个来源执行同步公开查询，无需占用手机会话，也不计费 Lusor Phone 分钟。先在 `/v1/web/*` 上启动工作流，以每次调用 1 到 5 个积分快速完成结构化发现，然后通过 [Interact](/zh/interact) 或 [Scrape](/zh/core/scrape) 将 `appUrl` 或 `webUrl` 交接给真实的 iPhone 或 Android 手机，或者在任务需要已登录的应用或写入操作时，将其加入 [Agent](/zh/core/agent) 提示词。
+
+- **0 个手机会话，0 手机分钟。** 每次 `/v1/web/*` 调用都在单个 HTTP 响应中同步返回。
+- **10 个来源共 29 个端点。** AI Search（6）、Apple App Store（4）、Google Play Store（3）、Google Maps（1）、Google Shopping（1）、YouTube（5）、TikTok（3）、X（1）、Instagram（1）和 Amazon（4）。
+- **四个积分档位。** 14 个快速 HTTP 端点每次 1 积分，3 个扩展 HTTP 端点每次 2 积分，6 个 AI Search 端点每次 3 积分，6 个隐身移动浏览器端点每次 5 积分。
+- **故障关闭计费。** 明确拒绝和上游失败（`400`、`401`、`402`、`403`、`404`、`429`、`503`）收取 0 积分。
+
+## 积分档位与路由
+
+| 档位 | 积分 | 端点 | 执行方式 |
+| --- | --- | --- | --- |
+| 快速 HTTP（`tier1_http`） | 1 积分 | 14 个端点：App Store（4）、Play Store（3）、Google Maps（1）、YouTube 搜索/视频/频道/评论（4）、TikTok 主页/视频（2） | 无状态 HTTP 读取。不占用手机。 |
+| 扩展 HTTP（`tier1_http`） | 2 积分 | 3 个端点：YouTube 字幕（1）、Amazon 商品（1）、Amazon 搜索（1） | 无状态 HTTP 读取。如果 Amazon 返回 `503 tier2_required`（0 积分），请在隐身 Amazon 端点上重试。 |
+| AI Search（`tier2_stealth_cdp`） | 3 积分 | 6 个端点：Google AI Mode/Overviews、Bing Copilot、ChatGPT、Perplexity、Claude、Gemini | 托管移动浏览器会话，返回回答文本、引用 URL 和提及的品牌。接受 `platform` 和 `fresh`。 |
+| 隐身移动浏览器（`tier2_stealth_cdp`） | 5 积分 | 6 个端点：Google Shopping 搜索（1）、TikTok 搜索（1）、X 主页（1）、Instagram 主页（1）、Amazon 隐身商品（1）、Amazon 隐身搜索（1） | 托管移动浏览器会话。接受 `platform: "auto" \| "ios" \| "android"`（默认 `"auto"`）。 |
+
+### 移动浏览器 `platform` 路由
+
+全部 12 个 `tier2_stealth_cdp` 端点（6 个 3 积分的 AI Search 和 6 个 5 积分的隐身移动浏览器查询）都接受可选的 `platform` 字段：
+
+- `"auto"`（默认）：优先路由到空闲的 Cloud iPhone Mobile Safari 会话，当 iPhone 槽位繁忙时并发溢出到 Cloud Android。
+- `"ios"`：路由到 Cloud iPhone Mobile Safari。
+- `"android"`：路由到 Cloud Android Chrome。
+
+响应信封包含 `platform`（`"ios"` 或 `"android"`），显示由哪个移动浏览器平台提供本次读取，同时包含可选的 `warnings`。
+
+## 全部 29 个端点
+
+每个端点都接受 `POST`，需要 `X-Api-Key: $LUSOR_API_KEY` 和可选的 `Idempotency-Key` 请求头。工作区 API 密钥在创建时绑定到其所属工作区，因此请省略 `workspaceId`（指定其他工作区会返回 `404`）；`workspaceId` 仅用于多工作区用户会话凭据。
+
+在 TypeScript SDK（`@lusor/sdk`）中，每个端点都位于 `lusor.web.*` 下。在 Python SDK（`lusor`）中，相同的命名空间使用蛇形命名（`lusor.web.ai_search.*`、`lusor.web.app_store.*`、`lusor.web.play_store.*`、`lusor.web.google_maps.*`、`lusor.web.google_shopping.*`、`lusor.web.youtube.*`、`lusor.web.tiktok.*`、`lusor.web.x.*`、`lusor.web.instagram.*`、`lusor.web.amazon.*`）。
+
+### AI Search（6 个端点，3 积分）
+
+全部 6 个 AI Search 端点都返回结构化回答文本、引用 URL 和提及的品牌，缓存 TTL 为 5 分钟（传入 `fresh: true` 可绕过缓存）。`claude` 和 `gemini`（以及匿名访问受限时的 `perplexity`）需要专用的已登录移动浏览器配置文件，不可用时以 `503 tier2_required` 故障关闭，收取 0 积分。
+
+| 端点 | TypeScript / Python SDK | 积分 | 缓存 TTL | 关键输入 |
+| --- | --- | --- | --- | --- |
+| `POST /v1/web/ai-search/google` | `lusor.web.aiSearch.google` / `lusor.web.ai_search.google` | 3 | 5 分钟 | `query`（必填）、`mode`（`"ai_mode"` 或 `"ai_overview"`）、`country`、`lang`、`platform`、`fresh`、`brands` |
+| `POST /v1/web/ai-search/bing-copilot` | `lusor.web.aiSearch.bingCopilot` / `lusor.web.ai_search.bing_copilot` | 3 | 5 分钟 | `query`（必填）、`country`、`lang`、`platform`、`fresh`、`brands` |
+| `POST /v1/web/ai-search/chatgpt` | `lusor.web.aiSearch.chatgpt` / `lusor.web.ai_search.chatgpt` | 3 | 5 分钟 | `query`（必填）、`platform`、`fresh`、`brands` |
+| `POST /v1/web/ai-search/perplexity` | `lusor.web.aiSearch.perplexity` / `lusor.web.ai_search.perplexity` | 3 | 5 分钟 | `query`（必填）、`platform`、`fresh`、`brands` |
+| `POST /v1/web/ai-search/claude` | `lusor.web.aiSearch.claude` / `lusor.web.ai_search.claude` | 3 | 5 分钟 | `query`（必填）、`platform`、`fresh`、`brands` |
+| `POST /v1/web/ai-search/gemini` | `lusor.web.aiSearch.gemini` / `lusor.web.ai_search.gemini` | 3 | 5 分钟 | `query`（必填）、`platform`、`fresh`、`brands` |
+
+### Apple App Store（4 个端点）
+
+| 端点 | SDK 方法 | 积分 | 缓存 TTL | 关键输入 |
+| --- | --- | --- | --- | --- |
+| `POST /v1/web/app-store/search` | `lusor.web.appStore.search` | 1 | 10 分钟 | `query`（必填）、`country`、`limit` |
+| `POST /v1/web/app-store/app` | `lusor.web.appStore.app` | 1 | 15 分钟 | `appId` 或 `bundleId`（二选一必填）、`country` |
+| `POST /v1/web/app-store/charts` | `lusor.web.appStore.charts` | 1 | 10 分钟 | `chart`、`country`、`limit` |
+| `POST /v1/web/app-store/reviews` | `lusor.web.appStore.reviews` | 1 | 10 分钟 | `appId` 或 `bundleId`（二选一必填）、`country`、`sort`、`page`、`rating`、`limit` |
+
+### Google Play Store（3 个端点）
+
+| 端点 | SDK 方法 | 积分 | 缓存 TTL | 关键输入 |
+| --- | --- | --- | --- | --- |
+| `POST /v1/web/play-store/search` | `lusor.web.playStore.search` | 1 | 10 分钟 | `query`（必填）、`country`、`lang`、`limit` |
+| `POST /v1/web/play-store/app` | `lusor.web.playStore.app` | 1 | 15 分钟 | `packageId`（必填）、`country`、`lang` |
+| `POST /v1/web/play-store/reviews` | `lusor.web.playStore.reviews` | 1 | 10 分钟 | `packageId`（必填）、`country`、`lang`、`sort`、`rating`、`limit`、`cursor` |
+
+### Google Maps 和 Google Shopping（2 个端点）
+
+| 端点 | SDK 方法 | 积分 | 缓存 TTL | 关键输入 |
+| --- | --- | --- | --- | --- |
+| `POST /v1/web/google-maps/search` | `lusor.web.googleMaps.search` | 1 | 10 分钟 | `query`（必填）、`location`、`lat`、`lng`、`zoomMeters`、`country`、`lang`、`limit` |
+| `POST /v1/web/google-shopping/search` | `lusor.web.googleShopping.search` | 5 | 5 分钟 | `query`（必填）、`country`、`limit`、`platform` |
+
+### YouTube（5 个端点）
+
+| 端点 | SDK 方法 | 积分 | 缓存 TTL | 关键输入 |
+| --- | --- | --- | --- | --- |
+| `POST /v1/web/youtube/search` | `lusor.web.youtube.search` | 1 | 5 分钟 | `query`（必填）、`country`、`lang`、`limit` |
+| `POST /v1/web/youtube/video` | `lusor.web.youtube.video` | 1 | 15 分钟 | `videoId`（必填）、`country`、`lang` |
+| `POST /v1/web/youtube/channel` | `lusor.web.youtube.channel` | 1 | 15 分钟 | `channel`（必填：`@handle`、频道 ID 或 URL） |
+| `POST /v1/web/youtube/comments` | `lusor.web.youtube.comments` | 1 | 5 分钟 | `videoId`（必填）、`sort`、`limit`、`cursor` |
+| `POST /v1/web/youtube/transcript` | `lusor.web.youtube.transcript` | 2 | 15 分钟 | `videoId`（必填）、`language`、`preferManual` |
+
+### TikTok、X 和 Instagram（5 个端点）
+
+| 端点 | SDK 方法 | 积分 | 缓存 TTL | 关键输入 |
+| --- | --- | --- | --- | --- |
+| `POST /v1/web/tiktok/profile` | `lusor.web.tiktok.profile` | 1 | 10 分钟 | `handle`（必填） |
+| `POST /v1/web/tiktok/video` | `lusor.web.tiktok.video` | 1 | 10 分钟 | `url` 或 `videoId`（二选一必填）、`handle` |
+| `POST /v1/web/tiktok/search` | `lusor.web.tiktok.search` | 5 | 5 分钟 | `query`（必填）、`limit`、`platform` |
+| `POST /v1/web/x/profile` | `lusor.web.x.profile` | 5 | 5 分钟 | `handle`（必填）、`limit`、`platform` |
+| `POST /v1/web/instagram/profile` | `lusor.web.instagram.profile` | 5 | 10 分钟 | `username`（必填）、`limit`、`platform` |
+
+### Amazon（4 个端点）
+
+| 端点 | SDK 方法 | 积分 | 缓存 TTL | 关键输入 |
+| --- | --- | --- | --- | --- |
+| `POST /v1/web/amazon/product` | `lusor.web.amazon.product` | 2 | 5 分钟 | `asin`（必填：ASIN 或商品 URL）、`country` |
+| `POST /v1/web/amazon/search` | `lusor.web.amazon.search` | 2 | 5 分钟 | `query`（必填）、`country`、`page`、`limit` |
+| `POST /v1/web/amazon/stealth-product` | `lusor.web.amazon.stealthProduct` | 5 | 5 分钟 | `asin`（必填：ASIN 或商品 URL）、`country`、`platform` |
+| `POST /v1/web/amazon/stealth-search` | `lusor.web.amazon.stealthSearch` | 5 | 5 分钟 | `query`（必填）、`country`、`page`、`limit`、`platform` |
+
+## 响应信封、缓存与幂等性
+
+每个 `200` 响应都共享同一个信封：
+
+```json
+{
+  "data": { "...": "..." },
+  "cached": false,
+  "tier": "tier2_stealth_cdp",
+  "source": "tiktok",
+  "fetchedAt": "2026-12-30T03:00:00Z",
+  "platform": "ios",
+  "creditsUsed": 5
+}
+```
+
+- **短期缓存（`cached: true`）。** 回答按端点缓存 5 到 15 分钟。缓存读取返回 `cached: true` 和原始的 `fetchedAt` 时间戳。AI Search 端点还接受 `fresh: true` 以绕过 5 分钟缓存。
+- **24 小时 `Idempotency-Key` 去重。** 在重试时传入 `Idempotency-Key` 请求头（1 到 255 个可见 ASCII 字符，例如 UUID）。Lusor 按工作区和操作存储首次提交的响应 24 小时。在同一路径上使用相同请求重复相同的键，会重放该响应并返回 `Idempotent-Replayed: true`，额外收取 0 积分。
+- **路径绑定的重试与冲突码。** 进行中的重试请保持在原始路径上：使用相同的 `Idempotency-Key` 但路径前缀或负载不同，会返回 `422 idempotency_key_reused`，不额外扣费。首次调用仍在运行时重复调用会返回 `409 idempotency_key_in_use`。如果较早的调用从未完成，Lusor 返回 `409 idempotency_outcome_unknown`。切勿使用新键重试未完成的付费操作。请求头语法无效会返回 `400 invalid_idempotency_key`。
+- **故障关闭计费。** `400`、`401`、`402 credits_exhausted`、`403`、`404 not_found`、`429 rate_limited`、`503 parse_error`、`503 tier2_required`、`503 upstream_unavailable` 和 `503 idempotency_unavailable` 收取 0 积分，且不会消耗你的 `Idempotency-Key`。遇到 `500 db_error` 或连接中断时，结算结果未知，因为扣费可能已提交，因此请在同一路径上使用相同的 `Idempotency-Key` 重试，以重放任何已提交的响应而不会重复扣费。
+
+## REST、SDK 与远程 MCP
+
+通过 REST、`@lusor/sdk`、Python `lusor` SDK 或只读远程 MCP 服务器（`https://mcp.lusor.ai/search`）调用 Web API。
+
+使用 cURL 时，先一次性生成 `Idempotency-Key`，然后用保存的 key 运行或重复请求命令：
+
+<CodeGroup>
+
+```bash cURL (1. generate key once)
+export IDEMPOTENCY_KEY="$(uuidgen)"
+```
+
+```bash cURL (2. send or retry with the same key)
+curl -X POST https://api.lusor.ai/v1/web/tiktok/search \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
+  -d '{
+    "query": "ai agents",
+    "limit": 10,
+    "platform": "auto"
+  }'
+```
+
+```ts TypeScript SDK
+import { randomUUID } from "node:crypto";
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+const idempotencyKey = randomUUID();
+
+async function runSearch() {
+  return lusor.web.tiktok.search({
+    "Idempotency-Key": idempotencyKey,
+    query: "ai agents",
+    limit: 10,
+    platform: "auto",
+  });
+}
+
+let result;
+try {
+  result = await runSearch();
+} catch {
+  result = await runSearch();
+}
+
+console.log(result.tier, result.platform, result.creditsUsed);
+for (const video of result.data.videos) {
+  console.log(video.webUrl, video.appUrl);
+}
+```
+
+```bash Claude Code (Remote MCP)
+claude mcp add --transport http lusor-search https://mcp.lusor.ai/search
+```
+
+</CodeGroup>
+
+位于 `https://mcp.lusor.ai/search` 的远程 MCP 在九个平台上提供五个只读工具（`lusor_app_store`、`lusor_play_store`、`lusor_youtube`、`lusor_social`、`lusor_commerce_places`）。OAuth 和 API key 配置请参阅 [Claude (Lusor Search)](/zh/connect/claude-search)。
+
+## Web 到手机交接（`webUrl` 与 `appUrl`）
+
+Web API 记录包含 `webUrl` 和 `appUrl` 字段（App Store 榜单返回 `webUrl`；AI Search 返回结构化答案文本和引用 URL）。使用 `/v1/web/*` 可在 10 个来源中发现公开条目，消耗 0 手机分钟；仅当需要已登录的应用状态、账号上下文或写入操作时，再转到真实的 Cloud iPhone、Cloud Android 或已配对的个人手机继续操作。
+
+根据 API 约定选择交接链接和手机平台：
+
+- **`app://<bundleId>`（App Store 和 Play Store 搜索中的 `appUrl`）：** 直接在手机上打开该应用，而不是其商店页面。目标手机上必须已安装该应用，否则 Lusor 返回 `app_not_installed`。
+- **`https://...`（`webUrl`）：** 仅 **Android** 上的 `scrape(webUrl)` 和 `interact(webUrl, ...)` 支持，会在 Chrome 中打开（或通过 `scrape` 的 `app` 在指定的已安装应用中打开）。向 iPhone 发送 `http://` 或 `https://` 地址会返回 `400 unsupported_address`。
+- **自主任务（`agent`）：** `lusor.agent({ prompt, device })` 接收 `prompt`，而不是地址参数。将 `webUrl` 或应用名称写入 `prompt`，并在面向特定平台（例如 App Store 流程中的 iPhone）时传入 `device`。
+
+<CodeGroup>
+
+```ts Android webUrl handoff (Chrome)
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const search = await lusor.web.tiktok.search({
+  query: "ai agents",
+  limit: 5,
+  platform: "auto",
+});
+
+const topVideo = search.data.videos[0];
+if (topVideo) {
+  // Opens webUrl in Chrome on an Android phone (iPhone returns 400 unsupported_address)
+  const page = await lusor.scrape(topVideo.webUrl, {
+    device: process.env.LUSOR_ANDROID_DEVICE_ID!,
+    formats: ["markdown"],
+  });
+  console.log(page.markdown);
+}
+```
+
+```ts Installed app handoff (iPhone or Android)
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const search = await lusor.web.appStore.search({
+  query: "podcast",
+  country: "us",
+  limit: 5,
+});
+
+const topApp = search.data.apps[0];
+if (topApp) {
+  // Prerequisite: topApp.bundleId is already installed on the target phone;
+  // otherwise interact returns app_not_installed.
+  const turn = await lusor.interact(topApp.appUrl, {
+    device: process.env.LUSOR_IPHONE_DEVICE_ID!,
+    prompt: "Read the subscription tiers shown inside this app.",
+  });
+  console.log(turn.output);
+}
+```
+
+```ts iPhone App Store Agent prompt
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const search = await lusor.web.appStore.search({
+  query: "podcast",
+  country: "us",
+  limit: 5,
+});
+
+const topApp = search.data.apps[0];
+if (topApp) {
+  const answer = await lusor.agent({
+    device: process.env.LUSOR_IPHONE_DEVICE_ID!,
+    prompt: `Open the App Store, search for "${topApp.name}", and read its listed in-app purchase tiers.`,
+  });
+  console.log(answer.data);
+}
+```
+
+</CodeGroup>
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="选择调用方式" icon="signs-post" href="/zh/core/overview">
+    对比 Web API、Interact、Agent、Kits 和屏幕读取（Scrape、Map、Crawl）。
+  </Card>
+  <Card title="API 参考" icon="code" href="/zh/api-reference/web/search-apple-app-store-apps">
+    查看全部 29 个 /v1/web/* 端点的完整请求和响应 schema。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    从 Web API 的 webUrl 或 appUrl 继续到真实的 iPhone 或 Android 手机。
+  </Card>
+  <Card title="远程 MCP（Lusor Search）" icon="plug" href="/zh/connect/claude-search">
+    将 Claude 和 Claude Code 连接到 https://mcp.lusor.ai/search 进行只读查询。
+  </Card>
+</CardGroup>

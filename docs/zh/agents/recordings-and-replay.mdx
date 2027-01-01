@@ -1,0 +1,99 @@
+---
+title: "录制与回放"
+description: "以视频形式回看会话，或逐操作回放会话过程。"
+---
+
+会话可以通过两种方式回看：
+
+- **录制**：会话期间手机屏幕的视频。
+- **逐步回放**：智能体执行的每个操作，以及操作后拍摄的截图。
+
+## 哪些会话会被录制
+
+- **发送给智能体的轮次**本身不使用手机，因此该轮次不会被录制，其响应中为 `recording: false`。智能体在手机上单独的会话中完成手机操作，这些会话会被录制。如果手机无法录制，例如因为手机已锁定，则 `recording_status` 为 `unavailable` 并说明原因。
+- **没有智能体的会话**仅在您要求时才会录制。在[启动会话](/zh/agents/send-a-turn#不创建-agent-的会话)时发送 `"recording": true`。该功能默认关闭。
+
+## 获取录制
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/sessions/<session id>/recording \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, requests
+
+r = requests.get(
+    "https://api.lusor.ai/v1/sessions/<session id>/recording",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+).json()
+if r["data"]:
+    for segment in r["data"]["segments"]:
+        print(segment["url"])
+```
+
+```javascript Node.js
+const r = await (
+  await fetch("https://api.lusor.ai/v1/sessions/<session id>/recording", {
+    headers: { "X-Api-Key": process.env.LUSOR_API_KEY },
+  })
+).json();
+if (r.data) {
+  for (const segment of r.data.segments) console.log(segment.url);
+}
+```
+
+</CodeGroup>
+
+`recording_status` 始终存在：
+
+| `recording_status` | 含义 |
+| --- | --- |
+| `absent` | 该会话没有录制。 |
+| `pending` | 录制仍在完成中。请几秒后再次请求。 |
+| `complete` | 录制已完成。 |
+| `failed` | 录制无法完成。`recording_status_reason` 说明原因。 |
+
+在有可播放内容之前，`data` 为 `null`。之后 `data.segments` 按顺序列出其 MP4 分段。每个分段包含 `url`、其在录制中的 `start_offset_ms` 和 `duration_ms`，以及 `expires_at`，即 `url` 失效的 Unix 秒时间戳。请再次请求该端点以获取新链接。
+
+## 逐步回放
+
+```bash
+curl https://api.lusor.ai/v1/sessions/<session id>/replay \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+`data` 按时间顺序列出每个已完成的操作。每个条目包含操作 `event`、其 `timestamp`，以及操作后拍摄的 PNG 截图的 `frame_url`。`frame_url` 在 `expires_at`（Unix 秒）过期，大约五分钟后失效。仍在上传的截图会在之后的请求中出现。
+
+如需通过 API 直接下载某张截图而不是使用链接，请请求 `GET /v1/sessions/{id}/replay/frame?index=<n>`。`index` 从 0 开始计数，对应 `/replay` 返回的列表。响应为 PNG 图像。
+
+## 历史窗口
+
+录制和回放遵循您套餐的历史窗口。对于超出窗口的会话，两个端点都会返回 `402`，并带有 `error: "upgrade_required"` 和 `reason: "history_window"`。如果您的套餐包含视频回放，或者录制是在付费套餐的 Lusor Phone 上生成的，则录制在超出窗口后仍可访问。请参阅[定价](https://lusor.ai/pricing) 。
+
+## 本地录制（`npx lusor-ai --record`）
+
+在您自己的手机上运行且不带 `--cloud` 的命令，在向 `run`、`scrape` 或 `crawl` 添加 `--record` 时会自行录制。它不需要 Lusor 账户，也不会上传任何内容。
+
+```bash
+npx lusor-ai run "Open Settings and turn on dark mode" --record
+```
+
+视频保存为 `recording.mp4`，步骤列表保存为 `steps.json`，位于 `./lusor-artifacts/sessions/<session id>/` 下。`--artifacts <dir>` 可指定其他目录。输出中会添加 `recording` 和 `stepsPath`。Lusor Cloud 拒绝 `--record`；云会话请使用上面的录制端点。
+
+- **Android。** 手机使用 `adb screenrecord` 录制，仅包含视频。
+- **iPhone。** 录制运行器的 H.264 流，并由您 `PATH` 中的 `ffmpeg` 写入 `recording.mp4`。仅当 ReplayKit Broadcast 在应用播放声音时捕获，录制才会包含应用的 48 kHz AAC 音频，因此 Broadcast 录制仍可能只有视频。当 Broadcast 未启动时，会录制运行器在端口 9302 上的截图流，该流仅包含视频。当没有任何流启动时，iPhone 会保存截图，并由 `ffmpeg` 将其合成为无声视频。如果没有 `ffmpeg`，截图会保留在文件夹中。
+
+iPhone 的流来自运行器所在主机：Broadcast 视频在端口 9300，Broadcast 应用音频在端口 9301，截图流在端口 9302。iOS Simulator 中的运行器直接通过 `127.0.0.1` 响应这些端口。通过隔离的点对点隧道（例如 Apple 的加密 CoreDevice 隧道）访问的实体 iPhone 直接通过其隧道地址响应。这些端口没有查看器身份验证，因此运行器拒绝绑定共享 Wi-Fi 局域网地址。通过 USB 或从另一台主机访问时，请使用 `iproxy` 或 SSH 隧道将端口 8100、9300、9301 和 9302 转发到 `127.0.0.1`。每条 `iproxy` 命令转发一个端口，并在运行期间保持在前台，因此请在各自的终端中启动每条命令，并让四条命令同时保持运行：
+
+```bash
+# One terminal per line, all four left running.
+iproxy 8100 8100
+iproxy 9300 9300
+iproxy 9301 9301
+iproxy 9302 9302
+```
+
+`LUSOR_WDA_VIDEO_PORT`、`LUSOR_WDA_AUDIO_PORT` 和 `LUSOR_WDA_SCREENSHOT_VIDEO_PORT` 可为视频、音频和截图流指定其他端口。

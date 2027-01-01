@@ -1,0 +1,138 @@
+---
+title: "自有手机与 Lusor Cloud Phone 对比"
+sidebarTitle: "个人手机与云手机"
+description: "对比免费配对自有 iPhone 或 Android 手机与在 Lusor Cloud Phone（Cloud Android 和 Cloud iPhone）上运行 AI 智能体：设置方式、本地 CLI 与配对工作区、并行运行、重置、区域 IP 与 GPS，以及计费。"
+---
+
+当你希望 AI 智能体使用你已经登录的应用和账号时，可以免费将自有 iPhone 或 Android 手机与 Lusor 配对。当你不需要硬件、需要并行运行、需要在订阅制 Cloud Android 或 Cloud iPhone 上彻底清除数据，或需要指定出口国家时，请选择 Lusor Cloud Phone。订阅制 Cloud Android 按月计费为每月 $40，按年计费为每月 $32（每年 $384，节省 20%）。按量付费 Cloud Android 从额度中按开机每分钟 20 credits 计费，付费套餐自动解锁，Free 套餐需一次性充值至少 $5，并支持免费暂停 7 天。Cloud iPhone 是托管式 iOS 27 虚拟 iPhone，具备严格的按席位隔离，新购 Cloud iPhone 按月计费为每月 $80，按年计费为每月 $65（每年 $780）。
+
+配对的个人手机、Cloud Android 手机和 Cloud iPhone 都在 Lusor Cloud 工作区内运行相同的智能体、屏幕控制 MCP 工具和应用数据 API 调用。你也可以直接在电脑上通过开源 [Local CLI](/zh/core/local-cli)（`npx lusor-ai`）操作自己的手机，无需 Lusor 账号。
+
+## 本地 CLI、配对云工作区与 Cloud Phone 对比
+
+| 模式 | 硬件与设置 | 账号与计费 | 录制 |
+| --- | --- | --- | --- |
+| **本地 CLI（`npx lusor-ai`）** | 自有 Android 通过 Wi-Fi（`adb connect` 或无线调试）、USB `adb` 或 Android 模拟器连接（无需 Mac）。自有 iPhone 需要一台装有 Xcode 的 Mac 并运行 WebDriverAgent（通过隔离隧道使用 `--wda-url`、USB `iproxy` 或 iOS 模拟器）。 | 无需 Lusor 账号。`run` 和 `interact --prompt` 使用你自己的模型 API 密钥；树形 `scrape`、`crawl` 以及 `--direct`/`--code` 无需模型密钥。 | 仅主动开启时录制（`--record`），本地保存为 `recording.mp4` 和 `steps.json`。 |
+| **配对的个人手机（Lusor Cloud）** | iOS 27+ iPhone 通过 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）经 Wi-Fi 连接，无需电脑（可选的 **Lusor Link** 可增加移动数据）；iOS 26（iOS 26.4+）iPhone 通过 [Lusor AI](/zh/help/install-the-iphone-app) 在 Wi-Fi 上使用 **Workspace VPN**，并在 Chrome 或 Edge 中通过 **Lusor Link** 完成一次性有线 USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi；**Lusor for Mac** 为可选项）；iOS 17 至 26.3 iPhone 通过 [Lusor for Mac](/zh/help/connect-your-iphone) 在 Apple 芯片 Mac 和完整 Xcode 上连接（先通过 USB 完成初始设置，之后使用 Wi-Fi）；Android 12+ 通过 [Lusor Launcher](/zh/help/connect-your-android) 连接（无需 Mac）。 | 需要 Lusor 账号。配对免费（占用套餐中的一个手机席位）；智能体会话使用额度支付模型费用，不消耗 Lusor Phone 分钟数，也不消耗 Lusor Internet 流量。 | 托管智能体会话默认录制。非智能体会话在发送 `"recording": true` 时录制。 |
+| **Lusor Cloud Android** | 在 [Lusor 应用](https://app.lusor.ai) 中或通过 API 在几分钟内完成配置。无需手机、电脑或线缆。 | 需要 Lusor 账号和套餐。每台 Cloud Android 手机按月计费为每月 $40，按年计费为每月 $32（每年 $384，节省 20%）（占用套餐中的一个手机席位），另需模型额度、Lusor Phone 分钟数和 Lusor Internet 流量（BYO 代理流量除外）。 | 托管智能体会话默认录制。非智能体会话在发送 `"recording": true` 时录制。 |
+| **按量付费 Cloud Android** | 在已批准的 Cloud Android 区域（默认为 `us`，可通过 `GET /v1/workspaces/{workspaceId}/internet/locations` 的 `cloudAndroidRegions` 查看）中，在 [Lusor 应用](https://app.lusor.ai) 中或通过 API（`POST /v1/workspaces/{workspaceId}/devices/payg`）配置 Cloud Android。在所选区域使用托管的轮换 Lusor Internet，并默认使用区域 GPS 和时区（自定义 GPS 和时区覆盖仅限美国；非美国区域请省略；不支持 BYO 代理）。无需手机、电脑或线缆。 | 需要 Lusor 账号和套餐（占用套餐中的一个手机席位）。从额度中按开机每分钟 20 credits 计费（低于 20 credits 时自动暂停；无月度订阅，也不重复收取 Lusor Phone 分钟数）。在 Free 套餐上需一次性充值至少 $5（按每 1,000 credits $2.00 计算为 2,500 credits，约可开机 2 小时，实际约 $0.04/分钟；购买的 credits 可用于所有 Lusor 资源）。付费套餐自动解锁（从每月包含的额度中按每分钟 $0.02 计费，每 $1 对应 1,000 credits；附加包按你套餐的每 1,000 credits 费率计算）。可免费暂停 7 天，从第 5 天起发出警告，暂停满 7 天后自动删除。另需模型额度和 Lusor Internet 流量。 | 托管智能体会话默认录制。非智能体会话在发送 `"recording": true` 时录制。 |
+| **Lusor Cloud iPhone** | 托管式 iOS 27 虚拟 iPhone，具备严格的按席位隔离，可在 [Lusor 应用](https://app.lusor.ai) 中通过 **Add phone** 或通过 API（`platform: "ios"`，取决于主机席位可用性）在几分钟内完成配置。支持 App Store、Apple 账号登录、iCloud、APNs 推送通知和 App Attest。无需手机、电脑或线缆。 | 需要 Lusor 账号和套餐。新购 Cloud iPhone 按月计费为每月 $80，按年计费为每月 $65（每年 $780）；此前已购买的 Cloud iPhone 在续费时保持原费率。占用套餐中的一个手机席位。首次激活 Cloud iPhone 赠送一次性 10,000 个永不过期的 credits。使用量还会产生模型额度、Lusor Phone 分钟数和 Lusor Internet 流量费用（包括从 Lusor 目录或手机内 App Store 完成的每次应用安装的磁盘 IPA 大小）。 | 托管智能体会话默认录制。非智能体会话在发送 `"recording": true` 时录制。 |
+
+## 并排对比
+
+| | 你自己的手机 | Lusor Cloud Phone |
+| --- | --- | --- |
+| **设置** | 在 iOS 27 及以上版本中，开启 **Workspace VPN**，通过 Wi-Fi 在 **Lusor AI**（TestFlight）中配对 iPhone，无需数据线或电脑（可选的 **Lusor Link** 可增加移动数据；**Lusor for Mac** 也可在无需 Xcode 的情况下使用）。在 iOS 26（iOS 26.4+）上，安装 **Lusor AI**，在 Wi-Fi 下开启 **Workspace VPN**，并在 Chrome 或 Edge 中配合 **Lusor Link** 完成一次有线 USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi；**Lusor for Mac** 为可选项）。在 iOS 17 至 26.3 上，通过搭载 Apple 芯片且安装完整 Xcode 的 Mac 上的 **Lusor for Mac** 进行配对（首次设置使用 USB 数据线，之后使用 Wi-Fi）。在 Android 12 或更高版本上，在手机上安装 **Lusor Launcher**（约一分钟）。 | 在 [Lusor app](https://app.lusor.ai) 的 **Phones** 页面点击 **Add phone**，添加订阅制 Cloud Android、按量付费 Android 或 Cloud iPhone。通过 API 添加订阅制手机时，使用 `POST /v1/workspaces/{workspaceId}/devices/deploy/preview` 和 `/deploy`（Cloud iPhone 传入 `platform: "ios"`；受主机席位可用性限制），或使用 `POST /v1/workspaces/{workspaceId}/devices/payg`、`/pause`、`/resume` 和 `DELETE .../payg` 启动并控制按量付费 Cloud Android。MCP `lusor_add_phone` 仅添加订阅制 Cloud Android 手机，且需要 Lusor API key（OAuth 连接不可用）。新的 Cloud Phone 几分钟内即可就绪，无需硬件、数据线或配对。 |
+| **操作系统** | iPhone 运行 iOS 17 或更高版本。Android 12 或更高版本。 | Cloud Android 和 Cloud iPhone（托管的 iOS 27 虚拟 iPhone，具备严格的按席位隔离）。 |
+| **现有应用和已登录账号** | Agent 使用你手机上已有的应用、账号和数据。 | 初始为一台全新手机。安装应用并登录一次后，它们会保留在手机上，直到你擦除或移除该手机。 |
+| **并行运行** | 每台手机一次只能运行一个任务。如需并行运行，请配对更多手机。 | 每台手机一次只能运行一个任务。可从 app 或 API 添加更多 Cloud Android 手机或 Cloud iPhone（单次调用最多 100 台 Cloud Android 手机，Cloud iPhone 最多可添加至可用主机席位，且不超过你套餐的手机槽位），并将每个任务发送到不同的手机。 |
+| **应用安装** | 你可以自行在手机上安装应用，或让 agent 从手机的应用商店安装免费应用。 | 在 Cloud Android 上，可直接从 Lusor Dashboard、REST API、SDK 或使用 API key 的 MCP（`lusor_install_app`）安装应用，并跟踪每次安装的进度。在 Cloud iPhone 上，可从 Lusor Dashboard、REST API、SDK 或使用 API key 的 MCP（`lusor_install_app`，一次一个应用）安装应用，也可在手机内的 App Store 中原生安装（自行点击 Install 或通过 agent 操作）。Cloud iPhone 支持完整的 Apple Services，包括 App Store、Apple Account 登录、iCloud、APNs 推送通知和 App Attest。目录应用安装和手机内 App Store 原生安装都会按下载应用的磁盘 IPA 大小（字节）计量，优先从你的计费账号（组织）共享的每月 Lusor Internet GB 池中扣除，然后按你套餐的超额 GB 费率扣除 credits（Free 为 $5.00/GB，Business 低至 $4.40/GB，遵循 Overages 规则）。此规则适用于每次完成的安装，包括已缓存的应用；安装失败不会收费。余量预检查会将应用标称大小（未提供时按 100 MB 下限计算）加上正在进行的安装与剩余池和 credits 余量进行比较，当预计用量超出余量时拒绝请求并返回 `402 internet_overages_disabled` 或 `402 credits_exhausted`（即使池尚未降至 0）。完成的目录安装会返回 `ipaBytes` 和 `creditsUsed`。 |
+| **彻底擦除和重置** | Lusor 绝不会擦除你的手机。从工作区移除只会断开连接。 | 订阅制 Cloud Android 和 Cloud iPhone 均支持（按量付费 Android 不支持，使用 Delete）。工作区管理员可在 **Phone settings**（**Danger Zone** → **Wipe & Reset** → **Wipe Device**）中擦除手机。工作区 API key 可通过 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/reset`（`202`）启动擦除，并通过 `GET .../reset` 跟踪进度；使用 API key 的 MCP `lusor_wipe_phone` 通过两次调用手机名称确认流程同时支持 Cloud Android 和 Cloud iPhone（OAuth 连接不可用）。擦除会清除应用、登录状态和数据，并返回一台全新手机，同时保留设备 ID 和 Lusor Internet 设置。当会话、实时视图、重启或重置正在进行时，擦除会被拒绝（`409 device_busy` 或 `409 reset_in_progress`）。Cloud Android 和 Cloud iPhone 还支持重启：工作区管理员可在 **Phone settings** 中操作，工作区 API key 可通过 `POST` 和 `GET .../restart` 操作。 |
+| **区域 IP 和 GPS** | 使用手机自身的网络连接和真实位置。 | 在订阅制 Cloud Android 上，可选择手机流量出口的国家，使用轮换或持久 IP，选择家庭或移动网络，或通过你自己的代理，并可在之后更改。GPS 和时区跟随 IP，也可自行设置。在按量付费 Cloud Android 上，选择已批准的 Cloud Android 区域（默认为 `us`，来自 `GET /v1/workspaces/{workspaceId}/internet/locations` 的 `cloudAndroidRegions`）。流量使用所选区域中托管的轮换 Lusor Internet，并带有区域 GPS 和时区默认值；仅当 `country` 为 `us` 时支持自定义 GPS 和时区覆盖（非美国区域请省略这些设置以使用区域默认值），且不支持自带代理（BYOP）。在 Cloud iPhone 上，购买时选择出口国家，之后可更改其轮换 Lusor Internet 位置（国家、州、城市、家庭或移动网络以及 ASN），分配可复用的 Rotating proxy 配置文件，执行手动或计划 IP 轮换，并运行 Check IP，时区会同步到出口位置。Cloud iPhone 仅使用轮换 Lusor Internet：Persistent IP（静态 IP）和自带代理（BYOP）目前在 Cloud iPhone 上不可用。 |
+| **区域设置、时区和设备身份** | 由你在手机上自行设置。 | 在 Cloud Android 上，可通过 API 设置系统语言、区域、时区以及应用读取的设备身份，并重置广告 ID。在 Cloud iPhone 上，时区会同步到轮换 Lusor Internet 的出口位置。 |
+| **通过 CDP 使用 Chrome** | 你自己的 Android 手机，需开启 Lusor Launcher 的完全访问权限。iPhone 不支持。 | 仅 Cloud Android 支持。Cloud iPhone 不支持。 |
+| **Agent Mail 和短信** | 工作区电话号码和 Agent Mail 地址适用于任何手机。Agent 也可使用你手机上已有的 SIM、短信和邮件应用。 | 工作区电话号码和 Agent Mail 地址适用于任何手机。你的工作区套餐决定了包含多少个 Agent Mail 地址。 |
+| **计费** | 配对免费。占用你套餐中的一个手机槽位。Agent 会话使用 credits 支付模型费用。Agent 和 Interact 不消耗 Lusor Phone 分钟数，手机也不消耗 Lusor Internet 数据。 | 每台 Cloud Phone 占用一个套餐手机槽位。订阅制 Cloud Android 按月计费为 $40/月，按年计费为 $32/月（$384/年，节省 20%）。按量付费 Cloud Android 按开机分钟数从 credits 中扣除每分钟 20 credits（低于 20 credits 时自动暂停；不计入每月 Lusor Phone 分钟数），在 Free 套餐上需要一次性充值至少 $5（按 $2.00/1,000 计为 2,500 credits，约可开机 2 小时，实际约 $0.04/分钟；购买的 credits 可用于所有 Lusor 资源），在付费套餐上自动解锁（从包含的每月 credits 中按每 $1 对应 1,000 credits 计为 $0.02/分钟；附加包遵循你套餐的每 1,000 credits 费率），暂停免费，暂停 7 天后自动删除，从第 5 天起会发出警告。新购买的 Cloud iPhone 按月计费为 $80/月，按年计费为 $65/月（$780/年）；此前购买的 Cloud iPhone 在续费时保留原费率。首次激活赠送一次性 10,000 个永不过期的 credits。Agent 会话使用 credits 支付模型费用，订阅制 Cloud Phone 上的 agent 和 Interact 时间使用 Lusor Phone 分钟数。流量使用 Lusor Internet 数据，但通过你自己的代理的订阅制 Cloud Android 流量除外。完成的 Cloud iPhone 应用安装（无论来自 Lusor 目录还是手机内原生 App Store）也会先按下载应用的磁盘 IPA 大小从计费账号的每月 Lusor Internet GB 池中计量，然后按套餐的超额 GB 费率扣除 credits（Free 为 $5.00/GB，Business 低至 $4.40/GB，遵循 Overages 规则），包括已缓存的应用；安装失败不会收费。 |
+| **实时视图和录制** | 在 Lusor app 中实时观看，或通过 API 将屏幕流式传输到你自己的应用。手机上的 agent 会话默认录制。没有 agent 的会话在你开启录制时录制。无法录制的手机（例如已锁定的手机）会报告原因。参见 [录制与回放](/zh/agents/recordings-and-replay)。 | 在 Lusor app 中实时观看。API key 通过 `screenshot` 和 `state` 操作读取屏幕，而非实时流。录制规则与你自己的手机相同。 |
+
+Cloud Phone 的价格以及各套餐的手机槽位、credits 和 Lusor Phone 分钟数，请参见 [Pricing](https://lusor.ai/pricing) 。
+
+## Cloud iPhone 限制
+
+Cloud iPhone 运行托管的 iOS 27，具备严格的按席位隔离和完整的 Apple Services 支持：App Store、Apple Account 登录、iCloud、APNs 推送通知和 App Attest 均可使用。你可以从 Lusor Dashboard、REST API、SDK 或使用 API key 的 MCP（`lusor_install_app`，一次一个应用）安装应用，也可在手机内的 App Store 中原生安装。Cloud iPhone 还支持 Wipe & Reset、Restart、单设备取消（适用于多手机订阅和唯一的 1-of-1 Cloud iPhone 订阅），以及购买后更改其轮换 Lusor Internet 位置。
+
+Cloud iPhone 目前的限制：
+
+- 无蜂窝 SIM、eSIM 或蜂窝短信。请改用工作区电话号码和 Agent Mail。
+- 不支持 Apple Pay。
+- 不支持 FairPlay DRM 视频流。
+- 无摄像头。
+- 不支持通过 CDP 使用 Chrome（仅 Android 支持）。
+- 仅支持轮换 Lusor Internet：目前不支持 Persistent IP（静态 IP）和自带代理（BYOP）。你可以更改轮换出口位置（国家、州、城市、家庭或移动网络以及 ASN），分配可复用的 Rotating proxy 配置文件，执行手动和计划 IP 轮换，并运行 Check IP，时区会同步到出口位置。
+- 目前无法将 Cloud iPhone 移动到另一个工作区。
+- MCP `lusor_add_phone` 仅添加 Cloud Android 手机。通过 API 添加 Cloud iPhone 时，请使用 `POST /v1/workspaces/{workspaceId}/devices/deploy/preview` 和 `/deploy` 并传入 `platform: "ios"`（受主机席位可用性限制）。MCP `lusor_add_phone`、`lusor_remove_phone`、`lusor_wipe_phone` 和 `lusor_install_app` 需要 Lusor API key，OAuth 连接不可用。
+
+完整列表请参见 [Lusor iPhone 限制](/zh/help/lusor-phones#lusor-iphone-限制)。
+
+## 何时选择你自己的手机
+
+- 任务需要你已安装的应用和已登录的账号。
+- 你想在不付费购买手机的情况下试用 Lusor。
+- 一次运行一个任务就足够。
+- 任务应来自你的真实位置和你自己的网络。
+
+连接你自己的手机不会将其纳入托管。如需提供闲置设备，请加入 [Lusor Earn](https://lusor.ai/earn) 试点候补名单。
+
+## 何时选择 Lusor Cloud Phones
+
+- 你想在没有手机、电脑或数据线的情况下开始。
+- 你需要同时运行多个任务，每个任务使用各自的手机。
+- 每次运行都应以干净状态开始，因此在两次运行之间擦除订阅制 Cloud Android 手机或 Cloud iPhone。
+- 任务需要指定的国家和匹配的时区，或在 Cloud Android 上需要持久 IP、已保存的代理和匹配的 GPS 位置。
+- 你希望在 agent 工作时继续使用自己的手机。
+
+## 使用一个设备 ID 切换
+
+每台手机在 `GET /v1/devices` 中都有一个 `id`。Agent、Scrape、Map、Crawl 和 Interact 通过 `device` 字段接收该 id，SDK、CLI 和 MCP 工具也使用同一个 id。要在自己的手机和 Cloud Phone 之间迁移任务，只需更改 id。只要新手机支持该操作、应用和地址，调用的其余部分保持不变。例如，抓取网页地址可在 Android 上运行，而 iPhone 会以 `unsupported_address` 拒绝该操作。
+
+<CodeGroup>
+
+```ts TypeScript
+const prompt = "Open Settings and tell me which software version this phone runs.";
+
+await lusor.agent({ prompt, device: MY_PHONE_ID });
+await lusor.agent({ prompt, device: CLOUD_PHONE_ID });
+```
+
+```bash CLI
+npx lusor-ai run "Open Settings and tell me which software version this phone runs." --cloud --device $MY_PHONE_ID
+npx lusor-ai run "Open Settings and tell me which software version this phone runs." --cloud --device $CLOUD_PHONE_ID
+```
+
+</CodeGroup>
+
+工作区中只有一台手机时，无需提供 `device` 字段即可使用它。
+
+## 基准测试说明
+
+在 2026 年 11 月 9 日的 Lusor 生产版本（DeepSeek V4.1 Flash，低推理强度）上，Lusor Harness 在 Mobilerun 的 AndroidWorld 评分器分支上得分 116/116，在 Google 原始评分器上得分 114/116，每个任务的中位耗时为 48.2 秒，全部 116 个任务的模型总成本为 $2.95。`lusor-ai/lusor` 中的开源 CLI 和本地运行器属于另一个发布版本，尚未进行基准测试。参见 [AndroidWorld 结果](/zh/benchmarks/androidworld-results)。
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="安装 iPhone 应用" icon="mobile" href="/zh/help/install-the-iphone-app">
+    在 iOS 27+ 上通过 Wi-Fi 配对 iPhone，无需电脑；或在 iOS 26.4+ 上通过 Wi-Fi 配对，并使用 Chrome 或 Edge 进行一次 USB 配对（无需 Mac）。
+  </Card>
+  <Card title="连接你的 iPhone" icon="laptop" href="/zh/help/connect-your-iphone">
+    iOS 27+、iOS 26.4+（浏览器 WebUSB）以及 iOS 17 至 26.3（Lusor for Mac）的分步设置指南。
+  </Card>
+  <Card title="连接你的 Android 手机" icon="android" href="/zh/help/connect-your-android">
+    使用 Lusor Launcher 应用配对 Android 手机。
+  </Card>
+  <Card title="添加和移除 Lusor Cloud Phone" icon="plus" href="/zh/phones/add-and-remove">
+    通过 API 添加 Cloud Phone，并先预览价格。
+  </Card>
+  <Card title="手机概览" icon="list" href="/zh/phones/overview">
+    列出工作区中的手机，并查找每台手机的 id。
+  </Card>
+</CardGroup>
+
+## 常见问题
+
+### 在自己的手机上运行 AI 代理需要 Mac 吗？
+
+Android 或 iOS 26.4+ 不需要。本地 Android CLI（通过 Wi-Fi `adb connect` 或无线调试、USB `adb` 或模拟器运行 `npx lusor-ai`）以及通过 [Lusor Launcher](/zh/help/connect-your-android) 进行的 Lusor Cloud 配对都无需 Mac。对于 iPhone，iOS 27+ 可在 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）中通过 Wi-Fi 配对到 Lusor Cloud，无需电脑；iOS 26（iOS 26.4+）可通过 Wi-Fi 与 **Lusor AI** 配对，并使用 Chrome 或 Edge 进行一次 USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi）。只有 iOS 17 至 26.3 的 Cloud 配对（通过 **Lusor for Mac**）以及本地 `npx lusor-ai` 的 iPhone 运行需要装有 Xcode 的 Mac。
+
+### 本地运行 `npx lusor-ai` 与将手机配对到 Lusor Cloud 有什么区别？
+
+本地运行 `npx lusor-ai` 无需 Lusor 账号，使用你自己的模型 API 密钥，仅在你传入 `--record` 时保存录制内容，并且不包含托管能力，例如 `map`、远程 MCP（`https://mcp.lusor.ai/mcp`）、Vault 密钥或 Lusor Phone 集群。将手机配对到 Lusor Cloud 是免费的（占用套餐中的手机名额），并让该手机可从远程 MCP 客户端（Claude、ChatGPT、Cursor、Codex）、Lusor API 和托管回放中访问。
+
+### 可以并行运行多少台 Lusor Cloud Phone？
+
+每台手机一次运行一个任务。你可以从 Lusor 应用或 API 添加更多 Cloud Android 手机或 Cloud iPhone（单次调用最多可添加 100 台 Cloud Android 手机，Cloud iPhone 则最多可添加至可用的主机席位，且不超过套餐的手机名额），并向每个设备 id 并行发送一个任务。
+
+### 个人手机和 Lusor Cloud Phone 上的代理运行都会被录制吗？
+
+已配对个人手机、Cloud Android 手机和 Cloud iPhone 上的托管代理会话默认会被录制（非代理会话在发送 `"recording": true` 时录制）。使用 `npx lusor-ai` 的本地 CLI 运行仅在你传入 `--record` 时录制，并将 `recording.mp4` 和 `steps.json` 保存在你的电脑上。参见 [录制与回放](/zh/agents/recordings-and-replay)。
+
+最后更新：2026-12-30

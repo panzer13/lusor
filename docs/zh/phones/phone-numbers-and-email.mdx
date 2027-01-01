@@ -1,0 +1,112 @@
+---
+title: "电话号码与邮箱"
+description: "读取工作区的电话号码、其接收的短信，以及你的 Agent Mail 收件箱。"
+---
+
+你的工作区可以拥有电话号码和 Agent Mail 地址。API 可以读取它们以及它们接收的消息。该 API 为只读：无法发送短信或邮件、购买号码或更改它们。
+
+| 内容 | 端点 |
+| --- | --- |
+| 工作区电话号码 | `GET /v1/workspaces/{workspaceId}/numbers` |
+| 单个电话号码 | `GET /v1/workspaces/{workspaceId}/numbers/{phoneNumberId}` |
+| 号码接收的短信 | `GET /v1/workspaces/{workspaceId}/numbers/{phoneNumberId}/messages` |
+| Agent Mail 地址 | `GET /v1/emails/addresses` |
+| 地址接收的邮件 | `GET /v1/emails/messages?addressId=…` |
+
+不存在或属于其他工作区的 ID 会返回 `404`，且不会说明具体原因。
+
+## 电话号码
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/$WS/numbers \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `id` | 号码的 ID，用于上述路径。 |
+| `phoneNumber` | 国际格式的号码，例如 `+14155550100`。 |
+| `country` | 购买该号码所在的国家，例如 `US` 或 `GB`。部分较早的号码为 `null`。 |
+| `numberType` | `voip` 或 `real_sim`。 |
+| `status` | 号码的状态。 |
+| `autoRenew` | 是否自动续费。 |
+| `paidThrough` | 已付费周期的结束时间。部分较早的号码为 `null`。 |
+| `expiresAt`、`createdAt`、`updatedAt`、`lastSyncedAt` | 时间戳。 |
+
+号码在整个工作区内共享，不绑定到特定的 agent、手机或应用。
+
+## 短信
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/workspaces/$WS/numbers/$NUMBER_ID/messages?limit=20" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, requests
+
+URL = f"https://api.lusor.ai/v1/workspaces/{os.environ['WS']}/numbers/{os.environ['NUMBER_ID']}/messages"
+H = {"X-Api-Key": os.environ["LUSOR_API_KEY"]}
+
+params = {"limit": 50}
+while True:
+    page = requests.get(URL, headers=H, params=params).json()
+    for m in page["data"]:
+        print(m["receivedAt"], m["sender"], m["body"])
+    if page["nextCursor"] is None:
+        break
+    params["cursor"] = page["nextCursor"]
+```
+
+```javascript Node.js
+const URL = `https://api.lusor.ai/v1/workspaces/${process.env.WS}/numbers/${process.env.NUMBER_ID}/messages`;
+const H = { "X-Api-Key": process.env.LUSOR_API_KEY };
+
+let cursor = null;
+do {
+  const qs = new URLSearchParams({ limit: "50", ...(cursor ? { cursor } : {}) });
+  const page = await (await fetch(`${URL}?${qs}`, { headers: H })).json();
+  for (const m of page.data) console.log(m.receivedAt, m.sender, m.body);
+  cursor = page.nextCursor;
+} while (cursor);
+```
+
+</CodeGroup>
+
+每条消息包含 `id`、`sender`、`body` 和 `receivedAt`。`body` 是原始文本，包括其中的任何验证码。Lusor 不会替你提取一次性验证码。`sender` 是存储的发送方，或为 `null`。它不是经过验证的身份。
+
+API 密钥必须属于路径中的工作区。
+
+查询参数：
+
+| 参数 | 含义 |
+| --- | --- |
+| `limit` | 1 到 100。默认 50。 |
+| `cursor` | 上一页返回的 `nextCursor`。 |
+| `sender` | 仅返回来自该确切发送方的消息（区分大小写）。 |
+
+## Agent Mail
+
+`GET /v1/emails/addresses` 列出工作区的 Agent Mail 地址。每个地址包含 `id`、`address` 和 `included`：当该地址包含在工作区套餐的额度内，或包含在工作区保留的旧版额度内时为 `true`，当它是付费地址时为 `false`，如果无法读取则为 `null`。如果你的工作区还没有地址，返回空列表是正常的。
+
+`GET /v1/emails/messages?addressId=…` 列出某个地址接收的邮件：
+
+```bash
+curl "https://api.lusor.ai/v1/emails/messages?addressId=$ADDRESS_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+每条消息包含 `id`、`addressId`、`senderName`、`senderAddress`、`subject`、`body` 和 `receivedAt`。`body` 是纯文本正文。发送方字段为存储值，不是经过验证的身份。`limit` 和 `cursor` 的用法与短信相同。
+
+使用 API 密钥时，两个邮件端点上的 `workspaceId` 都是可选的，因为密钥本身已属于某个工作区。
+
+## 分页
+
+两个消息列表都按最新优先排序。将 `nextCursor` 原样作为 `cursor` 传回，即可获取更早的消息。没有更早的消息时，`nextCursor` 为 `null`。
+
+- 列表不是快照。要查看新接收的消息，请重新加载第一页。
+- 更早的消息会在保留期结束后被移除。
+- 当你更改号码、地址或发送方时，请从第一页重新开始分页。
+- 未知的查询参数，以及重复的 `limit` 或 `cursor`，会返回 `400`。

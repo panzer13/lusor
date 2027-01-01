@@ -1,0 +1,93 @@
+---
+title: "Claude (Lusor Search)"
+description: "将 Claude 和 Claude Code 连接到 Lusor Search，通过 https://mcp.lusor.ai/search 执行只读的公开应用商店、YouTube、社交、购物和地点查询。"
+---
+
+Lusor Search 是一个只读远程 MCP 服务器，地址为 `https://mcp.lusor.ai/search`，用于在九个固定平台上执行公开查询：Apple App Store、Google Play、YouTube、TikTok、Instagram、X、Amazon、Google Shopping 和 Google Maps。
+
+通过 [Lusor 账号](https://app.lusor.ai) 登录并使用 OAuth 2.1 连接，或使用工作区 API 密钥进行身份验证（`Authorization: Bearer lusor_...`）。无需配套应用或额外硬件。
+
+自定义连接器适用于 Claude Free、Pro、Max、Team 和 Enterprise 套餐，可在网页版、Claude Desktop 和 Claude 移动应用中使用。
+
+## Pro、Max 和 Free
+
+<Steps>
+  <Step title="添加连接器">
+    在 Claude 中打开 **Customize -> Connectors**，选择 **+ Add**，然后选择 **Add custom connector**。
+  </Step>
+  <Step title="输入服务器 URL">
+    将连接器命名为 `Lusor Search`，并输入：
+
+    ```
+    https://mcp.lusor.ai/search
+    ```
+
+    选择 **Continue**，保留检测到的登录设置，然后选择 **Add**。
+  </Step>
+  <Step title="连接你的账号">
+    选择 **Connect**，登录 Lusor，选择你的工作区，并允许访问。
+  </Step>
+</Steps>
+
+## Team 和 Enterprise
+
+由 Owner（或具有管理连接器权限的 Enterprise 角色）为组织添加一次 Lusor Search。之后每位成员连接自己的 Lusor 账号。
+
+<Steps>
+  <Step title="Owner：添加 Lusor Search">
+    打开 **Organization settings -> Connectors**，选择 **Add**，然后选择 **Custom -> Web**。将其命名为 `Lusor Search`，输入 `https://mcp.lusor.ai/search`，然后选择 **Continue** 和 **Add**。
+  </Step>
+  <Step title="成员：连接">
+    每位成员打开 **Customize -> Connectors**，找到 `Lusor Search`，选择 **Connect**，然后登录 Lusor。
+  </Step>
+</Steps>
+
+## Claude Code
+
+在终端中注册远程 MCP 服务器：
+
+```bash
+claude mcp add --transport http lusor-search https://mcp.lusor.ai/search
+```
+
+在 Claude Code 中打开 MCP 连接器列表，选择 `lusor-search`，然后选择 **Authenticate** 以通过 OAuth 2.1 登录。必须使用 `--transport http`，这样 Claude Code 才会将该 URL 视为远程 HTTP MCP 服务器。
+
+如需使用工作区 API 密钥代替 OAuth 登录，请传入授权标头：
+
+```bash
+claude mcp add --transport http lusor-search https://mcp.lusor.ai/search \
+  --header "Authorization: Bearer $LUSOR_API_KEY"
+```
+
+## 在 Claude 中使用工作区 API 密钥
+
+如需在 Claude 中不使用 OAuth 登录进行连接，请在添加连接器时将 **Authentication** 设置为 **No sign in**。在 **Request headers** 下添加 `Authorization`，值为工作区 **API keys** 页面中的 `Bearer lusor_...`，该页面位于 [Lusor](https://app.lusor.ai) 。使用该连接器的所有人共享该密钥所属的工作区。
+
+## 工具
+
+Lusor Search 提供五个只读工具，覆盖九个固定公开平台。每个工具都声明以下 MCP 注解：
+
+- `readOnlyHint: true`
+- `destructiveHint: false`
+- `idempotentHint: false`（查询是实时且计费的，因此客户端不会自动重试）
+- `openWorldHint: true`
+
+| 工具 | 平台 | 操作 |
+| --- | --- | --- |
+| `lusor_app_store` | Apple App Store | `search`、`app`（按 `app_id` 或 `bundle_id`）、`charts`（`top-free`、`top-paid`）、`reviews` |
+| `lusor_play_store` | Google Play | `search`、`app`（按 `package_id`）、`reviews` |
+| `lusor_youtube` | YouTube | `search`、`video`、`channel`、`comments`、`transcript` |
+| `lusor_social` | TikTok、Instagram、X | TikTok（`profile`、`video`、`search`）、Instagram（`profile`）、X（`profile`） |
+| `lusor_commerce_places` | Amazon、Google Shopping、Google Maps | Amazon（`search`、按 `asin` 查询 `product`；可选的 `deep: true` 会选择扩展目录查询，消耗的积分多于标准查询，因此请先使用标准查询）、Google Shopping（`search`）、Google Maps（`search`） |
+
+## 示例提示词
+
+- **比较移动应用列表：** "比较 Apple App Store 和 Google Play 上排名前 5 的免费金融应用，并总结其近期评论中的常见主题。"
+- **总结 YouTube 视频：** "获取此 YouTube 视频 URL 的详细信息和字幕，然后列出主要要点以及评论中的热门观众问题。"
+- **研究产品和本地地点：** "在 Amazon 和 Google Shopping 上查找人体工学台灯，比较价格和评分，然后在 Google Maps 上查找奥斯汀评分最高的灯具展厅。"
+
+## 积分和限制
+
+成功的查询会消耗 Lusor 工作区积分。被阻止的请求和无效输入扣除 0 积分。如果查询在等待响应时超时，后端可能已经完成并扣除了积分，因此不要自动重试超时的调用。
+
+在 [app.lusor.ai/settings/plans](https://app.lusor.ai/settings/plans) 管理你的工作区套餐和积分，或在 [lusor.ai/pricing](https://lusor.ai/pricing) 查看套餐详情。有关法律条款，请参阅 [Privacy Policy](https://lusor.ai/privacy) 和 [Terms of Service](https://lusor.ai/terms) 。

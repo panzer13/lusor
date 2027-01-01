@@ -1,0 +1,63 @@
+---
+title: "实时视图"
+description: "通过 WebRTC 将手机屏幕串流到你自己的应用中。"
+---
+
+实时视图通过 WebRTC 将手机屏幕串流到你构建的浏览器或应用。API 负责在你的应用与手机之间传递信令。视频本身则通过 WebRTC 连接传输。
+
+## 谁可以使用
+
+| 手机 | 使用 API 密钥时 |
+| --- | --- |
+| **你自己的 iPhone** | 可用。 |
+| **你自己的 Android 手机** | 可用。手机锁定时暂停，解锁后恢复。 |
+| **Lusor Phone** | 不可用。所有 `/stream/*` 路由都会返回 `403 live_view_not_available_for_api_keys`。 |
+
+Lusor Phone 的实时视图可以通过其自身连接发送点击和文本，不受直接控制所用计量的约束，因此 API 密钥无法开启实时视图。若要从代码中查看 Lusor Phone，请发送 `screenshot` 或 `state` [直接操作](/zh/interact/direct)。登录 Lusor 应用的用户仍可在其中查看任意手机。
+
+## 路由
+
+实时视图归属于手机上的某个会话。所有路由都位于 `/v1/sessions/{id}/stream/` 下，其中 `{id}` 是会话 ID。没有手机的会话会返回 `409 no_device`。
+
+| 路由 | 用途 |
+| --- | --- |
+| `GET …/events` | 手机信令消息的 Server-Sent Events 流。请先打开它。 |
+| `GET …/ice-servers` | 供你的 `RTCPeerConnection` 使用的 STUN 和 TURN 服务器。 |
+| `POST …/start` | 请求手机开始串流。可选参数：`width`、`height`、`fps`、`viewer_id`。 |
+| `POST …/signal` | 将你的 WebRTC answer 或 ICE candidate 发送给手机。 |
+| `POST …/request_frame` | 会被接受，但你自己的 iPhone 和 Android 会忽略它：浏览器会自行通过 WebRTC 请求关键帧。若要恢复卡住的画面，请调用 `connect`。 |
+| `POST …/keepalive` | 发送额外的保活信号。可选：串流处于活动状态时，Lusor 已经每 25 秒发送一次。 |
+| `POST …/connect` | 重新连接，无需从头开始。请求体与 `start` 相同。 |
+| `POST …/stop` | 停止实时视图。 |
+
+## 流程
+
+<Steps>
+  <Step title="打开事件流">
+    使用你的 API 密钥调用 `GET /v1/sessions/{id}/stream/events`。每个事件都命名为 `signal`，其 `data` 是来自手机的一条 JSON 消息，包含一个 `action`：`webrtc_offer`、`webrtc_ice`、`stream_ready`、`stream_error`、`stream_stopped` 或 `ice_update_applied`。每 15 秒会收到一条保活注释。
+  </Step>
+  <Step title="获取 ICE 服务器">
+    调用 `GET /v1/sessions/{id}/stream/ice-servers`。将 `data.iceServers` 原样传入你的 `RTCPeerConnection`。手机仅通过 TURN 中继串流，因此如果 `iceServers` 为 `null`，`start` 会以 `stream_error` 结束，其 `error` 为 `no_relay`。
+  </Step>
+  <Step title="开始串流">
+    调用 `POST /v1/sessions/{id}/stream/start`。手机会在事件流上以 `webrtc_offer` 应答。
+  </Step>
+  <Step title="应答 offer">
+    将该 offer 设为远端描述，创建 answer，并通过 `POST /v1/sessions/{id}/stream/signal` 发送 `{ "message": { "type": "webrtc_answer", … } }`。以相同方式发送你的每个 ICE candidate，类型为 `"type": "webrtc_ice"`。手机发来的 `webrtc_ice` 事件到达时请立即应用。
+  </Step>
+  <Step title="完成后停止">
+    调用 `POST /v1/sessions/{id}/stream/stop`。
+  </Step>
+</Steps>
+
+`signal` 会将 `message` 的其余部分原样传递给手机。除 `webrtc_answer` 或 `webrtc_ice` 之外的任何 `message.type` 都会返回 `400`。
+
+## 多个观看者
+
+当多个观看者同时观看一部手机时，请向 `start`、`connect`、`keepalive`、`request_frame` 和 `stop` 传入相同的 `viewer_id`。它默认为会话 ID。在 `signal` 中，请将其放在消息内部：`{ "message": { "type": "webrtc_answer", "viewer_id": "…", … } }`。
+
+同一会话的所有观看者共享一个事件流，每条消息都带有其目标 `viewer_id`，因此请忽略发给其他观看者的消息。一部手机最多向 4 个观看者串流；第五个 `start` 会收到 `stream_error`，其 `error` 为 `viewer_limit`。
+
+## 凭据过期
+
+来自 `ice-servers` 的 TURN 凭据带有 `expiresAt` 时间（Unix 秒）。目前 API 尚不支持在实时视图期间续期。超过 `expiresAt` 后，请启动新的实时视图。

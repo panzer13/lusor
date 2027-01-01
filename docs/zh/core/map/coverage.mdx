@@ -1,0 +1,41 @@
+---
+title: "覆盖范围"
+description: "Map 的链接来自哪里、读取哪个平台的地图，以及如何为它尚不认识的应用填充地图。"
+---
+
+Map 只返回 Lusor 已经知道的屏幕。地图从不声称自己是完整的。它列出的是各次运行已经见过的内容。响应中的 `coverage` 统计链接的来源，`checkedAt` 表示某次运行最后一次读取该应用已映射屏幕的时间。
+
+## 链接来自哪里
+
+- **你的运行。** 工作区中的每次 scrape、crawl、interact 和 agent 运行都会记录它经过的屏幕以及它点击的行，因此随着你使用应用，地图会不断增长。[Crawl](/zh/core/crawl) 会添加它打开的每个页面。每个地址都是从应用首个屏幕开始、由被点击的行名称组成的最短链，使用小写字母和连字符，因此 scrape 可以按原样跟随它。返回按钮永远不算作步骤。
+- **Lusor 的基础地图。** scrape 已在真机上完成的地址。目前是英文版 iPhone 设置：`general`、`general/about`、`battery`、`wi-fi` 和 `privacy-&-security`。
+
+iPhone 和 Android 的屏幕名称不同，因此记录的地图是按平台区分的。Map 读取：
+
+1. 你在 `device` 中指定的手机所属的平台（如果你传入了该参数）；
+2. 否则，工作区中所有手机共有的平台；
+3. 否则，当工作区同时拥有两种手机或没有任何手机时，读取两个平台。
+
+像 `app://settings` 这样的 Lusor 应用名称表示任一平台上的该应用。像 `app://com.android.settings` 这样的原始包名或 bundle id 只表示该应用在其自身平台上，因此当 `device` 中指定了 iPhone 时，它会返回空地图。
+
+## 尚无地图的应用
+
+没有任何运行经过的应用会返回空的 `links` 和一条 `message`：
+
+```json
+{
+  "success": true,
+  "links": [],
+  "coverage": { "recorded": 0, "base": 0 },
+  "checkedAt": null,
+  "message": "No screens of \"amazon\" are known yet. Every scrape, crawl and agent run in the app adds the screens it passes through."
+}
+```
+
+要将某个应用的屏幕添加到它的地图中，请在该应用中运行 [Crawl](/zh/core/crawl)、[Scrape](/zh/core/scrape) 或 [Agent](/zh/core/agent)。一次 crawl 可以打开多个页面，因此可以一次添加多个屏幕。
+
+## 已知限制
+
+- **iPhone 地图内容较少。** iPhone 上的大多数点击按位置记录，没有行名称，而没有名称的点击不能作为地址步骤。在相同使用情况下，iPhone 记录的地图链接比 Android 手机少。
+- **基础地图仅包含英文版 iPhone 设置。**
+- **地址只在记录它时所用的平台和语言中有效。** 跨平台和跨语言的每个屏幕一个地址尚未实现。

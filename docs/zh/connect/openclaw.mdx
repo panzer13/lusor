@@ -1,0 +1,97 @@
+---
+title: "OpenClaw"
+description: "通过 OAuth 登录、ClawHub 包或 lusor.ai/skill.md，将 Lusor 作为远程 Streamable HTTP MCP 服务器添加到 OpenClaw。"
+---
+
+OpenClaw 会将 Lusor 保存为 Streamable HTTP MCP 服务器，并通过其 Gateway 管理 OAuth 登录。连接后，每次 OpenClaw 智能体运行都可以使用 Lusor 的 20 个登录工具（使用 API 密钥时为 27 个）。
+
+## 前提条件
+
+- 已安装 OpenClaw，且其 Gateway 正在运行。
+- 拥有 [app.lusor.ai](https://app.lusor.ai) 上的 Lusor 账户，并至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+
+## 将 Lusor 添加到 OpenClaw
+
+<Steps>
+  <Step title="保存服务器">
+    ```bash
+    openclaw mcp add lusor --url https://mcp.lusor.ai/mcp --transport streamable-http --auth oauth --no-probe
+    ```
+
+    这会在 OpenClaw 配置的 `mcp.servers` 下写入一个 `lusor` 条目，包含 `transport: "streamable-http"` 和 `auth: "oauth"`。在 Gateway 运行时，`--no-probe` 会跳过登录前的探测。
+  </Step>
+  <Step title="登录">
+    ```bash
+    openclaw mcp login lusor
+    ```
+
+    在 Gateway 运行时执行此命令，并按照打印出的链接登录 Lusor 并选择工作区。你也可以在 Control UI 的 **Settings** 下，进入 **MCP**，点击 `lusor` 旁边的 **Sign in**。
+
+    如果你的浏览器运行在另一台设备上，请复制完整的失败重定向 URL 并重新运行：
+
+    ```bash
+    openclaw mcp login lusor --callback-url "<full-redirect-url>"
+    ```
+  </Step>
+  <Step title="验证连接">
+    在 Gateway 运行时执行一次无害的配置和认证检查：
+
+    ```bash
+    openclaw mcp doctor lusor
+    ```
+
+    预期结果：`doctor` 报告 `lusor` 服务器已配置、OAuth 状态有效且无错误。要实时连接并列出 Lusor 的工具，请停止 Gateway 并运行 `openclaw mcp probe lusor`（或 `openclaw mcp doctor lusor --probe`）。
+  </Step>
+  <Step title="尝试只读检查">
+    在与 OpenClaw 智能体的直接对话中，询问：*"列出我的 Lusor 手机。"*
+
+    预期结果：智能体调用 `lusor_list_phones`，列出每台手机的名称、id 和在线状态，且不打开任何应用。
+  </Step>
+</Steps>
+
+## 从 ClawHub 安装或让 OpenClaw 自行设置
+
+- **ClawHub 插件包和 Kits。** 从 ClawHub 安装 Lusor 的 OpenClaw 插件包，或 Lusor skill 和五个 Kits：
+
+```bash
+openclaw plugins install @lusor/lusor
+openclaw skills install lusor
+```
+
+- **使用 `skill.md` 自行设置。** 将此提示粘贴到直接对话中，让 OpenClaw 注册 MCP 服务器并为你启动登录：
+
+```text
+Read https://lusor.ai/skill.md and set up Lusor so you can use my phones.
+```
+
+## 改用 API 密钥
+
+当设置了 `auth: "oauth"` 时，OpenClaw 会忽略静态 `Authorization` 头。省略 `auth` 并从环境中引用 `LUSOR_API_KEY`，这样配置文件中就不会出现明文密钥：
+
+```json5 openclaw.json
+{
+  mcp: {
+    servers: {
+      lusor: {
+        url: "https://mcp.lusor.ai/mcp",
+        transport: "streamable-http",
+        headers: {
+          Authorization: "Bearer ${LUSOR_API_KEY}",
+        },
+      },
+    },
+  },
+}
+```
+
+在启动 OpenClaw 的进程环境中设置 `LUSOR_API_KEY`（通过密钥管理器或服务环境，而不是 shell 历史记录、仓库配置或静态明文头）。API 密钥可解锁全部 27 个 MCP 工具。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| `authentication refused (401)` | OAuth 令牌已过期，或 `auth: "oauth"` 仍与静态 `Authorization` 头同时设置 | 重新运行 `openclaw mcp login lusor`，或移除 `auth: "oauth"` 并在使用 API 密钥时确认 OpenClaw 环境中已设置 `LUSOR_API_KEY`。 |
+| 在远程主机上，浏览器登录无法加载 localhost 回调 | 浏览器在与 OpenClaw 不同的机器上打开 | 复制完整的失败重定向 URL，并将其传给 `openclaw mcp login lusor --callback-url "<url>"`。 |
+| `openclaw mcp doctor` 警告存在字面头值 | 明文 API 密钥被直接写入配置 | 将字面值替换为 `"Bearer ${LUSOR_API_KEY}"`，并在 OpenClaw 的服务环境中设置 `LUSOR_API_KEY`。 |
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。

@@ -776,6 +776,764 @@
         ]
       },
       {
+        "language": "zh",
+        "navbar": {
+          "links": [
+            {
+              "label": "定价",
+              "href": "https://lusor.ai/pricing"
+            }
+          ],
+          "primary": {
+            "type": "button",
+            "label": "打开 Lusor",
+            "href": "https://app.lusor.ai"
+          }
+        },
+        "tabs": [
+          {
+            "tab": "文档",
+            "groups": [
+              {
+                "group": "快速开始",
+                "icon": "rocket",
+                "pages": [
+                  "zh/index",
+                  "zh/quickstart",
+                  "zh/authentication",
+                  "zh/concepts"
+                ]
+              },
+              {
+                "group": "云手机与个人手机",
+                "icon": "mobile",
+                "pages": [
+                  "zh/phones/overview",
+                  "zh/phones/personal-vs-cloud",
+                  "zh/phones/internet-and-static-ip",
+                  "zh/phones/phone-numbers-and-email",
+                  "zh/phones/language-and-identity",
+                  "zh/phones/location-and-timezone",
+                  "zh/phones/add-and-remove",
+                  "zh/phones/live-view",
+                  "zh/phones/shell",
+                  "zh/phones/browser-cdp",
+                  "zh/playwright"
+                ]
+              },
+              {
+                "group": "phone-cli、Kits 与本地控制",
+                "icon": "terminal",
+                "pages": [
+                  "zh/core/phone-cli",
+                  "zh/core/kits-and-app-skills",
+                  "zh/core/local-cli",
+                  "zh/core/built-on-pi",
+                  "zh/core/video-scraping",
+                  "zh/core/safety-and-human-approvals"
+                ]
+              },
+              {
+                "group": "Interact",
+                "icon": "arrow-pointer",
+                "pages": [
+                  "zh/interact",
+                  "zh/interact/prompt",
+                  "zh/interact/code",
+                  "zh/interact/direct",
+                  "zh/interact/sessions"
+                ]
+              },
+              {
+                "group": "智能体与会话",
+                "icon": "robot",
+                "pages": [
+                  "zh/core/agent",
+                  "zh/core/agent/results",
+                  "zh/agents/create-an-agent",
+                  "zh/agents/send-a-turn",
+                  "zh/agents/follow-a-session",
+                  "zh/agents/answer-the-agent",
+                  "zh/agents/follow-up-messages",
+                  "zh/agents/structured-output",
+                  "zh/agents/choose-a-model",
+                  "zh/agents/recordings-and-replay",
+                  "zh/agents/stop-a-session",
+                  "zh/core/webhooks"
+                ]
+              },
+              {
+                "group": "Web API 与屏幕读取",
+                "icon": "table-list",
+                "pages": [
+                  "zh/core/web-api",
+                  "zh/core/overview",
+                  {
+                    "group": "Scrape",
+                    "icon": "file-lines",
+                    "pages": [
+                      "zh/core/scrape",
+                      "zh/core/scrape/addresses",
+                      "zh/core/scrape/json",
+                      "zh/core/scrape/screenshots",
+                      "zh/core/scrape/read-modes",
+                      "zh/core/scrape/proxies"
+                    ]
+                  },
+                  {
+                    "group": "Map",
+                    "icon": "sitemap",
+                    "pages": [
+                      "zh/core/map",
+                      "zh/core/map/coverage"
+                    ]
+                  },
+                  {
+                    "group": "Crawl",
+                    "icon": "layer-group",
+                    "pages": [
+                      "zh/core/crawl",
+                      "zh/core/crawl/paths",
+                      "zh/core/crawl/resume",
+                      "zh/core/crawl/results"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "计费与限额",
+                "icon": "credit-card",
+                "pages": [
+                  "zh/billing/credits-and-minutes",
+                  "zh/billing/rate-limits"
+                ]
+              },
+              {
+                "group": "基准测试",
+                "icon": "chart-simple",
+                "pages": [
+                  "zh/benchmarks/run-androidworld",
+                  "zh/benchmarks/androidworld-results"
+                ]
+              },
+              {
+                "group": "社区",
+                "icon": "users",
+                "pages": [
+                  "zh/ambassadors-and-affiliates"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "SDK",
+            "groups": [
+              {
+                "group": "官方 SDK",
+                "pages": [
+                  "zh/sdks/typescript",
+                  "zh/sdks/python"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API 参考",
+            "groups": [
+              {
+                "group": "使用 API",
+                "pages": [
+                  "zh/api-reference/introduction",
+                  "zh/billing/errors"
+                ]
+              },
+              {
+                "group": "Web 搜索与查询",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "AI 搜索",
+                    "pages": [
+                      "POST /v1/web/ai-search/google",
+                      "POST /v1/web/ai-search/bing-copilot",
+                      "POST /v1/web/ai-search/chatgpt",
+                      "POST /v1/web/ai-search/perplexity",
+                      "POST /v1/web/ai-search/claude",
+                      "POST /v1/web/ai-search/gemini"
+                    ]
+                  },
+                  {
+                    "group": "Amazon",
+                    "pages": [
+                      "POST /v1/web/amazon/product",
+                      "POST /v1/web/amazon/search",
+                      "POST /v1/web/amazon/stealth-product",
+                      "POST /v1/web/amazon/stealth-search"
+                    ]
+                  },
+                  {
+                    "group": "Apple App Store",
+                    "pages": [
+                      "POST /v1/web/app-store/search",
+                      "POST /v1/web/app-store/app",
+                      "POST /v1/web/app-store/charts",
+                      "POST /v1/web/app-store/reviews"
+                    ]
+                  },
+                  "POST /v1/web/google-maps/search",
+                  {
+                    "group": "Google Play",
+                    "pages": [
+                      "POST /v1/web/play-store/search",
+                      "POST /v1/web/play-store/app",
+                      "POST /v1/web/play-store/reviews"
+                    ]
+                  },
+                  "POST /v1/web/google-shopping/search",
+                  "POST /v1/web/instagram/profile",
+                  {
+                    "group": "TikTok",
+                    "pages": [
+                      "POST /v1/web/tiktok/profile",
+                      "POST /v1/web/tiktok/video",
+                      "POST /v1/web/tiktok/search"
+                    ]
+                  },
+                  "POST /v1/web/x/profile",
+                  {
+                    "group": "YouTube",
+                    "pages": [
+                      "POST /v1/web/youtube/search",
+                      "POST /v1/web/youtube/video",
+                      "POST /v1/web/youtube/channel",
+                      "POST /v1/web/youtube/comments",
+                      "POST /v1/web/youtube/transcript"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "手机操作与读取",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "运行任务",
+                    "pages": [
+                      "POST /v1/agent",
+                      "GET /v1/agent/{id}"
+                    ]
+                  },
+                  {
+                    "group": "读取单个屏幕",
+                    "pages": [
+                      "POST /v1/scrape",
+                      "GET /v1/scrape/{id}"
+                    ]
+                  },
+                  {
+                    "group": "控制手机",
+                    "pages": [
+                      "POST /v1/interact",
+                      "GET /v1/interact/{id}",
+                      "POST /v1/interact/{id}",
+                      "POST /v1/interact/{id}/stop"
+                    ]
+                  },
+                  "POST /v1/map",
+                  {
+                    "group": "Crawl：读取屏幕并构建应用地图",
+                    "pages": [
+                      "POST /v1/crawl",
+                      "GET /v1/crawl/{id}",
+                      "GET /v1/crawl/{id}/errors"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "智能体与定时任务",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "技能",
+                    "pages": [
+                      "GET /v1/skills",
+                      "POST /v1/skills",
+                      "GET /v1/skills/{id}",
+                      "DELETE /v1/skills/{id}",
+                      "PATCH /v1/skills/{id}"
+                    ]
+                  },
+                  {
+                    "group": "已保存的智能体",
+                    "pages": [
+                      "GET /v1/agents",
+                      "POST /v1/agents",
+                      "POST /v1/agents/primary",
+                      "GET /v1/agents/trash",
+                      "GET /v1/agents/{id}",
+                      "DELETE /v1/agents/{id}",
+                      "PATCH /v1/agents/{id}",
+                      "POST /v1/agents/{id}/restore",
+                      "PUT /v1/agents/{id}/skills/{skillId}"
+                    ]
+                  },
+                  {
+                    "group": "任务轮次",
+                    "pages": [
+                      "POST /v1/agents/{id}/queue/retarget",
+                      "GET /v1/agents/{id}/turns",
+                      "POST /v1/agents/{id}/turns",
+                      "POST /v1/agents/{id}/turns/{sessionId}/cancel"
+                    ]
+                  },
+                  {
+                    "group": "定时任务",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/agents/{agentId}/routines",
+                      "POST /v1/workspaces/{workspaceId}/agents/{agentId}/routines",
+                      "DELETE /v1/workspaces/{workspaceId}/agents/{agentId}/routines/{routineId}",
+                      "PATCH /v1/workspaces/{workspaceId}/agents/{agentId}/routines/{routineId}"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "运行与实时画面",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "会话与结果",
+                    "pages": [
+                      "GET /v1/sessions/{id}",
+                      "GET /v1/sessions/{id}/events",
+                      "GET /v1/sessions/{id}/breakdown",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/sessions",
+                      "GET /v1/sessions",
+                      "GET /v1/sessions/history-policy",
+                      "GET /v1/sessions/{id}/legacy",
+                      "GET /v1/sessions/{id}/status",
+                      "GET /v1/workspaces/{workspaceId}/outside-apps",
+                      "GET /v1/workspaces/{workspaceId}/outside-apps/{threadId}/runs"
+                    ]
+                  },
+                  {
+                    "group": "管理运行",
+                    "pages": [
+                      "PATCH /v1/sessions/{id}",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/sessions",
+                      "POST /v1/sessions/{id}/stop",
+                      "DELETE /v1/sessions/{id}/queue/{invocationId}",
+                      "POST /v1/sessions/{id}/continue",
+                      "POST /v1/sessions/{id}/hitl"
+                    ]
+                  },
+                  {
+                    "group": "录屏与回放",
+                    "pages": [
+                      "GET /v1/sessions/{id}/artifacts",
+                      "GET /v1/sessions/{id}/ui-states/{file}",
+                      "GET /v1/sessions/{id}/recording",
+                      "GET /v1/sessions/{id}/replay",
+                      "GET /v1/sessions/{id}/replay/frame"
+                    ]
+                  },
+                  {
+                    "group": "实时画面",
+                    "pages": [
+                      "POST /v1/sessions/{id}/stream/start",
+                      "POST /v1/sessions/{id}/stream/connect",
+                      "POST /v1/sessions/{id}/stream/keepalive",
+                      "POST /v1/sessions/{id}/stream/request_frame",
+                      "POST /v1/sessions/{id}/stream/signal",
+                      "POST /v1/sessions/{id}/stream/stop",
+                      "GET /v1/sessions/{id}/stream/ice-servers",
+                      "GET /v1/sessions/{id}/stream/events",
+                      "POST /v1/live-view"
+                    ]
+                  },
+                  {
+                    "group": "Webhook",
+                    "pages": [
+                      "GET /v1/webhooks",
+                      "POST /v1/webhooks",
+                      "POST /v1/webhooks/signing-secret/rotate",
+                      "DELETE /v1/webhooks/{id}",
+                      "POST /v1/webhooks/{id}/rotate-secret",
+                      "POST /v1/webhooks/{id}/test"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "手机与应用",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "管理手机",
+                    "pages": [
+                      "GET /v1/devices",
+                      "GET /v1/workspaces/{workspaceId}/devices",
+                      "POST /v1/workspaces/{workspaceId}/devices/deploy/preview",
+                      "POST /v1/workspaces/{workspaceId}/devices/deploy",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/remove/preview",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/remove",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/occupancy",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/reset",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/reset",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/restart",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/restart",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/activity",
+                      "PATCH /v1/devices/{deviceId}"
+                    ]
+                  },
+                  {
+                    "group": "按量付费",
+                    "pages": [
+                      "POST /v1/workspaces/{workspaceId}/devices/payg",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/pause",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/resume",
+                      "DELETE /v1/workspaces/{workspaceId}/devices/{deviceId}/payg"
+                    ]
+                  },
+                  {
+                    "group": "应用与安装",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/apps",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/installs",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/installs",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/installs/events",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/installs/{installId}/uninstall",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/install-batches",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/install-batches/active",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/install-batches/{batchId}/cancel",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/app-store-installs",
+                      "GET /v1/catalog/apps",
+                      "GET /v1/catalog/apps/{package}/icon"
+                    ]
+                  },
+                  {
+                    "group": "设备工具",
+                    "pages": [
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/shell",
+                      "GET /v1/devices/{deviceId}/browser/cdp"
+                    ]
+                  },
+                  {
+                    "group": "手机设置",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/language",
+                      "PUT /v1/workspaces/{workspaceId}/devices/{deviceId}/language",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/identity",
+                      "PUT /v1/workspaces/{workspaceId}/devices/{deviceId}/identity",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/advertising-id",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/advertising-id/reset"
+                    ]
+                  },
+                  {
+                    "group": "通知",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/notifications/settings",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/notifications/apps",
+                      "GET /v1/workspaces/{workspaceId}/notifications",
+                      "GET /v1/workspaces/{workspaceId}/notification-rules"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "网络与定位",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "定位与时区",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/geo",
+                      "PUT /v1/workspaces/{workspaceId}/devices/{deviceId}/geo",
+                      "DELETE /v1/workspaces/{workspaceId}/devices/{deviceId}/geo"
+                    ]
+                  },
+                  {
+                    "group": "网络线路",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/internet/locations",
+                      "GET /v1/workspaces/{workspaceId}/internet/catalog",
+                      "GET /v1/workspaces/{workspaceId}/internet/locations/{country}/states/{state}/cities",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location",
+                      "PUT /v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/check",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/check",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/rotate",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/rotation",
+                      "PUT /v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/rotation"
+                    ]
+                  },
+                  {
+                    "group": "固定 IP",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/static-ip",
+                      "POST /v1/workspaces/{workspaceId}/devices/{deviceId}/static-ip",
+                      "DELETE /v1/workspaces/{workspaceId}/devices/{deviceId}/static-ip",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/static-ip/owned",
+                      "GET /v1/workspaces/{workspaceId}/devices/{deviceId}/static-ip/replace",
+                      "POST /v1/internet/persistent-ips/preview",
+                      "POST /v1/internet/persistent-ips",
+                      "GET /v1/internet/persistent-ips/operations/{operationId}",
+                      "DELETE /v1/internet/persistent-ips/{id}"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "手机号与邮箱",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "手机号与短信",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/numbers",
+                      "GET /v1/workspaces/{workspaceId}/numbers/{phoneNumberId}",
+                      "GET /v1/workspaces/{workspaceId}/numbers/{phoneNumberId}/messages",
+                      "GET /v1/workspaces/{workspaceId}/number-orders/catalog",
+                      "POST /v1/workspaces/{workspaceId}/number-orders/quote",
+                      "POST /v1/workspaces/{workspaceId}/number-orders",
+                      "GET /v1/workspaces/{workspaceId}/number-orders/open",
+                      "GET /v1/workspaces/{workspaceId}/number-orders/{orderId}",
+                      "POST /v1/workspaces/{workspaceId}/number-orders/{orderId}/abandon",
+                      "POST /v1/workspaces/{workspaceId}/number-orders/cancellations"
+                    ]
+                  },
+                  {
+                    "group": "邮箱",
+                    "pages": [
+                      "GET /v1/emails/addresses",
+                      "POST /v1/emails/addresses",
+                      "POST /v1/emails/addresses/preview",
+                      "POST /v1/emails/addresses/{addressId}/remove-preview",
+                      "DELETE /v1/emails/addresses/{addressId}",
+                      "GET /v1/emails/messages"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "文件与数据集",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "数据集",
+                    "pages": [
+                      "POST /v1/sessions/{id}/datasets",
+                      "GET /v1/datasets",
+                      "GET /v1/datasets/{id}",
+                      "DELETE /v1/datasets/{id}",
+                      "PATCH /v1/datasets/{id}"
+                    ]
+                  },
+                  {
+                    "group": "文件",
+                    "pages": [
+                      "GET /v1/files",
+                      "GET /v1/files/{fileId}",
+                      "GET /v1/files/{fileId}/download"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "工作区与计费",
+                "openapi": {
+                  "source": "api-reference/openapi.yaml",
+                  "directory": "zh/api-reference"
+                },
+                "pages": [
+                  {
+                    "group": "已保存的凭据",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/vault",
+                      "GET /v1/workspaces/{workspaceId}/vault/tags",
+                      "GET /v1/vault/{itemId}"
+                    ]
+                  },
+                  {
+                    "group": "工作区",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}",
+                      "GET /v1/me"
+                    ]
+                  },
+                  "GET /v1/billing/plan",
+                  {
+                    "group": "模型密钥",
+                    "pages": [
+                      "GET /v1/workspaces/{workspaceId}/model-keys",
+                      "PUT /v1/workspaces/{workspaceId}/model-keys/{provider}",
+                      "DELETE /v1/workspaces/{workspaceId}/model-keys/{provider}"
+                    ]
+                  },
+                  "GET /v1/health"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "AI 接入",
+            "groups": [
+              {
+                "group": "快速开始",
+                "pages": [
+                  "zh/agent-use-your-phone",
+                  "zh/connect/for-agents"
+                ]
+              },
+              {
+                "group": "MCP 服务器",
+                "pages": [
+                  "zh/connect/index",
+                  "zh/connect/compare-mobile-mcp"
+                ]
+              },
+              {
+                "group": "AI 应用",
+                "pages": [
+                  "zh/connect/amp",
+                  "zh/connect/claude",
+                  "zh/connect/claude-search",
+                  "zh/connect/claude-directory",
+                  "zh/connect/chatgpt",
+                  "zh/connect/cline",
+                  "zh/connect/codex",
+                  "zh/connect/continue",
+                  "zh/connect/copilot-cli",
+                  "zh/connect/cursor",
+                  "zh/connect/droid",
+                  "zh/connect/gemini-cli",
+                  "zh/connect/goose",
+                  "zh/connect/grok",
+                  "zh/connect/herdr",
+                  "zh/connect/hermes",
+                  "zh/connect/kiro",
+                  "zh/connect/lindy",
+                  "zh/connect/manus",
+                  "zh/connect/openclaw",
+                  "zh/connect/opencode",
+                  "zh/connect/openhands",
+                  "zh/connect/perplexity",
+                  "zh/connect/pi",
+                  "zh/connect/relevance-ai",
+                  "zh/connect/roo-code",
+                  "zh/connect/vscode-copilot",
+                  "zh/connect/windsurf",
+                  "zh/connect/zed"
+                ]
+              },
+              {
+                "group": "生态集成",
+                "pages": [
+                  "zh/connect/activepieces",
+                  "zh/connect/agent-device",
+                  "zh/connect/agno",
+                  "zh/connect/aws-strands",
+                  "zh/connect/claude-agent-sdk",
+                  "zh/connect/clay",
+                  "zh/connect/crewai",
+                  "zh/connect/dify",
+                  "zh/connect/firecrawl",
+                  "zh/connect/flowise",
+                  "zh/connect/google-adk",
+                  "zh/connect/gumloop",
+                  "zh/connect/langchain",
+                  "zh/connect/langflow",
+                  "zh/connect/langgraph",
+                  "zh/connect/llamaindex",
+                  "zh/connect/make",
+                  "zh/connect/mastra",
+                  "zh/connect/microsoft-agent-framework",
+                  "zh/connect/n8n",
+                  "zh/connect/openai-agents-sdk",
+                  "zh/connect/pipedream",
+                  "zh/connect/pydantic-ai",
+                  "zh/connect/vercel-ai-sdk",
+                  "zh/connect/zapier"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "帮助中心",
+            "groups": [
+              {
+                "group": "入门指南",
+                "pages": [
+                  "zh/help/index",
+                  "zh/help/install-the-mac-app",
+                  "zh/help/your-first-task"
+                ]
+              },
+              {
+                "group": "手机",
+                "pages": [
+                  "zh/help/install-the-iphone-app",
+                  "zh/help/connect-your-iphone",
+                  "zh/help/connect-your-android",
+                  "zh/help/lusor-phones"
+                ]
+              },
+              {
+                "group": "套餐与计费",
+                "pages": [
+                  "zh/help/plans-and-credits",
+                  "zh/help/recordings-and-history"
+                ]
+              },
+              {
+                "group": "你的账号",
+                "pages": [
+                  "zh/help/members-and-workspaces",
+                  "zh/help/api-keys"
+                ]
+              },
+              {
+                "group": "故障排查",
+                "pages": [
+                  "zh/help/troubleshooting"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "更新日志",
+            "pages": [
+              "zh/changelog"
+            ]
+          }
+        ]
+      },
+      {
         "language": "ko",
         "navbar": {
           "links": [
@@ -1575,6 +2333,166 @@
     {
       "source": "/app-data/agent",
       "destination": "/core/agent"
+    },
+    {
+      "source": "/ko/agent-runs",
+      "destination": "/ko/agents/send-a-turn"
+    },
+    {
+      "source": "/ko/devices",
+      "destination": "/ko/phones/overview"
+    },
+    {
+      "source": "/ko/direct-control",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/phones/direct-control",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/phones/chains-and-capture",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/app-data/interact",
+      "destination": "/ko/interact"
+    },
+    {
+      "source": "/ko/app-data/scrape",
+      "destination": "/ko/core/scrape"
+    },
+    {
+      "source": "/ko/app-data/map",
+      "destination": "/ko/core/map"
+    },
+    {
+      "source": "/ko/app-data/crawl",
+      "destination": "/ko/core/crawl"
+    },
+    {
+      "source": "/ko/app-data/agent",
+      "destination": "/ko/core/agent"
+    },
+    {
+      "source": "/api-reference/devices/get-device-ui-state",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/devices/get-fresh-device-screenshot-binary-png",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/clear-focused-field",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/force-stop-an-app",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/launch-an-app",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/press-a-key-on-device",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/press-back-key",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/press-home-key",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/press-recent-apps-key",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/run-a-chain-of-actions",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/swipe-gesture-on-device",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/tap-on-device",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/trigger-screenshot-capture-aware-verb",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/deviceverbs/type-text-into-focused-field",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/api-reference/interact/open-an-address-and-work-on-its-screen",
+      "destination": "/api-reference/interact/start-a-task-on-a-phone-and-run-its-first-turn"
+    },
+    {
+      "source": "/ko/api-reference/devices/get-device-ui-state",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/devices/get-fresh-device-screenshot-binary-png",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/clear-focused-field",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/force-stop-an-app",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/launch-an-app",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/press-a-key-on-device",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/press-back-key",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/press-home-key",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/press-recent-apps-key",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/run-a-chain-of-actions",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/swipe-gesture-on-device",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/tap-on-device",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/trigger-screenshot-capture-aware-verb",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/deviceverbs/type-text-into-focused-field",
+      "destination": "/ko/interact/direct"
+    },
+    {
+      "source": "/ko/api-reference/interact/open-an-address-and-work-on-its-screen",
+      "destination": "/ko/api-reference/interact/start-a-task-on-a-phone-and-run-its-first-turn"
     },
     {
       "source": "/core/data-api",

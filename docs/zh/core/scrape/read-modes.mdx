@@ -1,0 +1,52 @@
+---
+title: "读取模式与页面长度"
+sidebarTitle: "读取模式"
+description: "抓取如何读取页面的每一屏，以及向下读取多远。"
+---
+
+抓取会从地址到达的位置开始，自上而下读取页面。`read` 设置每一屏的读取方式，`maxScreens` 设置读取多少屏。
+
+## 读取模式
+
+| `read` | 每一屏的读取方式 |
+| --- | --- |
+| `"hybrid"` | 默认值。读取手机的无障碍树，并与屏幕画面进行核对。由画面判断页面在哪里结束。 |
+| `"screen"` | Beta。仅读取屏幕画面。画面中未显示的行或标签无法被看到。 |
+| `"tree"` | 在 Scrape 和 Crawl 上会以 `400 bad_request` 拒绝，因为由画面判断页面在哪里结束。Agent 支持该模式，现有任务上的 Interact 轮次也支持。 |
+
+已知在读取其无障碍树时会出问题的应用，会改为从画面读取。
+
+## 读取整个页面
+
+到达地址后，抓取会滚动页面直到末尾，并返回全部内容。每次移动滚动一整屏：上一屏中完整显示的最后一行会成为下一屏的第一行。
+
+`maxScreens` 限制读取的屏数，包含第一屏。默认值为 `10`，最大为 `50`。`"maxScreens": 1` 只读取地址到达的那一屏。
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/scrape \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings/privacy-&-security",
+    "formats": ["markdown", { "type": "screenshot", "fullPage": true }],
+    "maxScreens": 20
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const doc = await lusor.scrape("app://settings/privacy-&-security", {
+  formats: ["markdown", { type: "screenshot", fullPage: true }],
+  maxScreens: 20,
+});
+console.log(doc.metadata.screensRead, doc.metadata.reachedEnd, doc.screenshots?.length);
+```
+
+</CodeGroup>
+
+`metadata.screensRead` 表示读取了多少屏。如果 `maxScreens` 先中止了读取，`metadata.reachedEnd` 为 `false`，因此下方可能还有未读取的行。不会滚动的页面算作一屏。

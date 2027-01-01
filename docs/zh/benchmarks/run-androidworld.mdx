@@ -1,0 +1,135 @@
+---
+title: "使用 Lusor 运行 AndroidWorld"
+description: "配置 AndroidWorld 的模拟器，将其连接到 Lusor，把每个任务作为一次 agent 回合运行，并用两个评分器分别评分，与 Lusor 在 2026 年 11 月 9 日的运行方式一致。"
+---
+
+[AndroidWorld](https://github.com/google-research/android_world) 是 Google Research 发布的公开基准测试：包含 Android 应用中的 116 个任务，每个任务在运行结束后通过检查手机状态或 agent 的回答来评分。本页介绍 Lusor 在 2026 年 11 月 9 日如何运行该基准测试，以及如何以相同方式搭建一次运行。完整方法见 [METHOD.md](https://github.com/lusor-ai/androidworld/blob/main/METHOD.md) 。得分见 [AndroidWorld 结果](/zh/benchmarks/androidworld-results)。
+
+<Note>
+驱动 Lusor 此次运行的基准测试运行器未公开。[lusor-ai/androidworld](https://github.com/lusor-ai/androidworld) 中保存的是结果和方法，而非运行器代码。以下步骤使用公开组件：AndroidWorld 自身的代码、Lusor API 和 Lusor 应用。如果此次运行做了这些组件未涵盖的事情，本页会予以说明。
+</Note>
+
+## 你需要准备
+
+- 一台支持 KVM 的 Linux x86_64 机器。此次运行在一台这样的服务器上运行了四个模拟器。
+- 一个 Lusor 工作区和 API 密钥。参见 [身份验证](/zh/authentication)。
+- 一份 AndroidWorld 代码检出（第 1 步）。
+
+## 1. 配置 AndroidWorld 和模拟器
+
+此次运行使用 Mobilerun 公开的 AndroidWorld 副本 [droidrun/android-world](https://github.com/droidrun/android-world/tree/c5467e6) 中提交 `c5467e6` 的任务。按照其 [README 中的安装步骤](https://github.com/droidrun/android-world/tree/c5467e6#installation) 安装并创建模拟器。Google 的原始版本 [google-research/android_world](https://github.com/google-research/android_world/tree/30583e2) 中提交 `30583e2` 是第二个评分器（第 5 步）；其 README 中有相同的步骤。
+
+此次运行使用的模拟器：
+
+| 设置 | 值 |
+| --- | --- |
+| Android Emulator | 37.2.12 |
+| 设备配置 | Pixel 6 |
+| 系统镜像 | Android 13 (API 33)，Google APIs，x86_64 |
+| 每个模拟器 | 4 核，4 GB 内存，6 GB 数据分区 |
+| 并行运行 | 一台服务器上 4 个模拟器 |
+
+每个任务都应用了一项更改：Chrome 启动时带上 `--disable-accelerated-2d-canvas`。如果不加该参数，模拟器的 GPU 画布无法渲染绘制的笔画。
+
+AndroidWorld 的任务不需要互联网访问。
+
+## 2. 将模拟器连接到 Lusor
+
+此次运行使用 Lusor 的手机端 agent（版本 0.29.0）连接每个模拟器，该版本与 agent 服务由同一提交构建。该构建不是单独的下载项。
+
+连接 Android 设备的公开方式是 Lusor Launcher。按照 [连接你的 Android 手机](/zh/help/connect-your-android) 安装它并将设备添加到工作区。Lusor Launcher 需要 Android 12 或更高版本；此次运行的系统镜像是 Android 13。基准测试运行未使用 Lusor Launcher。
+
+连接后，设备会出现在 `GET /v1/devices` 中，且 `tier` 为 `byod`。参见 [手机概览](/zh/phones/overview)。
+
+## 3. 配置 agent
+
+得分来自 Lusor Harness，即 Lusor 的生产环境 agent，使用的是 2026 年 11 月 9 日生产环境中的构建。你今天运行的 agent 是更新的构建，因此结果可能不同。该 harness 的开源版本尚未经过基准测试。
+
+此次运行的 agent 具备以下配置：
+
+- **模型。** 由 DeepSeek V4.1 Flash 在低推理强度下选择每个动作。其模型 ID 为 `deepseek/deepseek-flash`。参见 [选择模型](/zh/agents/choose-a-model)。推理强度在 Lusor 应用的 **Settings › Models** 中按工作区设置。创建 agent 时未指定 `model` 的，会使用工作区的默认模型和推理强度。
+- **检查模型。** Lusor 的小型检查模型用于验证列表和已保存的更改。其成本计入此次运行的成本。
+- **每个任务使用新的 agent。** 每个任务都在新会话中使用新的 agent 运行。参见 [创建 agent](/zh/agents/create-an-agent)。
+- **无记忆。** agent 的记忆被替换为一个不存储任何内容的占位实现。
+- **技能。** 该构建随附的应用技能目录：共九个技能。其中六个是为 AndroidWorld 的测试应用编写的，已发布在 [skills/](https://github.com/lusor-ai/androidworld/tree/main/skills) 中。当技能描述与任务匹配时，agent 会打开该技能。没有技能被附加到任务上。
+- **屏幕映射工具。** 来自 Lusor 托管服务的一个工具，用于映射应用的屏幕。它在 116 个任务中的 37 个被调用，在 `steps.json` 中显示为 `map_app`。
+
+这六个技能，以及对 agent 通用指南和工具的更改，来自对早期 AndroidWorld 运行的审查。那些早期运行不计入得分。
+
+## 4. 运行每个任务
+
+对 116 个任务中的每一个：
+
+<Steps>
+  <Step title="生成任务">
+    AndroidWorld 根据种子生成每个任务的参数。此次运行使用种子 42，每个任务一个实例。
+  </Step>
+  <Step title="重置手机">
+    在每个任务之前，此次运行会将模拟器的应用、文件、联系人、消息、日历、媒体和系统设置重置为干净的快照，然后将其与干净副本的指纹进行比对。全部 116 次比对均匹配。重置还会将 Markor 的新文件扩展名恢复为默认值，并清除 OsmAnd 的收藏、轨迹和搜索历史。
+  </Step>
+  <Step title="将目标作为一次回合发送">
+    提示词是任务的目标，后面在每个任务中都附上相同的两句话：
+
+    ```text
+    If the task asks a question, return exactly one row whose column "answer" holds only the answer.
+    No human is available during this task; if blocked, try alternatives, then finish with done() and report the blocker.
+    ```
+
+    第一句告诉 agent 在 Lusor 的输出中把答案放在哪里。第二句替代了向人提问，而基准测试无法回答这种提问。使用 [发送回合](/zh/agents/send-a-turn) 发送提示词。每个任务的 [task.json](https://github.com/lusor-ai/androidworld/tree/main/data) 中的 `goal` 就是提供给 agent 的准确目标文本。
+  </Step>
+  <Step title="等待会话结束">
+    此次运行每 3 秒检查一次会话状态。参见 [跟踪会话](/zh/agents/follow-a-session)。
+  </Step>
+  <Step title="对最终手机状态评分">
+    使用下面两个评分器分别评分。
+  </Step>
+</Steps>
+
+每个任务只运行一次。此次运行没有重新运行任何任务。
+
+## 5. 使用两个评分器评分
+
+| 评分器 | 提交 | 此次运行如何使用 | 结果 |
+| --- | --- | --- | --- |
+| Mobilerun 的评分器分支 [droidrun/android-world](https://github.com/droidrun/android-world/tree/c5467e6) | `c5467e6` | 实时对每个任务评分。这是 Lusor 报告的得分。 | 116 / 116 |
+| Google 的原始评分器 [google-research/android_world](https://github.com/google-research/android_world/tree/30583e2) | `30583e2` | 之后对相同的最终手机状态重新评分，未做修改。 | 114 / 116 |
+
+该分支修复了原始版本中的设置和评分错误。其更改列在 [docs/benchmark-fixes.md](https://github.com/droidrun/android-world/blob/c5467e6/docs/benchmark-fixes.md) 中。它还改写了三个任务目标的措辞：Markor 的笔记与短信目标，以及两个日期目标。此次运行向 agent 提供了该分支的措辞。
+
+[AndroidWorld 结果](/zh/benchmarks/androidworld-results#评分器的差异) 解释了评分器存在分歧的两个任务。
+
+## 此次运行使用的设置
+
+| 设置 | 值 |
+| --- | --- |
+| 尝试次数 | 每个任务一次（pass@1）。没有重新运行任何任务。 |
+| 时间限制 | 每个会话 30 分钟 |
+| 模型成本上限 | 每个会话 $0.60，为此运行设置。生产环境的上限更高。 |
+| 步骤预算 | 未强制执行。AndroidWorld 为每个任务设置一个：任务复杂度的 10 倍。 |
+| 任务种子 | 42，每个任务一个实例 |
+
+会话在 agent 完成、达到 30 分钟或达到成本上限时结束。没有会话达到任一限制：最长耗时 354 秒，最高成本为 $0.158。
+
+由于步骤预算未强制执行，116 个任务中有 22 个使用的设备操作数超过了其预算。这 22 个任务全部通过。Mobilerun 公开的运行在每个任务上都保持在预算之内。[results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) 和 [comparison/step-budget.json](https://github.com/lusor-ai/androidworld/blob/main/comparison/step-budget.json) 列出了每个任务的预算及其操作数。
+
+## 时间和成本的测量方式
+
+- **每个任务的时间：** 从启动 agent 会话的请求开始，到第一次发现会话已结束的状态检查为止。它包括会话的启动、每次模型调用、手机操作和检查。不包括任务设置、重置和评分。
+- **成本：** 模型提供商为每个请求报告的成本，包括选择动作的模型和 Lusor 的检查模型。提示缓存按生产环境中的方式生效。评分不使用模型。不包括模拟器和服务器时间。
+
+## 与 Lusor 的运行结果对比
+
+仓库中有每个任务的记录：
+
+| 文件 | 内容 |
+| --- | --- |
+| [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) | 每个任务一行：两个评分器的结果、时间、成本、工具调用、任何备注、步骤预算和设备操作数。 |
+| [data/\<task\>/task.json](https://github.com/lusor-ai/androidworld/tree/main/data) | 目标、两个评分器的结果、时间、成本、工具调用、agent 的最终总结及其打开的技能。 |
+| [data/\<task\>/steps.json](https://github.com/lusor-ai/androidworld/tree/main/data) | 每一步的工具、从视频开始算起的开始和结束秒数、是否成功，以及 agent 的备注。 |
+| [actions/\<task\>/actions.json](https://github.com/lusor-ai/androidworld/tree/main/actions) | 每一步 agent 发送的参数，与 `steps.json` 对应。 |
+
+要从仓库根目录根据已发布的校验和检查数据文件：
+
+```bash
+cd data && sha256sum -c --ignore-missing SHA256SUMS
+```

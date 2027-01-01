@@ -1210,7 +1210,12 @@ public final class LocalControlServer {
                         LocalEngineBridge.MIN_TAP_INTERVAL_MS, LocalEngineBridge.MAX_TAP_INTERVAL_MS);
                 Long holdMs = LocalJsonParser.optExactLong(req, "hold_ms",
                         LocalEngineBridge.MIN_TAP_HOLD_MS, LocalEngineBridge.MAX_TAP_HOLD_MS);
-                return engine.tap(x, y, count, intervalMs, holdMs, admission);
+                boolean humanize = LocalJsonParser.optBoolean(req, "humanize", false);
+                if (humanize && ((count != null && count > 1) || holdMs != null)) {
+                    throw new IllegalArgumentException(
+                            "tap: humanize cannot be combined with count > 1 or hold_ms");
+                }
+                return engine.tap(x, y, count, intervalMs, holdMs, humanize, admission);
             }
             case "swipe": {
                 float x1 = LocalJsonParser.requireCoordinate(req, "x1");
@@ -1220,7 +1225,8 @@ public final class LocalControlServer {
                 Long dur = LocalJsonParser.optExactLong(req, "duration_ms",
                         1, LocalEngineBridge.MAX_SWIPE_DURATION_MS);
                 long durationMs = dur != null ? dur : LocalEngineBridge.DEFAULT_SWIPE_DURATION_MS;
-                return engine.swipe(x1, y1, x2, y2, durationMs, admission);
+                boolean humanize = LocalJsonParser.optBoolean(req, "humanize", false);
+                return engine.swipe(x1, y1, x2, y2, durationMs, humanize, admission);
             }
             case "swipe_catch":
             case "swipe-catch": {
@@ -1259,7 +1265,14 @@ public final class LocalControlServer {
                 }
                 boolean clear = LocalJsonParser.optBoolean(req, "clear", false);
                 boolean secret = LocalJsonParser.optBoolean(req, "secret", false);
-                return engine.type(text, clear, secret, admission);
+                boolean humanize = LocalJsonParser.optBoolean(req, "humanize", false);
+                if (humanize && LocalEngineBridge.textTooLongForHumanize(text.length())) {
+                    throw new IllegalArgumentException(
+                            "type: text too long for humanized typing ("
+                                    + text.length() + " > " + LocalEngineBridge.MAX_HUMANIZED_TYPE_CHARS
+                                    + "); split it or send without humanize");
+                }
+                return engine.type(text, clear, secret, humanize, admission);
             }
             case "clear":
                 return engine.clear(admission);

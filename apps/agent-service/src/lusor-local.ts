@@ -30,23 +30,23 @@ iPhone over WebDriverAgent.
 Usage:
   lusor-local devices [--wda-url <url>]
   lusor-local run "<task>" [--device <serial>] [--wda-url <url>] [--read tree|hybrid|screen] [--lang en|ko] [--skill <path>]
-                  [--record] [--artifacts <dir>] [--model <id>] [--trace <file>]
+                  [--humanize] [--record] [--artifacts <dir>] [--model <id>] [--trace <file>]
   lusor-local scrape <app://address> [--device <serial>] [--wda-url <url>] [--formats markdown,screenshot]
-                     [--read tree|hybrid|screen] [--max-screens <1-${SCRAPE_MAX_SCREENS_LIMIT}>] [--record] [--artifacts <dir>] [--model <id>] [--trace <file>]
+                     [--read tree|hybrid|screen] [--max-screens <1-${SCRAPE_MAX_SCREENS_LIMIT}>] [--humanize] [--record] [--artifacts <dir>] [--model <id>] [--trace <file>]
   lusor-local scrape <app://tiktok|instagram/reels|youtube/shorts> --formats video
                      [--max-seconds <${MAX_SECONDS_MIN}-${MAX_SECONDS_LIMIT}>] [--prompt <text>] [--device <serial>] [--wda-url <url>]
-                     [--record] [--artifacts <dir>]
+                     [--humanize] [--record] [--artifacts <dir>]
   lusor-local crawl <app://address> [--device <serial>] [--formats markdown] [--read tree]
-                    [--limit <n>] [--max-depth <0-${CRAWL_DEPTH_MAX}>] [--record] [--artifacts <dir>] [--model <id>] [--trace <file>]
+                    [--limit <n>] [--max-depth <0-${CRAWL_DEPTH_MAX}>] [--humanize] [--record] [--artifacts <dir>] [--model <id>] [--trace <file>]
   lusor-local crawl <app://tiktok|instagram/reels|youtube/shorts> --formats video [--limit <n>]
                     [--max-seconds <${MAX_SECONDS_MIN}-${MAX_SECONDS_LIMIT}>] [--prompt <text>] [--device <serial>] [--wda-url <url>]
-                    [--record] [--artifacts <dir>]
+                    [--humanize] [--record] [--artifacts <dir>]
   lusor-local interact [<address>] --direct <json> | --code <js> | --code-file <path|-> | --prompt <text> [--formats markdown,screenshot|video]
                        [--max-seconds <${MAX_SECONDS_MIN}-${MAX_SECONDS_LIMIT}>] [--video-prompt <text>] [--read tree|hybrid|screen] [--lang en|ko]
-                       [--fresh-launch] [--device <serial>] [--wda-url <url>] [--record] [--artifacts <dir>] [--model <id>] [--trace <file>]
+                       [--fresh-launch] [--device <serial>] [--wda-url <url>] [--humanize] [--record] [--artifacts <dir>] [--model <id>] [--trace <file>]
   lusor-local interact --id <id> --direct <json> | --code <js> | --code-file <path|-> | --prompt <text> [--formats markdown,screenshot|video]
                        [--max-seconds <${MAX_SECONDS_MIN}-${MAX_SECONDS_LIMIT}>] [--video-prompt <text>] [--read tree|hybrid|screen] [--lang en|ko]
-                       [--artifacts <dir>] [--model <id>] [--trace <file>]
+                       [--humanize] [--artifacts <dir>] [--model <id>] [--trace <file>]
   lusor-local interact --id <id> --stop [--artifacts <dir>]
 
 devices prints a JSON array of the phones it finds: the Android phones adb lists, and an iPhone
@@ -76,6 +76,8 @@ is uploaded. On an iPhone, --record takes the runner's own H.264 stream from the
 ReplayKit Broadcast on port 9300 with the app's audio on 9301, else the screenshot stream on 9302,
 else screenshots. When a forward reaches the runner, forward those ports too (iproxy 9300 9300).
 LUSOR_WDA_VIDEO_PORT, LUSOR_WDA_AUDIO_PORT and LUSOR_WDA_SCREENSHOT_VIDEO_PORT name other ports.
+--humanize enables natural touch motion (jittered taps, curved swipes, and paced typing) on local
+Android devices (off by default; LUSOR_HUMANIZE=1 enables it by default).
 --trace <file> appends a JSONL latency trace (metadata only, never screen text, typed values or
 secrets) for this run. Tracing is off unless this flag or LUSOR_BENCH_TRACE is set.
 scrape --formats video watches one video of a feed app: it opens the app, records a clip of the
@@ -140,6 +142,7 @@ const FLAGS = {
   url: { type: "string" },
   id: { type: "string" },
   record: { type: "boolean" },
+  humanize: { type: "boolean" },
   "fresh-launch": { type: "boolean" },
   trace: { type: "string" },
   stop: { type: "boolean" },
@@ -153,11 +156,11 @@ type BooleanFlag = Exclude<Flag, StringFlag>;
 
 const COMMAND_FLAGS: Record<Command, readonly Flag[]> = {
   devices: ["wda-url"],
-  run: ["device", "wda-url", "artifacts", "model", "read", "lang", "skill", "record", "trace"],
-  scrape: ["device", "wda-url", "artifacts", "model", "formats", "read", "max-screens", "max-videos", "max-seconds", "prompt", "record", "trace"],
-  crawl: ["device", "wda-url", "artifacts", "model", "formats", "read", "limit", "max-depth", "max-screens", "max-videos", "max-seconds", "prompt", "record", "trace"],
+  run: ["device", "wda-url", "artifacts", "model", "read", "lang", "skill", "record", "humanize", "trace"],
+  scrape: ["device", "wda-url", "artifacts", "model", "formats", "read", "max-screens", "max-videos", "max-seconds", "prompt", "record", "humanize", "trace"],
+  crawl: ["device", "wda-url", "artifacts", "model", "formats", "read", "limit", "max-depth", "max-screens", "max-videos", "max-seconds", "prompt", "record", "humanize", "trace"],
   interact: [
-    "device", "wda-url", "artifacts", "model", "formats", "read", "lang", "record", "direct", "code", "code-file", "prompt", "url", "fresh-launch", "id", "stop", "trace",
+    "device", "wda-url", "artifacts", "model", "formats", "read", "lang", "record", "humanize", "direct", "code", "code-file", "prompt", "url", "fresh-launch", "id", "stop", "trace",
     "max-seconds", "video-prompt", "max-videos",
   ],
 };
@@ -683,15 +686,21 @@ function print(body: unknown): void {
   process.stdout.write(`${JSON.stringify(body, null, 2)}\n`);
 }
 
-async function driverFor(target: Target, artifactDir: string): Promise<DeviceDriver> {
+export async function driverFor(
+  target: Target,
+  artifactDir: string,
+  options: { humanize?: boolean; env?: Record<string, string | undefined> } = {},
+): Promise<DeviceDriver> {
   if (target.platform === "ios") {
     const { WdaDriver } = await import("@lusor/local/drivers/wda");
     return new WdaDriver(target.wdaUrl, artifactDir, target.boundRunner !== undefined ? { runnerInstanceId: target.boundRunner } : {});
   }
-  const useEngine = ["1", "true", "on"].includes((process.env.LUSOR_ANDROID_ENGINE ?? "").trim().toLowerCase());
+  const env = options.env ?? process.env;
+  const { AndroidEngineDriver, androidEngineHumanizeEnabled } = await import("@lusor/local/drivers/android-engine");
+  const humanize = options.humanize === true || androidEngineHumanizeEnabled(env);
+  const useEngine = humanize || ["1", "true", "on"].includes((env.LUSOR_ANDROID_ENGINE ?? "").trim().toLowerCase());
   if (useEngine) {
-    const { AndroidEngineDriver } = await import("@lusor/local/drivers/android-engine");
-    return new AndroidEngineDriver(target.serial, artifactDir);
+    return new AndroidEngineDriver(target.serial, artifactDir, "adb", humanize ? { humanize: true } : {});
   }
   const { AdbDriver } = await import("@lusor/local/drivers/adb");
   return new AdbDriver(target.serial, artifactDir);
@@ -705,11 +714,12 @@ async function artifactsOf(p: Parsed): Promise<string> {
 export async function runOn(
   target: Target,
   artifactDir: string,
-  run: { task: string; request: Partial<RunConfig>; record: boolean; sessionId?: string; maxSecondsPerVideo?: number },
+  run: { task: string; request: Partial<RunConfig>; record: boolean; humanize?: boolean; sessionId?: string; maxSecondsPerVideo?: number },
   driverOverride?: DeviceDriver,
 ): Promise<LocalRunOutcome> {
   const { runLocal } = await import("./run-local.js");
-  const driver = driverOverride ?? await driverFor(target, artifactDir);
+  const { humanize, ...localRun } = run;
+  const driver = driverOverride ?? await driverFor(target, artifactDir, { humanize });
   const log = console.log;
   const info = console.info;
   const debug = console.debug;
@@ -718,7 +728,7 @@ export async function runOn(
   console.debug = console.error;
   try {
     return await runLocal({
-      ...run, platform: target.platform, serial: target.serial, artifactDir,
+      ...localRun, platform: target.platform, serial: target.serial, artifactDir,
       ...(target.platform === "ios" && target.boundRunner === undefined ? { wdaUrl: target.wdaUrl } : {}),
       driver, silent: true,
     });
@@ -778,15 +788,24 @@ async function localSkills(p: Parsed, request: Partial<RunConfig>): Promise<(pla
 
 async function run(parsed: Parsed, local: LocalRequest): Promise<number> {
   const pageCrawl = isPageCrawl(local);
+  const humanize = parsed.flags.humanize === true;
   if (pageCrawl) refuseExplicitIosTarget(parsed);
   const requestFor = await localSkills(parsed, local.request);
   const target = await chooseTarget(parsed);
   if (pageCrawl && target.platform === "ios") {
     throw new Refusal("unsupported_option", LOCAL_IOS_PAGE_CRAWL_UNSUPPORTED);
   }
+  if (humanize && target.platform === "ios") {
+    throw new Refusal("unsupported_option", "--humanize applies to local Android devices only");
+  }
   const request = requestFor(target.platform);
   const artifactDir = await artifactsOf(parsed);
-  const outcome = await runOn(target, artifactDir, { task: local.task, request, record: parsed.flags.record === true });
+  const outcome = await runOn(target, artifactDir, {
+    task: local.task,
+    request,
+    record: parsed.flags.record === true,
+    humanize,
+  });
   const { body, ok } = apiShape(local.kind, outcome, artifactDir);
   print(body);
   return ok ? 0 : 1;
@@ -1433,11 +1452,12 @@ async function interact(p: Parsed): Promise<number> {
   const turnSpec = interactTurnSpecOf(p);
   const url = interactUrl(p);
   const freshLaunch = p.flags["fresh-launch"] === true;
+  const humanize = p.flags.humanize === true;
   if (p.flags.stop) {
     if (id === undefined) throw new Refusal("bad_request", "--stop needs --id, the id of the interact to end");
     const other = (["direct", "code", "code-file", "prompt", "url", "formats", "read", "lang", "model", "device", "wda-url", "max-seconds", "video-prompt", "max-videos"] as const)
       .find((flag) => p.values[flag]);
-    if (turnSpec || url || freshLaunch || other || p.flags.record) throw new Refusal("bad_request", "--stop takes only --id and --artifacts");
+    if (turnSpec || url || freshLaunch || other || p.flags.record || humanize) throw new Refusal("bad_request", "--stop takes only --id and --artifacts");
     const artifactDir = await artifactsOf(p);
     return withInteractLock(artifactDir, id, () => stopInteract(artifactDir, id));
   }
@@ -1480,6 +1500,9 @@ async function interact(p: Parsed): Promise<number> {
     const saved = id === undefined ? null : await loadInteract(artifactDir, id);
     if (saved?.stoppedAt) throw new Refusal("bad_request", `interact ${saved.id} was stopped; start a new one without --id`);
     const target = await interactTarget(p, saved, artifactDir);
+    if (humanize && target.platform === "ios") {
+      throw new Refusal("unsupported_option", "--humanize applies to local Android devices only");
+    }
     const sessionId = saved?.id ?? `local-${randomUUID()}`;
     const session: InteractSession = saved ?? {
       id: sessionId,
@@ -1503,7 +1526,7 @@ async function interact(p: Parsed): Promise<number> {
       ...modelOf(p),
     };
     const outcome = await runOn(target, artifactDir, {
-      task: turn.kind === "prompt" ? turn.prompt : `interact ${url ?? sessionId}`, request, record: p.flags.record === true, sessionId,
+      task: turn.kind === "prompt" ? turn.prompt : `interact ${url ?? sessionId}`, request, record: p.flags.record === true, humanize, sessionId,
       ...(video?.maxSecondsPerVideo !== undefined ? { maxSecondsPerVideo: video.maxSecondsPerVideo } : {}),
     });
     const { body, completed } = interactShape(sessionId, turn, outcome, artifactDir);

@@ -1,0 +1,330 @@
+---
+title: "Scrape"
+description: "将 Android 或 iPhone 应用的一个屏幕抓取为 Markdown、经页面校验的 JSON 字段（含 metadata.unverified）和截图。"
+---
+
+Lusor Scrape 会打开真实的 Android 或 iPhone 应用并导航到 `app://` 地址（或在 Android 上导航到网页 URL），向上滚动最多 `maxScreens` 个屏幕（默认 10，最多 50），并返回 Markdown、经页面校验的 JSON 字段（未确认的字段会列在 `metadata.unverified` 中）以及截图。导航是机械式的，由固定规则决定点击位置。普通的屏幕树抓取以及混合式 Markdown 或截图抓取不使用模型来提取字段；`json` 提取、`read: "screen"` 读取和 `--formats video` 会使用模型。
+
+如果屏幕与地址不匹配，抓取会失败并指出是哪一步。对于需要判断的工作，例如登录、搜索或填写表单，请使用 [Agent](/zh/core/agent)。要查找应用拥有的地址，请使用 [Map](/zh/core/map)。要在一次调用中读取多个页面，请使用 [Crawl](/zh/core/crawl)。要在抓取结束的屏幕上继续操作，请用 [Interact](/zh/interact) 向它发送一轮指令。
+
+<Note>
+屏幕使用 `app://` 而不是网页 URL 来寻址。抓取是一个任务，你需要按 id 读回结果，因为读取手机屏幕需要数秒。任务按手机排队，因为一部手机一次只运行一个任务。Map 会列出之前运行记录过的屏幕，以及 Lusor 自带的基础地图，因为移动应用没有站点地图。有关完整演练，请参阅 [从仅限移动端的应用中提取数据](https://lusor.ai/blog/extract-data-from-mobile-only-apps) 。
+</Note>
+
+## 抓取一个屏幕
+
+抓取是一个任务。用 `POST /v1/scrape` 启动它，然后用 `GET /v1/scrape/{id}` 读取它。TypeScript SDK 的 `scrape()` 会完成这两步并等待文档返回。
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/scrape \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings/general/about",
+    "formats": ["markdown"]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown"],
+});
+console.log(doc.markdown, doc.metadata.screensRead);
+```
+
+</CodeGroup>
+
+请求会立即返回 `202` 以及任务的 id：
+
+```json
+{
+  "id": "3f6c1e0a-…",
+  "liveViewUrl": "https://…"
+}
+```
+
+持续读取任务，直到其 `status` 不再是 `processing`。`$TASK_ID` 是启动调用返回的 `id`：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/scrape/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```ts TypeScript
+const { id } = await lusor.startScrape({
+  url: "app://settings/general/about",
+  formats: ["markdown"],
+});
+
+const task = await lusor.getScrapeStatus(id);
+console.log(task.status, task.markdown);
+```
+
+</CodeGroup>
+
+### 响应
+
+已完成的抓取会返回文档：
+
+```json
+{
+  "status": "completed",
+  "markdown": "# About\n- **Name**: iPhone\n- **iOS Version**: 26.1\n- **Model Name**: iPhone 13 Pro Max\n- **Model Number**: …",
+  "metadata": {
+    "scrapeId": "3f6c1e0a-…",
+    "url": "app://settings/general/about",
+    "sourceURL": "app://settings/general/about",
+    "title": "About",
+    "app": "com.apple.Preferences",
+    "device": "…",
+    "screensRead": 2,
+    "reachedEnd": true,
+    "durationMs": 9500
+  },
+  "error": null
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `markdown` | 页面以 Markdown 表示：标题为 `# Title`，然后每行一条记录，从上到下。有值的行是 `- **Name**: value`，没有值的行是 `- **Name**`。每条记录只出现一次，即使它跨越了两个屏幕。 |
+| `json` | 你请求的字段。请参阅 [将字段提取为 JSON](/zh/core/scrape/json)。 |
+| `screenshot`, `screenshots` | 页面的图片。请参阅 [截图](/zh/core/scrape/screenshots)。 |
+| `metadata.scrapeId` | 任务 id。 |
+| `metadata.sourceURL` | 你发送的地址，按原样记录。 |
+| `metadata.url` | 读取结束时所在屏幕的地址。未到达目标地址的抓取会失败，因此已完成的抓取返回的就是它所跟随的地址。 |
+| `metadata.title` | 屏幕的标题（如果读取时找到了）。 |
+| `metadata.app` | 应用的包名或 bundle id（如果读取时识别到了）。 |
+| `metadata.device` | 抓取运行所在的手机。 |
+| `metadata.screensRead` | 读取了页面的多少个屏幕。 |
+| `metadata.reachedEnd` | 读取到达页面末尾时为 `true`，被 `maxScreens` 提前停止时为 `false`。 |
+| `metadata.durationMs` | 读取耗时，单位为毫秒。 |
+| `metadata.unverified` | 页面未显示其值的 `json` 字段。仅当存在此类字段时出现。 |
+| `metadata.creditsUsed` | 本次抓取扣除的积分。Lusor Phone 上的手机分钟数单独计费。请参阅 [积分与分钟数](/zh/billing/credits-and-minutes)。 |
+| `metadata.concurrencyLimited`, `metadata.concurrencyQueueDurationMs` | 当抓取等待其手机时出现。请参阅 [手机繁忙时抓取会排队](#手机繁忙时抓取会排队)。 |
+
+## 地址
+
+地址是 Lusor 自有方案中的一个字符串，例如 `app://settings/general/about`。主机部分是应用，路径部分是要依次点击的屏幕，每个屏幕写成该行名称的小写形式并用连字符连接。[地址](/zh/core/scrape/addresses) 介绍了应用名称、Android 上的网页地址以及路径的跟随方式。
+
+### 冷启动应用
+
+发送 `freshLaunch: true` 可在跟随路径之前停止应用并冷启动它。如果手机无法停止应用，或者停止失败或被拒绝，抓取会像默认情况一样退出。请参阅 [冷启动应用](/zh/core/scrape/addresses#冷启动应用)。
+
+## 格式
+
+`formats` 指定返回内容。不指定时，抓取返回 `["markdown"]`。
+
+| 格式 | 返回内容 |
+| --- | --- |
+| `"markdown"` | `markdown`，页面以 Markdown 表示。 |
+| `"screenshot"` | `screenshot`，地址所到达屏幕的图片。 |
+| `{ "type": "screenshot", "fullPage": true }` | `screenshot`，外加 `screenshots`：每个读取的屏幕一张图片，从上到下。 |
+| `{ "type": "json", "schema": { … } }` | `json`，从页面读取的 schema 所指定的字段。 |
+
+其他任何格式都会被拒绝并返回 `400 unsupported_format`，错误消息会列出支持的格式。
+
+### 将字段提取为 JSON
+
+在 `json` 格式中发送 JSON Schema，`json` 就会包含从页面读取的字段。每个值都会与页面自身的文本进行校验。请参阅 [将字段提取为 JSON](/zh/core/scrape/json)。
+
+### 截图
+
+`screenshot` 是地址所到达屏幕的图片，`fullPage: true` 会为每个读取的屏幕额外添加一张图片。请参阅 [截图](/zh/core/scrape/screenshots)。
+
+## 读取整个页面
+
+Scrape 会滚动页面直到末尾并返回全部内容，最多 `maxScreens` 个屏幕，默认为 `10`。`read` 设置每个屏幕的读取方式。请参阅 [读取模式与页面长度](/zh/core/scrape/read-modes)。
+
+## 互联网连接
+
+抓取使用手机自身的互联网连接：轮换的 Lusor Internet、静态 IP 或你自己的代理。请求中没有 `proxy` 字段。请参阅 [代理](/zh/core/scrape/proxies)。
+
+## 启动与状态
+
+每次抓取都是一个任务：它会占用一部手机数秒或更久，因此请求会立即返回，你在结果就绪后再读取它。
+
+| 步骤 | 请求 | 返回 |
+| --- | --- | --- |
+| 启动 | `POST /v1/scrape` | `202`，包含 `id`，当运行可被观看时还包含 `liveViewUrl`。 |
+| 状态 | `GET /v1/scrape/{id}` | `status`，随后是文档或 `error`。 |
+
+`status` 的取值如下：
+
+| 状态 | 含义 |
+| --- | --- |
+| `processing` | 抓取正在等待其手机、正在工作或正在写入结果。继续读取。 |
+| `completed` | 文档在响应中。 |
+| `failed` | `error` 说明原因，包括屏幕与地址不匹配的那一步。 |
+| `cancelled` | 抓取已被停止。 |
+
+第一个返回 `completed` 的读取会携带文档，第一个返回 `failed` 的读取会携带 `error`，因此你可以在第一个不是 `processing` 的状态处停止。
+
+失败的抓取会指出不匹配的步骤，从 `0` 开始计数：
+
+```json
+{
+  "status": "failed",
+  "error": "step 1 (\"abuot\") is not on this screen or in 2 page moves up and down the list: nothing is named \"abuot\""
+}
+```
+
+任务 id 同时也是其会话的 id，因此 `GET /v1/sessions/{id}` 描述的是同一次运行。请参阅 [跟踪会话](/zh/agents/follow-a-session)。
+
+### 观看运行过程
+
+抓取运行期间，`liveViewUrl` 是指向手机的只读链接：一个无需 Lusor 登录即可打开或嵌入的播放器页面。通过它进行的点击和输入会被拒绝，抓取结束后链接即失效。在请求体中发送 `expiresIn`（秒），或在状态读取时作为查询参数发送，可让链接更早过期。运行结束后，或手机无法提供时，响应中不会包含 `liveViewUrl`。
+
+### 手机繁忙时抓取会排队
+
+一部手机一次只运行一个任务。发送到正在运行其他任务的手机上的抓取会等待，状态为 `processing`，并在手机空闲时启动。其 `metadata` 随后会报告 `concurrencyLimited: true` 和 `concurrencyQueueDurationMs`，即从你的请求到手机接手所经过的时间。发现手机空闲的抓取没有这两个字段。
+
+等待超过 15 分钟仍未开始的抓取会以 `queue_expired` 失败，不会启动，也不会扣费。
+
+### 安全重试
+
+发送一个 `Idempotency-Key` 请求头，值由你选择。使用相同 key 的重试会返回第一次请求的任务 id，而不会启动第二次抓取。
+
+## 选项
+
+| 字段 | 必填 | 含义 |
+| --- | --- | --- |
+| `url` | 是 | 地址，最多 2,048 个字符。请参阅 [地址](/zh/core/scrape/addresses)。 |
+| `formats` | 否 | 返回内容。默认为 `["markdown"]`，最多 16 项。请参阅 [格式](#格式)。 |
+| `maxScreens` | 否 | 最多读取的屏幕数，`1` 到 `50`。默认为 `10`。 |
+| `app` | 否 | 在 Android 上打开网页地址的应用。默认为 Chrome。使用 `app://` 地址时，只接受同一个应用。 |
+| `freshLaunch` | 否 | `true` 会先停止应用并冷启动它。如果手机无法停止应用，或者停止失败或被拒绝，抓取会像默认情况一样退出。默认为 `false`。请参阅 [冷启动应用](/zh/core/scrape/addresses#冷启动应用)。 |
+| `read` | 否 | 手机的读取方式。`"hybrid"`（默认）读取无障碍树并与屏幕图片校验。`"screen"`（beta）仅读取屏幕图片。`"tree"` 会被拒绝并返回 `400 bad_request`，因为页面结束位置由图片判断。请参阅 [读取模式与页面长度](/zh/core/scrape/read-modes)。 |
+| `device` | 工作区有多部手机时 | 运行所在的手机 id。只有一部手机的工作区会使用该手机。 |
+| `workspaceId` | 否 | 工作区，用于可访问多个工作区的凭据。API key 绑定到一个工作区，可以省略。 |
+| `expiresIn` | 否 | 缩短实时视图链接的有效期，单位为秒。 |
+
+Scrape 不接受 `actions` 列表。包含 `actions` 的请求会在任何操作运行之前被拒绝并返回 `400 bad_request`。要在应用中点击、输入或移动，请将地址和步骤一起传给 [Interact](/zh/interact)。Scrape 不认识的其他字段会被忽略。
+
+## 错误
+
+错误是包含 `error` 代码和 `message` 的 JSON。参见[错误](/zh/billing/errors)。
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `bad_request` | 请求体无效：缺少 `url`，或 `url` 既不是 `app://` 地址也不是网页地址；`app` 指定的应用与 `app://` 地址不一致；在系统读取（`app://clipboard` 或 `app://notifications`）中发送了 `app`、`freshLaunch` 或 `maxScreens`；`maxScreens` 超出范围；`read` 为 `"tree"`；或请求包含 `actions`。未执行任何操作。 |
+| `400` | `unsupported_address` | 向 iPhone 发送了网页地址或 `app://notifications`。 |
+| `400` | `unsupported_format` | 格式抓取不返回该格式。消息中会列出支持的格式。 |
+| `400` | `unsupported_schema` | `json` schema 请求了该格式无法读取的内容：缺少 `properties`，`properties` 不是对象或为空，或某个字段不是 `string`、`number`、`integer`、`boolean`、带非空 `properties` 的对象或数组。数组的 items 中不能再嵌套数组，对象和数组在顶层 `properties` 之下最多嵌套 4 层，且单个 schema 最多请求 100 个值，数组 item schema 中的每个标量字段计一次。 |
+| `400` | `device_required` | 工作区有多台手机，但请求未指定其中一台。`devices` 列出它们的 id。 |
+| `400` | `no_device` | 工作区没有手机。 |
+| `400` | `unknown_device` | `device` 不属于该工作区的手机。`devices` 列出它们的 id。 |
+| `401` | `unauthenticated`, `invalid_api_key` | API 密钥缺失、错误或已撤销。 |
+| `402` | `credits_exhausted` | 工作区额度已用完。未执行任何操作。 |
+| `403` | `tenant_paused` | 账户已暂停，无法启动运行。请联系支持。 |
+| `404` | `not_found` | 在 `GET` 时：密钥所属工作区中没有此 id 的任务。 |
+| `429` | `device_busy` | 手机正在更新，暂时无法接受任务。请稍后重试。正在运行其他任务的手机则会将抓取任务排队。 |
+| `502` | `no_document` | 在 `GET` 时：抓取已完成但没有文档。请重新启动。 |
+
+## 本地视频抓取
+
+`lusor` CLI 可以在你自己的 Android 手机或 iPhone 上观看信息流应用中的一个视频，使用你自己的视觉模型和转录器。它不需要 Lusor 账户，也不消耗额度。要观看信息流中的多个视频，请使用[本地视频爬取](/zh/core/crawl#本地视频爬取)。托管 REST（`POST /v1/scrape`）和 MCP（`lusor_scrape`）在已启用的工作区上支持 `video`（其他工作区会收到 `unsupported_format`），而 CLI 中的 `lusor scrape --cloud --formats video` 会以 `unsupported_format` 拒绝该格式。参见[视频抓取](/zh/core/video-scraping)。
+
+```bash
+export OPENAI_API_KEY="sk-..."
+
+npx lusor-ai scrape app://tiktok --formats video --prompt "Which product is shown?"
+```
+
+抓取会打开应用上次停留的位置，并录制屏幕上视频的一个片段。你的视觉模型读取该片段的 4 帧静态画面，转录器读取其音频，两者同时进行。抓取不会滑动。`ffmpeg` 必须在你的 `PATH` 中，且 `video` 只能单独读取，不能与其他格式同时使用。抓取不会点击信息流标签页。对于 `app://instagram/reels` 或 `app://youtube/shorts`，请先在手机上打开 Reels 或 Shorts 标签页。
+
+| 参数 | 含义 |
+| --- | --- |
+| `--formats video` | 观看信息流应用中的一个视频，例如 `app://tiktok`、`app://instagram/reels` 或 `app://youtube/shorts`。 |
+| `--max-seconds <n>` | 片段长度（秒），范围为 `4` 到 `60`。默认为 `15`。 |
+| `--prompt <text>` | 向视频提出的问题，最多 2,000 个字符。会添加 `answer` 和 `match`。 |
+| `--device <serial>`, `--wda-url <url>` | 要观看的手机，与其他本地命令相同。 |
+| `--record` | 还会将片段保存在 `video-clips/` 下，为视频添加 `clipPath`，并写入 `steps.json`。 |
+| `--artifacts <dir>` | 帧和片段的保存位置。默认为 `./lusor-artifacts`。 |
+
+`--model` 不会选择视觉模型。在代码中，[`lusor-ai/lusor`](https://github.com/lusor-ai/lusor) 的 `apps/agent-service` 中的 harness 里的 `runLocal` 接受相同的抓取，格式对象为 `{ type: "video", prompt, schema, stopWhen, includeTranscript }`。`schema` 填充 `extracted`。`stopWhen` 让 `match` 仅判断该条件。`includeTranscript: false` 会省略转录文本，且不向转录器发送音频。
+
+### 你的模型
+
+| 变量 | 含义 |
+| --- | --- |
+| `LUSOR_VIDEO_READER_BASE_URL` | 视觉模型的 OpenAI 兼容 API 基础地址。它必须在 `/chat/completions` 上接受图像。 |
+| `LUSOR_VIDEO_READER_API_KEY` | 视觉模型的密钥。默认为 `OPENAI_API_KEY`。 |
+| `LUSOR_VIDEO_READER_MODEL` | 视觉模型。使用其他基础地址时必须设置。仅使用 `OPENAI_API_KEY` 时，默认为 `gpt-4o-mini`。 |
+| `LUSOR_VIDEO_TRANSCRIBER_BASE_URL` | 转录器的 Whisper 兼容 API 基础地址，必须响应 `/audio/transcriptions`。 |
+| `LUSOR_VIDEO_TRANSCRIBER_API_KEY` | 转录器的密钥。默认为 `OPENAI_API_KEY`。 |
+| `LUSOR_VIDEO_TRANSCRIBER_MODEL` | 默认为 `whisper-1`。 |
+| `LUSOR_VIDEO_TRANSCRIBER_LANGUAGE` | 可选。语音的语言。 |
+
+没有视觉模型时，抓取会在打开应用之前以 `video_reader_unconfigured` 被拒绝。没有转录器密钥时，每个 `transcript` 为 `null`，`warning` 会说明如何添加密钥。
+
+### 返回内容
+
+输出包含 `markdown`（其中有一个视频章节）、`videos`（包含其唯一条目）、`warning`（任何提示）以及 `metadata`（包含 `videosRead` 和 `videoSecondsWatched`）。`videos` 的每个条目包含：
+
+| 字段 | 内容 |
+| --- | --- |
+| `handle` | 屏幕上显示时创作者的 `@handle` 或账户用户名；对于 TikTok 等只显示显示名称的信息流，则为 `null`。 |
+| `displayName` | 当显示名称代替 `@handle` 或与其同时显示时，创作者的显示名称。未读取到时省略。 |
+| `caption`, `likes`, `comments` | 由你的视觉模型从片段帧中读取，或为 `null`。 |
+| `scenes`, `onScreenText`, `audioTitle` | 画面内容、叠加在画面上的文字，以及应用显示的声音标题。 |
+| `frames` | 每个已保存帧的 `timestampSeconds` 和 `path`，位于 `<artifacts>/sessions/<session id>/video-frames/` 下。 |
+| `transcript`, `transcriptChunks` | 片段音频中的语音，以及其分段 `{ startSeconds, endSeconds, text }`。 |
+| `hasAudio` | 片段是否包含应用的音频。仅本地。 |
+| `startMs`, `endMs` | 片段运行的时间，从抓取开始算起。 |
+| `answer`, `extracted`, `match` | 当格式请求时存在。`null` 值会列在 `metadata.unverified` 中。 |
+| `clipPath` | 使用 `--record` 时保存的片段。 |
+
+iPhone 片段只有在 ReplayKit Broadcast 于应用播放声音时捕获它，才会包含应用的音频。Broadcast 每次运行启动一次，因此其系统选择器只显示一次。当 Broadcast 未启动时，片段来自 runner 的截图流，仅包含视频。Android 片段仅包含视频。通过 USB 时，请使用 `iproxy` 转发 runner 的流端口，如[录制与回放](/zh/agents/recordings-and-replay)的本地录制章节所示。
+
+本地视频抓取在一台手机上运行。它读取视频的一个片段，不做 OCR、循环检测或跨片段投票，也不读取评论、个人主页信息流或搜索信息流。格式对象上的 `references` 和 `includeComments` 只会添加一条警告。
+
+## 已知限制
+
+- **地址就是屏幕上的文字。** 它适用于该平台以及这些文字所属的语言。抓取主要针对英文 iPhone 设置进行了测试。跨平台和跨语言的统一地址尚未实现。
+- **首屏以下的步骤更慢。** 为了证明名称唯一，抓取会在点击不在首屏的行之前扫描整个列表。
+- **从应用自身搜索打开的页面**（例如设置，然后搜索，然后打开结果）可能导致该应用的下一次抓取失败，因为读取可能从错误的页面开始。
+- **在较长页面上使用 `json` 时只读取文本。** 在单屏页面上，字段从文本和截图中读取。当读取超过一屏时，只使用文本，因此页面仅以图片形式显示的值不会被找到。
+- **不支持 `actions`，也尚不支持其他格式。** 不支持的格式（如 `summary`、`links` 或 `images`）会以 `unsupported_format` 被拒绝。
+- **托管 `video` 需要已启用的工作区以及 REST 或 MCP。** 托管 REST（`POST /v1/scrape`）和 MCP（`lusor_scrape`）在已启用的工作区上接受单独的 `formats: ["video"]` 或 `[{ "type": "video", ... }]`（其他工作区会收到 `unsupported_format`）。在 CLI 中，`lusor scrape --cloud --formats video` 仍会以 `unsupported_format` 拒绝 `video`，而本地 `npx lusor-ai scrape --formats video` 会在你自己的手机上观看一个视频，`npx lusor-ai crawl --formats video` 会观看多个视频。参见[视频抓取](/zh/core/video-scraping)。
+
+## 常见问题
+
+### Lusor 如何将 Android 或 iPhone 应用屏幕抓取为 Markdown 和 JSON？
+
+发送 `POST /v1/scrape`（或在 `@lusor/sdk` 中调用 `lusor.scrape()`），提供 `app://` 地址（或 Android 上的网页 URL）以及 `formats` 数组，例如 `["markdown"]`、`["screenshot"]` 或 `[{ "type": "json", "schema": { ... } }]`。Lusor 会滚动页面直到末尾或停在 `maxScreens`（默认 10，最多 50），将行去重后写入 Markdown，并对照页面文本检查每个文本和数字 JSON 字段。
+
+### 为什么某些 JSON 抓取会出现 `metadata.unverified`？
+
+通过 `{ "type": "json", "schema": ... }` 请求的每个 `string`、`number` 和 `integer` 字段都会对照被抓取页面自身的文本进行验证。页面未显示的任何值都会以 `null` 返回，并列入 `metadata.unverified`，这样你的代码就不会基于未确认的字段采取行动。
+
+### 我可以在没有 Lusor 账户的情况下本地抓取应用屏幕吗？
+
+可以。开源 `npx lusor-ai` CLI 可以在你自己的 Android 手机上抓取屏幕，支持 Wi-Fi `adb connect`、无线调试、USB `adb` 或 Android 模拟器，无需 Mac 或 Lusor 账户；本地 iPhone CLI 运行需要装有 Xcode WebDriverAgent runner 的 Mac（`--wda-url`、USB `iproxy` 或 iOS 模拟器）。本地录制需通过 `--record` 主动开启，而托管 agent 会话默认录制。
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="Map" icon="sitemap" href="/zh/core/map">
+    列出 Lusor 已知的某个应用的地址，然后抓取它们。
+  </Card>
+  <Card title="Crawl" icon="layer-group" href="/zh/core/crawl">
+    在一次调用中读取应用的多个页面。
+  </Card>
+  <Card title="Agent" icon="robot" href="/zh/core/agent">
+    当你不知道哪个屏幕包含数据时，用自然语言给出任务。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在此任务结束的屏幕上继续操作。
+  </Card>
+</CardGroup>
+
+最后更新：2026-12-18

@@ -1,0 +1,106 @@
+---
+title: "Claude"
+description: "通过 Lusor 的远程 MCP 服务器，将 Claude 和 Claude Code 连接到你的真实 iPhone、Android 或云端 Lusor Phone。"
+---
+
+要让 Claude 控制你的真实 iPhone 或 Android 手机，请先将手机与 Lusor 配对，并添加 Lusor 的远程 MCP 服务器 `https://mcp.lusor.ai/mcp`。在网页版、桌面版或移动版 Claude 中通过自定义连接器使用 Lusor 账号登录，或运行下方的 [Claude Code](#claude-code) 命令。
+
+在 iOS 27+ 上，通过 Wi-Fi 将 iPhone 与 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight）配对并开启 **Workspace VPN**，无需数据线或电脑（可选的 **Lusor Link** 可提供移动数据；**Lusor for Mac** 也可在无需 Xcode 的情况下使用）。在 iOS 26（iOS 26.4+）上，安装 **Lusor AI**，在 Wi-Fi 下开启 **Workspace VPN**，并在 Chrome 或 Edge 中配合 **Lusor Link** 完成一次有线 USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi；**Lusor for Mac** 为可选项）。在 iOS 17 到 25 上，通过 [Lusor for Mac](/zh/help/connect-your-iphone) 在配备完整 Xcode 的 Apple 芯片 Mac 上使用 USB 数据线完成初始配对，之后改用 Wi-Fi。在 Android 12 或更高版本上，通过 [Lusor Launcher](/zh/help/connect-your-android) 配对，并在电脑上批准一次性登录码，或添加云端 [Lusor Phone](/zh/help/lusor-phones)。
+
+自定义连接器适用于 Claude 的 Free、Pro、Max、Team 和 Enterprise 套餐，可在网页版、Claude Desktop 和移动应用中使​​用。Free 套餐可添加一个自定义连接器。
+
+## Claude 的手机选项
+
+| 手机选项 | 设置要求 | 账号与费用 | 适用场景 |
+| --- | --- | --- | --- |
+| **你自己的 iPhone（iOS 27+）** | 安装 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版），通过 Wi-Fi 与 **Workspace VPN** 配对，无需电脑（可选的 **Lusor Link** 提供移动数据；**Lusor for Mac** 无需 Xcode 即可使用）。 | 在 Lusor 账号中免费配对（占用套餐中的手机名额）。 | iOS 27+ 上的个人 iOS 应用和已登录账号。 |
+| **你自己的 iPhone（iOS 26）** | 安装 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight），在 Wi-Fi 下开启 **Workspace VPN**，并在 Chrome 或 Edge 中配合 **Lusor Link** 完成一次 USB 配对（iOS 26.4+；无需 Mac 或 Xcode；仅支持 Wi-Fi；**Lusor for Mac** 为可选项）。 | 在 Lusor 账号中免费配对（占用套餐中的手机名额）。 | iOS 26 上无需 Mac 的个人 iOS 应用。 |
+| **你自己的 iPhone（iOS 17 到 25）** | 通过 [Lusor for Mac](/zh/help/connect-your-iphone) 在配备完整 Xcode 的 Apple 芯片 Mac 上使用 USB 数据线完成初始配对，之后改用 Wi-Fi。 | 在 Lusor 账号中免费配对（占用套餐中的手机名额）。 | iOS 17 到 25 上的个人 iOS 应用。 |
+| **你自己的 Android（Android 12+）** | 在手机上安装 [Lusor Launcher](/zh/help/connect-your-android)，并在电脑上批准一次性登录码。无需 Mac。 | 在 Lusor 账号中免费配对（占用套餐中的手机名额）。 | 个人 Android 应用和已登录账号。 |
+| **Lusor Cloud Android** | 在 [Lusor 应用](https://app.lusor.ai) 的 **Phones** 页面或通过 API 添加 Cloud Android 手机。无需硬件或配对。 | 需要 Lusor 账号和套餐；每台 Cloud Android 手机每月 $40。 | 全天候运行、干净重置、区域 IP/GPS 以及并行任务。 |
+
+## Pro、Max 和 Free
+
+<Steps>
+  <Step title="添加连接器">
+    在 Claude 中打开 **Customize → Connectors**，选择 **+ Add**，然后选择 **Add custom connector**。
+  </Step>
+  <Step title="输入 URL">
+    将其命名为 `Lusor`，并输入：
+
+    ```
+    https://mcp.lusor.ai/mcp
+    ```
+
+    选择 **Continue**。Claude 会检测到 Lusor 使用登录方式。保留检测到的设置并选择 **Add**。
+  </Step>
+  <Step title="连接你的账号">
+    选择 **Connect**。登录 Lusor，选择 Claude 应使用其手机的工作区，并允许访问。
+  </Step>
+  <Step title="试一试">
+    在新对话中提问：*"列出我的 Lusor 手机。"* 然后尝试一个任务，例如 *"在我的 Lusor 手机上打开 Chrome 并搜索奥斯汀的天气。"*
+  </Step>
+</Steps>
+
+## Team 和 Enterprise
+
+由 Owner（在 Enterprise 上，也可以是拥有管理库权限的角色）为组织添加一次 Lusor。之后每位成员连接自己的 Lusor 账号。
+
+<Steps>
+  <Step title="Owner：将 Lusor 添加到组织">
+    打开 **Organization settings → Connectors**，选择 **Add**，然后选择 **Custom → Web**。将其命名为 `Lusor`，输入 `https://mcp.lusor.ai/mcp`，然后选择 **Continue** 和 **Add**。
+  </Step>
+  <Step title="成员：连接">
+    每位成员在 **Customize → Connectors** 下找到 Lusor，选择 **Connect** 并登录 Lusor。
+  </Step>
+</Steps>
+
+## Claude Code
+
+```bash
+claude mcp add --transport http lusor https://mcp.lusor.ai/mcp
+```
+
+然后在 Claude Code 中运行 `/mcp`，选择 `lusor` 并选择 **Authenticate** 登录 Lusor。`--transport http` 是必需的：缺少它时，Claude Code 会将 URL 视为本地命令。如需改用 API 密钥，请添加 `--header "Authorization: Bearer $LUSOR_API_KEY"`。
+
+## 改用 API 密钥
+
+如需在不登录的情况下连接，请在添加连接器时将 **Authentication** 设置为 **No sign in**。在 **Request headers** 下添加 `Authorization`，值为 `Bearer lusor_...`（来自工作区 **API keys** 页面的密钥）。之后所有使用该连接器的人都会共享该密钥所在的工作区。
+
+<Note>
+Claude 从 Anthropic 的云端访问 Lusor，而不是从你的电脑访问，因此在所有 Claude 应用中行为一致。有关登录详情以及 Lusor 通过 MCP 允许的操作（使用 OAuth 登录时为 20 个工具，使用工作区 API 密钥时为 27 个工具），请参阅 [连接 AI 应用](/zh/connect#登录)；有关工作区 API 密钥，请参阅 [身份验证](/zh/authentication)。
+</Note>
+
+## 远程 MCP 与本地 CLI（`npx lusor-ai`）
+
+网页版 Claude、Claude Desktop 和 Claude 移动应用只能通过远程 MCP 服务器 `https://mcp.lusor.ai/mcp` 连接，这需要 Lusor 账号以及已配对的手机或 Cloud Android 手机。
+
+如果你在终端中使用 Claude Code，并希望直接从本机驱动手机而无需 Lusor 账号，可以同时或替代远程 MCP 运行开源 [Local CLI](/zh/core/local-cli)（`npx lusor-ai`）：
+
+- **本地 Android。** 需要在 `PATH` 中有 `adb`，以及通过 Wi-Fi（`adb connect` 或无线调试）、USB `adb` 或 Android 模拟器连接的 Android 手机。无需 Mac，也无需 Lusor 账号。
+- **本地 iPhone。** 需要一台装有 Xcode 的 Mac，并运行 Lusor WebDriverAgent runner（`--wda-url` 通过隔离隧道，例如加密的 CoreDevice 隧道或 SSH 回环转发，USB `iproxy`，或 iOS 模拟器）。
+- **录制。** 通过 Lusor MCP 运行的托管代理会话默认录制视频和操作步骤。本地 `npx lusor-ai` 运行仅在传入 `--record` 时才会将 `recording.mp4` 和 `steps.json` 保存到你的电脑。
+
+## 基准测试说明
+
+在 2026 年 11 月 9 日的 Lusor 生产构建（DeepSeek V4.1 Flash，低推理强度）上，Lusor Harness 在 Mobilerun 的 AndroidWorld 评分器分支上得分 116/116，在 Google 原始评分器上得分 114/116，每个任务的中位耗时为 48.2 秒，全部 116 个任务的总模型成本为 $2.95。`lusor-ai/lusor` 中的开源 CLI 和本地运行器属于另一个发布版本，尚未进行基准测试。请参阅 [AndroidWorld 结果](/zh/benchmarks/androidworld-results)。
+
+## 常见问题
+
+### Claude 控制 iPhone 需要 Mac 吗？
+
+取决于你的 iOS 版本和设置方式。在 iOS 27+ 上，[Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）通过 Wi-Fi 配对，无需数据线或电脑，使用 Lusor 账号。在 iOS 26（iOS 26.4+）上，无需 Mac 或 Xcode：安装 **Lusor AI**，在 Wi-Fi 下开启 **Workspace VPN**，并在 Chrome 或 Edge 中配合 **Lusor Link** 完成一次有线 USB 配对（目前仅支持 Wi-Fi；**Lusor for Mac** 为可选项）。在 iOS 17 到 25 上，通过 Lusor Cloud 配对需要一台配备完整 Xcode 的 Apple 芯片 Mac 和 [Lusor for Mac](/zh/help/connect-your-iphone)（初始配对使用 USB 数据线，之后改用 Wi-Fi）。在本地针对 iPhone 运行开源 `npx lusor-ai` CLI 同样需要一台装有 Xcode 并运行 WebDriverAgent 的 Mac。
+
+### Claude 可以在没有 Cloud Phone 的情况下控制我的 Android 手机吗？
+
+可以。在 Android 12 或更高版本上安装 [Lusor Launcher](/zh/help/connect-your-android)，免费将其配对到你的 Lusor 工作区，然后将 Claude 连接到 `https://mcp.lusor.ai/mcp`。在 Claude Code 中，你也可以在本地通过 Wi-Fi（`adb connect` 或无线调试）、USB `adb` 或 Android 模拟器运行 `npx lusor-ai`，无需 Lusor 账号。
+
+### Claude 中的 OAuth 登录与 API 密钥有什么区别？
+
+使用 Lusor 登录（OAuth）可为 Claude 提供 20 个工具，涵盖手机控制、手机任务（`scrape`、`crawl`、`interact`、`agent`）、同步地图查询（`map`，无需打开应用即可列出已知地址），以及列出或检查手机，且不会暴露 API 密钥。使用 `Authorization: Bearer` 工作区 API 密钥可提供 27 个工具，额外增加 7 个工具，用于购买、移除或重置 Cloud Android 手机、安装目录应用，以及直接调用 `/v1` API 端点。请参阅 [连接 AI 应用](/zh/connect#应用可获得的能力)。
+
+### Claude 在我的手机上执行的操作会被录制吗？
+
+通过 Lusor MCP 启动的托管代理会话默认会被录制，在 Lusor 应用中保存视频和分步截图。使用 `npx lusor-ai` 的本地 CLI 运行仅在传入 `--record` 时才会录制，并将文件保存在你的电脑本地。请参阅 [录制与回放](/zh/agents/recordings-and-replay)。
+
+最后更新：2026-12-18

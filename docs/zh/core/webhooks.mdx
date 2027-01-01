@@ -1,0 +1,447 @@
+---
+title: "Webhooks"
+description: "使用单次运行的 callbackUrl 或 /v1/webhooks 订阅，在 agent、crawl、scrape 和 search 运行完成时接收带签名的 HTTPS 回调。"
+---
+
+当异步运行完成或失败时，Lusor 可以向你的服务器推送一个 HTTPS `POST` 请求。两种投递模式使用相同的带签名 JSON 信封和请求头：
+
+1. **单次运行 `callbackUrl`**：在 `POST /v1/agent`、`POST /v1/crawl`、`POST /v1/scrape` 或 `POST /v1/search`（在已启用的工作区上）传入一个 HTTPS URL。Lusor 使用你工作区的出站 webhook 签名密钥（`whsec_...`）为这些投递签名。
+2. **工作区订阅（`/v1/webhooks`）**：注册持久化的 HTTPS 端点，接收匹配运行类型（`agent`、`crawl`、`scrape`、`search`）的 `run.completed` 和 `run.failed` 事件。每个订阅都有自己的签名密钥（`whsec_...`）。
+
+<Note>
+`/v1/interact` 不支持 `callbackUrl` 或出站运行 webhook。对于 Interact 运行，请使用同步轮次，或轮询 `GET /v1/interact/{id}`。
+</Note>
+
+## 单次运行 `callbackUrl`
+
+在 `POST /v1/agent`、`POST /v1/crawl`、`POST /v1/scrape` 或 `POST /v1/search`（在已启用的工作区上）启动异步运行时，传入 `callbackUrl`。
+
+在验证单次运行回调之前，先通过 `POST /v1/webhooks/signing-secret/rotate` 初始化（或轮换）一次工作区签名密钥。Lusor 会一次性返回 `whsec_...` 密钥：
+
+```bash
+curl -X POST https://api.lusor.ai/v1/webhooks/signing-secret/rotate \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+响应（`200`）：
+
+```json
+{
+  "data": {
+    "workspaceId": "<workspace-id>",
+    "previousSecretExpiresAt": null
+  },
+  "signingSecret": "whsec_..."
+}
+```
+
+如果工作区签名密钥已存在，`previousSecretExpiresAt` 会给出 24 小时重叠窗口的结束时间，在此期间 Lusor 会同时使用新密钥和旧密钥为投递签名。
+
+然后在启动运行时传入 `callbackUrl`：
+
+```bash
+curl -X POST https://api.lusor.ai/v1/agent \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "In Settings, open General, then About, and read the iOS version.",
+    "callbackUrl": "https://example.com/webhooks/lusor"
+  }'
+```
+
+启动请求会立即返回 HTTP `202` 和运行 `id`。当运行完成（`run.completed`）或失败（`run.failed`）时，Lusor 会将带签名的事件 POST 到你的 `callbackUrl`。
+
+## 工作区订阅（`/v1/webhooks`）
+
+当你希望将工作区中每个匹配的运行投递到一个或多个持久化端点，而不必在每个请求中重复传入 `callbackUrl` 时，请使用 `/v1/webhooks`。
+
+工作区 API 密钥（`X-Api-Key` 或 `Authorization: Bearer`）以及管理员或成员仪表板会话可以创建、轮换、测试和删除订阅。使用 `GET /v1/webhooks` 列出订阅需要工作区访问权限。
+
+| 端点 | 用途 | 成功状态码 |
+| --- | --- | --- |
+| `POST /v1/webhooks` | 创建订阅并一次性返回其 `signingSecret` | `201` |
+| `GET /v1/webhooks` | 按最新优先列出订阅，包含精确的规范化 `url`（绝不返回密钥） | `200` |
+| `DELETE /v1/webhooks/{id}` | 删除订阅并移除其签名密钥 | `204` |
+| `POST /v1/webhooks/{id}/rotate-secret` | 生成新的 `whsec_...` 密钥（一次性返回），并带有 24 小时重叠窗口 | `200` |
+| `POST /v1/webhooks/{id}/test` | 发送一次合成的带签名 `webhook.test` 投递（0 积分，每个工作区/调用方组合每分钟 5 次请求；检查 `data.delivered`） | `200` |
+| `POST /v1/webhooks/signing-secret/rotate` | 初始化或轮换工作区 `callbackUrl` 签名密钥（24 小时重叠） | `200` |
+
+### 创建订阅
+
+发送 `url`、非空的 `events` 列表（`"run.completed"`、`"run.failed"`），以及可选的 `kinds` 过滤器（`"agent"`、`"crawl"`、`"scrape"`、`"search"`）。省略 `kinds` 时，Lusor 会订阅全部四种运行类型。
+
+```bash
+curl -X POST https://api.lusor.ai/v1/webhooks \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/webhooks/lusor",
+    "events": ["run.completed", "run.failed"],
+    "kinds": ["agent", "scrape"]
+  }'
+```
+
+响应（`201`）：
+
+```json
+{
+  "data": {
+    "id": "<webhook-id>",
+    "url": "https://example.com/webhooks/lusor",
+    "events": ["run.completed", "run.failed"],
+    "kinds": ["agent", "scrape"],
+    "active": true,
+    "consecutiveFailures": 0,
+    "disabledAt": null,
+    "lastError": null,
+    "createdAt": "2026-12-23T15:30:00.000Z",
+    "updatedAt": "2026-12-23T15:30:00.000Z"
+  },
+  "signingSecret": "whsec_..."
+}
+```
+
+请立即保存 `signingSecret`。`GET /v1/webhooks` 会返回订阅元数据以及创建时存储的精确规范化 `url`，并且绝不会再次暴露签名密钥。
+
+### 发送合成测试事件
+
+无需启动手机运行即可测试你的端点和签名验证：
+
+```bash
+curl -X POST "https://api.lusor.ai/v1/webhooks/$WEBHOOK_ID/test" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+响应（`200`）：
+
+```json
+{
+  "data": {
+    "delivered": true,
+    "eventId": "evt_test_...",
+    "httpStatus": 200,
+    "error": null
+  }
+}
+```
+
+`POST /v1/webhooks/{id}/test` 返回 HTTP `200` 仅表示 Lusor 执行了测试尝试。请检查 `data.delivered === true` 以确认你的端点返回了 `2xx` 响应；当 `data.delivered` 为 `false` 时，检查 `data.httpStatus` 和 `data.error`。
+
+`POST /v1/webhooks/{id}/test` 的速率限制为每个工作区/调用方组合每分钟 5 次请求（超出时返回 HTTP `429`），消耗 0 积分，不运行手机，也不会更改 `consecutiveFailures`、`disabledAt` 或 `lastError`。测试投递在相同的带签名运行信封中使用 `type: "webhook.test"`、`run.status: "completed"` 和 `run.deviceId: null`。接收方必须在签名验证后检查 `event.type`，并将 `event.type === "webhook.test"` 视为仅用于确认接收。返回 HTTP `2xx` 后即停止，不要执行下游工作流操作或获取运行结果。
+
+### 轮换签名密钥
+
+在不中断服务的情况下轮换订阅密钥：
+
+```bash
+curl -X POST "https://api.lusor.ai/v1/webhooks/$WEBHOOK_ID/rotate-secret" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+响应（`200`）：
+
+```json
+{
+  "data": {
+    "id": "<webhook-id>",
+    "previousSecretExpiresAt": "2026-12-24T15:30:00.000Z"
+  },
+  "signingSecret": "whsec_..."
+}
+```
+
+在 24 小时内（`previousSecretExpiresAt`），Lusor 会在 `lusor-signature` 中包含两个以逗号分隔的 `v1=` 签名，一个对应新密钥，一个对应旧密钥。请在该窗口关闭前将接收方更新为新密钥。
+
+## URL 验证与出站安全
+
+Lusor 在提交时验证每个目标 URL，并在每次投递前再次检查解析后的目标地址：
+
+- **格式规则**：URL 必须使用 `https://`，长度不超过 2,048 个字符，不包含凭据或用户信息，不包含空白或控制字符，并且指向公共主机。无效 URL 会返回 HTTP `400`，错误码为 `invalid_callback_url`（针对 `callbackUrl`）或 `invalid_webhook_url`（针对 `/v1/webhooks`）。
+- **投递出站防护**：每次投递尝试都会重新解析 DNS，阻止私有、回环、链路本地、CGNAT、组播和保留 IP 地址，不跟随 HTTP 重定向，并对 DNS 解析、TLS 连接和响应强制执行 10 秒的总截止时间。
+
+## 签名请求头与验证
+
+每个 webhook 请求都是一个 HTTP `POST`，带有 `Content-Type: application/json`、`User-Agent: Lusor-Webhooks/1.0` 以及三个请求头：
+
+| 请求头 | 含义 |
+| --- | --- |
+| `lusor-event-id` | 投递关联请求头，与 JSON 负载顶层的 `id` 一致（`evt_...`，测试事件为 `evt_test_...`）。`lusor-event-id` 不在 HMAC 输入范围内（HMAC 只对 `lusor-timestamp` 和原始请求体签名），因此切勿仅凭 `lusor-event-id` 去重。请改用已验证 JSON 请求体中解析出的顶层 `id`（`event.id`）对重试进行去重。 |
+| `lusor-timestamp` | Unix 纪元秒数（字符串形式），每次投递尝试都会重新生成。 |
+| `lusor-signature` | `v1=<hex>`，即对 `${timestamp}.${rawBody}` 使用你的 `whsec_...` 密钥计算的 HMAC-SHA256。在 24 小时密钥轮换重叠窗口期间，会包含以逗号分隔的多个 `v1=` 条目。 |
+
+在对请求做任何处理之前，务必先针对**精确的原始 UTF-8 请求体**验证 `lusor-timestamp`（时间偏差检查）和 `lusor-signature`。在解析负载、检查 `event.type`、记录已验证 JSON 请求体的顶层 `id`（`event.id`）用于去重、获取被截断的结果或将数据转发到下游之前，都必须先完成签名验证。请以恒定时间比较十六进制摘要。
+
+<CodeGroup>
+
+```ts Node.js
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function verifyLusorWebhook(
+  rawBody: string,
+  headers: Record<string, string | string[] | undefined>,
+  secret: string,
+  toleranceSeconds = 300,
+): boolean {
+  const getHeader = (name: string): string | undefined => {
+    for (const [k, v] of Object.entries(headers)) {
+      if (k.toLowerCase() === name) return Array.isArray(v) ? v[0] : v;
+    }
+    return undefined;
+  };
+
+  const timestamp = getHeader("lusor-timestamp");
+  const sigHeader = getHeader("lusor-signature");
+  if (!timestamp || !sigHeader || !/^[0-9]{1,15}$/.test(timestamp)) return false;
+
+  const ts = Number(timestamp);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(ts) || Math.abs(now - ts) > toleranceSeconds) {
+    return false;
+  }
+
+  const expected = createHmac("sha256", secret)
+    .update(`${timestamp}.${rawBody}`, "utf8")
+    .digest();
+
+  for (const part of sigHeader.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed.startsWith("v1=")) continue;
+    const hex = trimmed.slice(3);
+    if (!/^[0-9a-f]{64}$/i.test(hex)) continue;
+    const candidate = Buffer.from(hex, "hex");
+    if (candidate.length === expected.length && timingSafeEqual(candidate, expected)) {
+      return true;
+    }
+  }
+  return false;
+}
+```
+
+```python Python
+import hashlib
+import hmac
+import re
+import time
+
+
+def verify_lusor_webhook(
+    raw_body: bytes,
+    headers: dict[str, str],
+    secret: str,
+    tolerance_seconds: int = 300,
+) -> bool:
+    normalized = {k.lower(): v for k, v in headers.items()}
+    timestamp = normalized.get("lusor-timestamp", "")
+    sig_header = normalized.get("lusor-signature", "")
+    if (
+        not isinstance(timestamp, str)
+        or not isinstance(sig_header, str)
+        or not re.fullmatch(r"[0-9]{1,15}", timestamp)
+        or not sig_header
+    ):
+        return False
+
+    if abs(int(time.time()) - int(timestamp)) > tolerance_seconds:
+        return False
+
+    signed_payload = f"{timestamp}.".encode("utf-8") + raw_body
+    expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+
+    for part in sig_header.split(","):
+        token = part.strip()
+        if not token.startswith("v1="):
+            continue
+        candidate = token[3:]
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", candidate):
+            continue
+        if hmac.compare_digest(candidate.lower(), expected):
+            return True
+    return False
+```
+
+</CodeGroup>
+
+请尽快返回 HTTP `2xx` 状态（10 秒内），并将繁重的下游处理异步执行。HMAC-SHA256 签名验证成功后，按以下顺序执行：
+
+1. 解析已验证的原始 JSON 请求体并检查 `event.type`。将 `event.type === "webhook.test"` 视为仅回执事件（返回 HTTP `2xx` 并停止，不执行下游工作流操作，也不获取运行结果），因为合成测试事件携带 `run.status: "completed"`。
+2. 严格依据**已验证 JSON 请求体的顶层 `id`**（`event.id`，例如 `evt_...`）对重试去重，切勿仅依据未签名的 `lusor-event-id` 请求头。`lusor-event-id` 不在 HMAC 输入范围内（HMAC 只对 `lusor-timestamp` 和原始请求体签名）。
+3. 保持这两个 ID 的用途区分。已验证 JSON 请求体的顶层 `id`（`event.id`）**仅用于去重**；已验证的 `run.kind`（白名单内的 `agent`、`crawl`、`scrape` 或 `search`）加上 `run.id` 用于**获取被截断结果的 `GET` 请求**。
+
+## 负载结构与 256 KB 截断
+
+每个事件（`run.completed`、`run.failed` 和 `webhook.test`）都使用以下 JSON 信封：
+
+```json
+{
+  "id": "evt_7f4c9c2a1b3d...",
+  "type": "run.completed",
+  "createdAt": "2026-12-23T15:30:00.000Z",
+  "workspaceId": "<workspace-id>",
+  "run": {
+    "id": "8b2d4f71-...",
+    "kind": "agent",
+    "status": "completed",
+    "deviceId": "dev_01...",
+    "creditsUsed": 12,
+    "data": {
+      "version": "26.1",
+      "model": "iPhone 13 Pro Max"
+    },
+    "error": null,
+    "resultUrl": "https://api.lusor.ai/v1/agent/8b2d4f71-...",
+    "truncated": false
+  }
+}
+```
+
+| 字段 | 类型 | 描述 |
+| --- | --- | --- |
+| `id` | `string` | 已签名的顶层事件 ID，与 `lusor-event-id` 关联请求头一致。签名验证后，仅将此解析出的 `event.id` 用于去重。 |
+| `type` | `string` | `"run.completed"`、`"run.failed"` 或 `"webhook.test"`。即使 `run.status` 为 `"completed"`，也要将 `"webhook.test"` 视为仅回执事件。 |
+| `createdAt` | `string` | 运行结束或测试生成时的 ISO-8601 时间戳。 |
+| `workspaceId` | `string` | 工作区 UUID。 |
+| `run.id` | `string` | 运行与会话 ID。与白名单内的 `run.kind` 一起用于获取被截断结果的 `GET` 请求。 |
+| `run.kind` | `string` | `"agent"`、`"crawl"`、`"scrape"` 或 `"search"`。 |
+| `run.status` | `string` | `"completed"` 或 `"failed"`。 |
+| `run.deviceId` | `string \| null` | 目标手机 ID，合成测试事件中为 `null`。 |
+| `run.creditsUsed` | `number \| null` | 该运行扣除的总积分，尚未结算时为 `null`。 |
+| `run.data` | `unknown` | 已完成运行的运行结果负载。当 `run.truncated` 为 `true` 时省略。 |
+| `run.error` | `object \| null` | 失败运行时为 `{ "code": "...", "message": "..." }`，已完成运行时为 `null`。 |
+| `run.resultUrl` | `string` | 用于获取完整结果的已认证状态 URL（`https://api.lusor.ai/v1/{kind}/{id}`）。 |
+| `run.truncated` | `boolean` | 当序列化后的 JSON 请求体超过 256 KB 且省略了 `run.data` 时为 `true`。 |
+
+### 获取被截断的负载（> 256 KB）
+
+如果完整的序列化 JSON 请求体超过 **256 KB（262,144 字节）**，Lusor 会省略 `run.data` 并将 `run.truncated` 设为 `true`。
+
+内联 webhook 负载与 `GET /v1/{kind}/{id}` 状态响应的结构不同：
+
+- **内联 `event.run.data`（`run.truncated === false`）**：`agent` 存放 agent 输出负载，`crawl` 存放爬取页面文档数组，`scrape` 和 `search` 存放经过清理的文档对象（`markdown`、`json`、`videos`、`warning`、`metadata`）。
+- **完整的 `GET /v1/{kind}/{id}` 状态响应（`run.truncated === true`）**：`GET /v1/agent/{id}` 和 `GET /v1/crawl/{id}` 返回状态信封，其输出位于 `response.data`。`GET /v1/scrape/{id}` 和 `GET /v1/search/{id}` 返回的状态信封包含顶层的 `markdown`、`json`、`videos`、`warning`、`metadata` 和 `error`（没有 `.data` 包装）。
+
+在验证 `lusor-signature` 和 `lusor-timestamp` 并确认 `event.type !== "webhook.test"` 之后，务必使用已验证负载中的白名单 `run.kind`（`"agent"`、`"crawl"`、`"scrape"` 或 `"search"`）和 `run.id`（切勿使用 `event.id`）构造固定指向 `https://api.lusor.ai/v1/${kind}/${encodeURIComponent(id)}` 的已认证请求 URL，并禁用重定向（JavaScript 中为 `redirect: "manual"`，Python 中为 `follow_redirects=False`，cURL 中为 `--max-redirs 0` 且不加 `-L`）。切勿盲目将 `$LUSOR_API_KEY` 发送到未经验证的 `event.run.resultUrl` 字符串。
+
+<CodeGroup>
+
+```ts Node.js
+type RunKind = "agent" | "crawl" | "scrape" | "search";
+
+type ResolvedRunResult =
+  | { source: "inline"; kind: RunKind; data: unknown }
+  | { source: "status"; kind: RunKind; response: Record<string, unknown> };
+
+function parseRunKind(value: unknown): RunKind | null {
+  if (value === "agent" || value === "crawl" || value === "scrape" || value === "search") {
+    return value;
+  }
+  return null;
+}
+
+async function resolveRunResult(verifiedEvent: {
+  type: string;
+  run: { id: string; kind: string; truncated: boolean; data?: unknown };
+}): Promise<ResolvedRunResult | null> {
+  if (verifiedEvent.type === "webhook.test") {
+    return null;
+  }
+  const kind = parseRunKind(verifiedEvent.run.kind);
+  const { id, truncated, data } = verifiedEvent.run;
+  if (!kind || typeof id !== "string" || id.length === 0) {
+    throw new Error("Invalid run kind or id");
+  }
+  if (!truncated) {
+    return { source: "inline", kind, data };
+  }
+
+  const url = `https://api.lusor.ai/v1/${kind}/${encodeURIComponent(id)}`;
+  const res = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${process.env.LUSOR_API_KEY}`,
+    },
+    redirect: "manual",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch full run status: HTTP ${res.status}`);
+  }
+  const response = (await res.json()) as Record<string, unknown>;
+  // For "agent" and "crawl", read response.data.
+  // For "scrape" and "search", read top-level markdown, json, videos, warning, metadata, and error.
+  return { source: "status", kind, response };
+}
+```
+
+```python Python
+import os
+from urllib.parse import quote
+import httpx
+
+ALLOWED_KINDS = {"agent", "crawl", "scrape", "search"}
+
+
+def resolve_run_result(verified_event: dict) -> dict | None:
+    if verified_event.get("type") == "webhook.test":
+        return None
+
+    run = verified_event["run"]
+    kind = run.get("kind")
+    run_id = run.get("id")
+    if kind not in ALLOWED_KINDS or not isinstance(run_id, str) or not run_id:
+        raise ValueError("Invalid run kind or id")
+
+    if not run.get("truncated"):
+        return {"source": "inline", "kind": kind, "data": run.get("data")}
+
+    url = f"https://api.lusor.ai/v1/{kind}/{quote(run_id, safe='')}"
+    res = httpx.get(
+        url,
+        headers={"Authorization": f"Bearer {os.environ['LUSOR_API_KEY']}"},
+        follow_redirects=False,
+        timeout=20.0,
+    )
+    res.raise_for_status()
+    # For "agent" and "crawl", read response["data"].
+    # For "scrape" and "search", read top-level markdown, json, videos, warning, metadata, and error.
+    return {"source": "status", "kind": kind, "response": res.json()}
+```
+
+```bash cURL
+# Set RUN_KIND and RUN_ID from the verified payload's run.kind and run.id (never event.id).
+case "$RUN_KIND" in
+  agent|crawl|scrape|search) ;;
+  *) echo "Invalid run kind" >&2; exit 1 ;;
+esac
+if [ -z "$RUN_ID" ]; then
+  echo "Missing run id" >&2
+  exit 1
+fi
+ENCODED_RUN_ID=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$RUN_ID")
+
+# Pin https://api.lusor.ai and keep redirects disabled (never pass -L).
+curl --fail-with-body --max-redirs 0 \
+  -H "Authorization: Bearer $LUSOR_API_KEY" \
+  "https://api.lusor.ai/v1/$RUN_KIND/$ENCODED_RUN_ID"
+```
+
+</CodeGroup>
+
+## 限制、重试与自动禁用
+
+- **订阅限制**：每个工作区最多可有 **10 个活跃订阅**（`409 webhook_limit_reached`）。规范化后的目标 URL 在每个工作区内必须唯一（`409 webhook_url_exists`）。
+- **有限重试**：Lusor 会进行 **1 次初始尝试加 4 次重试（共 5 次尝试）**，延迟分别为 **5 秒、30 秒、2 分钟和 10 分钟**。
+- **可重试与永久性失败**：Lusor 会重试传输错误、超时、HTTP `408`、HTTP `429` 和 HTTP `5xx`。其他 HTTP `4xx` 响应和出站拒绝会立即失败，不进行重试。
+- **自动禁用**：如果某个订阅连续记录 **25 次投递失败**，且时间跨度至少为 **24 小时**，Lusor 会自动将其禁用（`active: false`），并在 `GET /v1/webhooks` 返回的订阅上记录 `disabledAt` 和 `lastError`。
+
+## 相关
+
+<CardGroup cols={3}>
+  <Card title="Agent" icon="robot" href="/zh/core/agent">
+    启动一个自主手机任务，可选配置 callbackUrl 和 JSON Schema 输出。
+  </Card>
+  <Card title="Zapier" icon="plug" href="/zh/connect/zapier">
+    在转发到 Zapier Catch Hooks 之前验证 Lusor 运行回调，或使用 Delay 进行轮询。
+  </Card>
+  <Card title="Make" icon="plug" href="/zh/connect/make">
+    通过 Lusor 运行回调触发 Make 场景，或使用 Make MCP Client。
+  </Card>
+</CardGroup>

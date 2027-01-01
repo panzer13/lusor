@@ -545,6 +545,15 @@ function hasValidFrame(frame: InteractFrame | null | undefined, size: InteractSi
 }
 
 const SLIDER_CLASS = /slider|seekbar/i;
+const STATIC_TEXT_CLASS = /(?:^|\.)(?:TextView|AppCompatTextView|MaterialTextView|StaticText)$/i;
+const HEADER_IDENT_RE = /(?:^|[/:_.-])(title|toolbar_title|header_title|action_bar_title|page_title|screen_title|heading|toolbar)(?:$|[._-])/i;
+const NON_INTERACTIVE_HEADER_MAX_TOP_SHARE = 0.16;
+const INTERACTIVE_CONTAINER_MAX_SCREEN_SHARE = 0.65;
+const NON_INTERACTIVE_HEADER_KIND = "tappable button or control (not a page heading)";
+
+function pointInFrame(point: InteractPoint, frame: InteractFrame): boolean {
+  return point.x >= frame[0] && point.x <= frame[0] + frame[2] && point.y >= frame[1] && point.y <= frame[1] + frame[3];
+}
 
 function hasSliderRange(el: Pick<InteractElement, "range">): boolean {
   return !!el.range && Number.isFinite(el.range.min) && Number.isFinite(el.range.max) && el.range.max > el.range.min;
@@ -552,6 +561,45 @@ function hasSliderRange(el: Pick<InteractElement, "range">): boolean {
 
 function isSliderElement(el: Pick<InteractElement, "cls" | "range">, kind?: string): boolean {
   return kind === "slider" || SLIDER_CLASS.test(el.cls) || hasSliderRange(el);
+}
+
+/** True when a real-tree static-text element is a non-interactive top header/title outside any clickable container. */
+export function isNonInteractiveHeaderTarget<E extends InteractElement>(
+  el: E,
+  els: readonly E[],
+  size: InteractSize | null | undefined,
+): boolean {
+  if (el.src === "screen" || el.index !== null) return false;
+  if (isSliderElement(el)) return false;
+  if (!STATIC_TEXT_CLASS.test(el.cls)) return false;
+  const normalizedSize = size && size.width > 0 && size.height > 0 ? size : null;
+  if (!hasValidFrame(el.frame, normalizedSize)) return false;
+  const center: InteractPoint = {
+    x: el.frame[0] + el.frame[2] / 2,
+    y: el.frame[1] + el.frame[3] / 2,
+  };
+  const screenArea = normalizedSize ? normalizedSize.width * normalizedSize.height : 0;
+  for (const other of els) {
+    if (other === el || other.index === null || other.index === undefined) continue;
+    if (!hasValidFrame(other.frame, normalizedSize)) continue;
+    const otherArea = other.frame[2] * other.frame[3];
+    if (screenArea > 0 && otherArea >= INTERACTIVE_CONTAINER_MAX_SCREEN_SHARE * screenArea) continue;
+    if (pointInFrame(center, other.frame)) return false;
+  }
+  const hasHeaderIdent = typeof el.ident === "string" && HEADER_IDENT_RE.test(el.ident);
+  const isNearTop = normalizedSize !== null && center.y <= normalizedSize.height * NON_INTERACTIVE_HEADER_MAX_TOP_SHARE;
+  return hasHeaderIdent || isNearTop;
+}
+
+/** When multiple elements match, drop non-interactive top headers if at least one interactive match remains. */
+export function preferInteractiveMatches<E extends InteractElement>(
+  matches: readonly E[],
+  els: readonly E[],
+  size: InteractSize | null | undefined,
+): E[] {
+  if (matches.length <= 1) return [...matches];
+  const interactive = matches.filter((m) => !isNonInteractiveHeaderTarget(m, els, size));
+  return interactive.length > 0 ? interactive : [...matches];
 }
 
 const PICKER_WHEEL_CLASS = /^(?:XCUIElementType)?PickerWheel$/;
@@ -1246,6 +1294,10 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
     return typeof m === "function" ? m() : (m ?? "hybrid");
   }
 
+  isKeyboardOpen(screen?: InteractScreen<E> | null): boolean {
+    return Boolean(this.transport.keyboardGuard?.(screen ?? this.currentRead));
+  }
+
   private screenshotReadMode(): ProfileReadMode {
     const m = this.transport.screenshotReadMode;
     return typeof m === "function" ? m() : (m ?? this.readMode());
@@ -1453,14 +1505,18 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
         return this.locateByChecker(sel.value, null, describeKind, undefined, `${purpose}: ${sel.value}`, undefined, sig);
       }
       const { screen } = await this.read({ fresh: false, raw: false, checkInterruptions: false, discloseRefs: false, signal: sig });
-      const matches = matchElements(screen.els, sel);
+      const rawMatches = matchElements(screen.els, sel);
+      const effectiveSize = screen.size.width > 0 && screen.size.height > 0 ? screen.size : this.knownSize();
+      const tapHeaderGuard = (options.verb === "tap" || options.verb === "longTap")
+        && sel.index === undefined
+        && (sel.kind === "text" || sel.kind === "desc");
+      const matches = tapHeaderGuard ? preferInteractiveMatches(rawMatches, screen.els, effectiveSize) : rawMatches;
       if (sel.index !== undefined) {
         if (!Number.isInteger(sel.index) || sel.index < 0) {
           return { ok: false, error: `invalid selector index ${String(sel.index)}` };
         }
         const picked = matches[sel.index];
         if (!picked) return { ok: false, error: `selector ${sel.kind}=${JSON.stringify(sel.value)}[${sel.index}] matched ${matches.length} element(s)` };
-        const effectiveSize = screen.size.width > 0 && screen.size.height > 0 ? screen.size : this.knownSize();
         if (!hasValidFrame(picked.frame, effectiveSize)) {
           return {
             ok: false,
@@ -1476,7 +1532,50 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
       }
       if (matches.length === 1) {
         const picked = matches[0]!;
-        const effectiveSize = screen.size.width > 0 && screen.size.height > 0 ? screen.size : this.knownSize();
+        if (tapHeaderGuard && isNonInteractiveHeaderTarget(picked, screen.els, effectiveSize)) {
+          const keyboardOpen = this.isKeyboardOpen(screen);
+          const keyboardHint = `selector ${sel.kind}=${JSON.stringify(sel.value)} matched only a non-clickable header while the keyboard is open; dismiss the keyboard or scroll to reveal the button`;
+          if (canCheck) {
+            const checked = await this.locateByChecker(
+              `"${sel.value}"`,
+              null,
+              NON_INTERACTIVE_HEADER_KIND,
+              undefined,
+              `${purpose}: ${sel.value}`,
+              undefined,
+              sig,
+            );
+            if (!checked.ok) {
+              return {
+                ok: false,
+                error: keyboardOpen
+                  ? (checked.located ? keyboardHint : `${keyboardHint} (${checked.error})`)
+                  : `selector ${sel.kind}=${JSON.stringify(sel.value)} matched only a non-clickable header and ${checked.error}`,
+                element: picked,
+                ...(picked.ref ? { ref: picked.ref } : {}),
+                ...(checked.located ? { located: checked.located } : {}),
+              };
+            }
+            if (keyboardOpen && hasValidFrame(picked.frame, effectiveSize) && pointInFrame(checked.point, picked.frame)) {
+              return {
+                ok: false,
+                error: keyboardHint,
+                element: picked,
+                ...(picked.ref ? { ref: picked.ref } : {}),
+                ...(checked.located ? { located: checked.located } : {}),
+              };
+            }
+            return checked;
+          }
+          if (keyboardOpen) {
+            return {
+              ok: false,
+              error: keyboardHint,
+              element: picked,
+              ...(picked.ref ? { ref: picked.ref } : {}),
+            };
+          }
+        }
         if (canCheck && !hasValidFrame(picked.frame, effectiveSize)) {
           const words = visibleWords(picked).trim();
           const defaultRealTree = this.readMode() !== "screen";

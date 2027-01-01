@@ -1,0 +1,129 @@
+---
+title: "发送一轮任务"
+description: "向 agent 发送任务、安全重试，以及在不创建 agent 的情况下启动会话。"
+---
+
+**一轮任务（turn）** 是你发送给 agent 的一项任务。每一轮任务都会创建一个**会话（session）**，即 agent 在手机上工作的记录。
+
+## 发送任务
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/agents/<agent id>/turns \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1234" \
+  -d '{ "prompt": "Check the delivery status of my last order in the Shop app." }'
+```
+
+```python Python
+import os, requests
+
+r = requests.post(
+    "https://api.lusor.ai/v1/agents/<agent id>/turns",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"], "Idempotency-Key": "order-1234"},
+    json={"prompt": "Check the delivery status of my last order in the Shop app."},
+)
+turn = r.json()["data"]
+print(turn["sessionId"], turn["queued"], turn["needsDevice"])
+```
+
+```javascript Node.js
+const res = await fetch("https://api.lusor.ai/v1/agents/<agent id>/turns", {
+  method: "POST",
+  headers: {
+    "X-Api-Key": process.env.LUSOR_API_KEY,
+    "Content-Type": "application/json",
+    "Idempotency-Key": "order-1234",
+  },
+  body: JSON.stringify({ prompt: "Check the delivery status of my last order in the Shop app." }),
+});
+const { data: turn } = await res.json();
+console.log(turn.sessionId, turn.queued, turn.needsDevice);
+```
+
+</CodeGroup>
+
+`prompt` 为必填项，最多 8,192 个字符。调用会立即返回 `202`：
+
+```json Response (202)
+{
+  "data": {
+    "id": "4f1d…",
+    "sessionId": "mobile_use_9c2e…",
+    "status": "queued",
+    "queued": true,
+    "needsDevice": false,
+    "deviceId": null,
+    "recording": false,
+    "invocationId": "inv_1a2b…"
+  }
+}
+```
+
+`sessionId` 用于标识该会话。[跟踪会话](/zh/agents/follow-a-session)即可查看 agent 的进度和结果。
+
+## 后续流程
+
+新的一轮任务始终返回相同的值：
+
+| 字段 | 值 | 含义 |
+| --- | --- | --- |
+| `status`、`queued` | `"queued"`、`true` | Lusor 已接受该轮任务。当 agent 完成之前的任务后，它就会开始。 |
+| `needsDevice` | `false` | 该轮任务启动时不需要手机。 |
+| `deviceId` | `null` | 该轮任务本身不占用手机。agent 会在手机上通过单独的会话完成手机操作。如果手机正忙，这些会话会各自等待。 |
+| `recording` | `false` | 该轮任务本身不会被录制。执行手机操作的会话会被录制。参见[录制与回放](/zh/agents/recordings-and-replay)。 |
+| `invocationId` | 字符串 | 标识该轮任务的运行。 |
+
+要跟踪该轮任务，请轮询 `GET /v1/sessions/{sessionId}/status`，直到状态变为最终状态。参见[跟踪会话](/zh/agents/follow-a-session)。
+
+要在等待中的任务开始前将其撤回，参见[停止会话](/zh/agents/stop-a-session)。
+
+## 安全重试
+
+发送 `Idempotency-Key` 请求头，其值对每个任务唯一，最多 256 个字符。如果请求超时，你用相同的 key 再次发送，Lusor 会返回原来的那一轮任务，而不会启动第二轮。该响应会显示该轮任务当前的 `status`，仅当任务仍在等待时 `queued: true`，并且不包含 `invocationId`。如果不带该请求头，每次请求都会创建新的一轮任务。
+
+你也可以在请求体中以 `idempotencyKey` 发送该 key。两者同时发送时，以请求头为准。
+
+## 错误
+
+| 状态码 | `error` | 处理方式 |
+| --- | --- | --- |
+| `400` | `bad_request` | `prompt` 缺失或为空，或某个字段无效。请查看 `message`。 |
+| `402` | `credits_exhausted` | 工作区额度已用尽。参见[额度与分钟数](/zh/billing/credits-and-minutes)。 |
+| `404` | `not_found` | agent 不存在，或属于其他工作区。 |
+| `409` | `turn_voided` | 该 `Idempotency-Key` 对应的任务已结算但未运行，无法再启动。请使用新的 key 重新发送任务。 |
+
+## 不创建 agent 的会话
+
+如果要把一项任务交给手机而不创建 agent，可以直接在手机上启动会话。你需要工作区 id，即任意 agent 的 `workspaceId`。
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/<workspace id>/devices/<device id>/sessions \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: price-check-1" \
+  -d '{ "prompt": "Find the price of a 12-pack of sparkling water in the grocery app." }'
+```
+
+调用会返回 `202`，其中包含会话的 `id` 和 `status: "queued"`。使用相同的[会话端点](/zh/agents/follow-a-session)跟踪它。
+
+不创建 agent 的会话比一轮任务支持更多选项：
+
+| 字段 | 作用 |
+| --- | --- |
+| `schema` | 输出必须遵循的 JSON Schema。参见[结构化输出](/zh/agents/structured-output)。 |
+| `model` | 该会话使用的模型。参见[选择模型](/zh/agents/choose-a-model)。 |
+| `recording` | 设为 `true` 时会录制会话视频。默认关闭。参见[录制与回放](/zh/agents/recordings-and-replay)。 |
+| `maxDurationSecs` | 会话最长可运行时间的上限，单位为秒。Lusor 也会应用自己的上限。 |
+| `app` | 任务所涉及的应用，如果你希望将其记录在会话上。 |
+
+一部手机一次只能处理一个会话。如果手机正忙，此调用不会等待：它会返回 `429`，其中 `error: "device_busy"`，并附带占用该手机的会话的 `currentSessionId`。其他拒绝情况：
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `validation_error` | 某个字段无效。`details` 会列出每个问题。 |
+| `402` | `credits_exhausted`、`billing_required` | 额度已用尽，或 Lusor Phone 未包含在有效的付费套餐中。 |
+| `409` | `internet_route_inactive` | Lusor Phone 的互联网连接尚未激活。激活后重试。 |
+| `409` | `device_releasing` | 该手机正在从你的 Phone 套餐中移除。请使用另一部手机。 |

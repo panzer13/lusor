@@ -1,0 +1,120 @@
+---
+title: "手机概览"
+sidebarTitle: "手机"
+description: "工作区中的两类手机、如何列出它们，以及如何查看哪个智能体正在使用某部手机。"
+---
+
+**手机**是工作区中的一台设备，智能体或你自己的代码都可以操作它。手机分为两类。
+
+| 类型 | 说明 | 如何加入工作区 |
+| --- | --- | --- |
+| **你自己的手机** | 你自己拥有的 iPhone，通过 iOS 27+ 上的 **Lusor AI**（Wi-Fi，无需电脑）或 iOS 26.4+ 上的 **Lusor AI**（Wi-Fi 加一次性的 Chrome 或 Edge USB 配对，无需 Mac）连接，或通过 iOS 17 至 26.3（包括 iOS 26.0 至 26.3）上带完整 Xcode 的 **Lusor for Mac** 连接；或者你自己拥有的 Android 手机，通过 **Lusor Launcher** 连接。它从不消耗 Lusor Phone 分钟数。 | 在 **Lusor AI** 中设置 iOS 27+ 的 iPhone，在 **Lusor AI** 中通过 Wi-Fi 加一次性的 Chrome 或 Edge USB 配对连接 iOS 26.4+，通过 **Lusor for Mac** 和 Xcode 配对 iOS 17 至 26.3，或在 [Lusor 应用](https://app.lusor.ai) 的**手机**页面添加其他手机。参见[安装 iPhone 应用](/zh/help/install-the-iphone-app)、[连接你的 iPhone](/zh/help/connect-your-iphone) 或[连接你的 Android 手机](/zh/help/connect-your-android)。 |
+| **Lusor Phone** | 由 Lusor 为你运行的云手机，拥有自己的互联网连接。 | 在应用的**手机**页面添加，或通过 API 添加。参见[添加和移除 Lusor Phone](/zh/phones/add-and-remove)。 |
+
+API 中的每个 REST 手机路径都使用你的工作区 id 和手机的 id：
+
+```
+https://api.lusor.ai/v1/workspaces/{workspaceId}/devices/{deviceId}/…
+```
+
+Chrome over CDP WebSocket 是例外：它连接到 `/v1/devices/{deviceId}/browser/cdp`，没有工作区路径段，由 API 密钥指定工作区。参见[通过 CDP 在 Android 上使用 Playwright](/zh/phones/browser-cdp)。
+
+你的工作区 id 是任意智能体的 `workspaceId` 字段（`GET /v1/agents`）。手机 id 来自下面的列表。
+
+## 列出手机
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/devices \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, requests
+
+r = requests.get(
+    "https://api.lusor.ai/v1/devices",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+)
+for phone in r.json()["data"]:
+    print(phone["id"], phone["name"], phone["connected"])
+```
+
+```javascript Node.js
+const r = await fetch("https://api.lusor.ai/v1/devices", {
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY },
+});
+const { data } = await r.json();
+for (const phone of data) console.log(phone.id, phone.name, phone.connected);
+```
+
+</CodeGroup>
+
+`GET /v1/devices` 列出 API 密钥所属工作区中的每部手机，包括离线的手机。`GET /v1/workspaces/{workspaceId}/devices` 为显式指定的工作区返回相同的列表。
+
+| 字段 | 含义 |
+| --- | --- |
+| `id` | 手机的 id，用于每个手机路径。 |
+| `name` | 显示名称。手机离线时，为其最后已知的名称或 id。 |
+| `connected` | 手机当前是否已连接到 Lusor。对已断开连接的手机会失败。 |
+| `tier` | Lusor Phone 为 `cloud_managed`，你自己的手机为 `byod`。 |
+| `planId` | 你自己的手机为 `personal`。Lusor Phone 为 `virtual` 或 `glass`。没有记录套餐的旧手机为 `unknown`。 |
+| `platform` | 手机的操作系统（已知时）。 |
+| `pairedAt` | 手机加入工作区的时间。 |
+| `androidVersion`、`apiLevel`、`appVersion`、`connectedAt`、`lastSeen` | 实时详情，仅在手机连接时存在。 |
+| `occupancy` | 哪些智能体正在使用、等待或已附加到该手机。结构与下面的占用情况端点相同。 |
+
+## 查看谁正在使用手机
+
+一部手机一次只运行一个会话。针对它的后续智能体轮次会按先进先出的顺序在队列中等待。
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/occupancy \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `active` | 当前占用该手机的运行，包含 `sessionId`、`startedAt` 以及智能体的 `agentId`、`agentName` 和 `agentColor`。手机空闲时为 `null`。未通过智能体启动的运行时，`agentId` 为 `null`。 |
+| `queue` | 等待该手机的智能体轮次，按先进先出顺序排列，每项包含其 `sessionId` 和 `queuedAt`。 |
+| `assigned` | 已附加到该手机的智能体。 |
+
+## 使用手机
+
+- **通过智能体。** 将手机附加到智能体，然后向它发送轮次。参见[发送轮次](/zh/agents/send-a-turn)和[跟踪会话](/zh/agents/follow-a-session)。
+- **直接操作。** 自己读取屏幕并发送点击、滑动和文本。参见[直接轮次](/zh/interact/direct)。
+- **通过 Playwright 或 Puppeteer。** 通过 CDP 将 Playwright 连接到 Android 手机上的 Chrome。参见[通过 CDP 在 Android 上使用 Playwright](/zh/phones/browser-cdp)。
+
+<CardGroup cols={2}>
+  <Card title="个人手机与云手机" icon="scale-balanced" href="/zh/phones/personal-vs-cloud">
+    在选择之前，比较你自己的手机与 Lusor Cloud Phone。
+  </Card>
+  <Card title="直接轮次" icon="hand-pointer" href="/zh/interact/direct">
+    读取屏幕、点击、输入和滑动，每轮执行一个动作或一组动作。
+  </Card>
+  <Card title="实时视图" icon="video" href="/zh/phones/live-view">
+    将你自己手机的屏幕串流到你的应用。
+  </Card>
+  <Card title="添加和移除" icon="plus" href="/zh/phones/add-and-remove">
+    添加和移除 Lusor Phone，并预览价格。
+  </Card>
+  <Card title="位置和时区" icon="location-dot" href="/zh/phones/location-and-timezone">
+    设置 Lusor Phone 上报的 GPS 位置和时区。
+  </Card>
+  <Card title="语言和身份" icon="id-card" href="/zh/phones/language-and-identity">
+    更改 Lusor Phone 的语言、身份和广告 ID。
+  </Card>
+  <Card title="Lusor Internet" icon="globe" href="/zh/phones/internet-and-static-ip">
+    查看并更改 Lusor Phone 流量的出口位置、其轮换 IP 和静态 IP。
+  </Card>
+  <Card title="Android 上的 Playwright" icon="chrome" href="/zh/phones/browser-cdp">
+    将 Playwright 或 Puppeteer 连接到 Android 手机上的 Chrome。
+  </Card>
+  <Card title="Shell" icon="terminal" href="/zh/phones/shell">
+    在 Lusor Phone 上运行受限的 shell 命令。
+  </Card>
+  <Card title="电话号码和电子邮件" icon="envelope" href="/zh/phones/phone-numbers-and-email">
+    读取工作区的短信和 Agent Mail。
+  </Card>
+</CardGroup>

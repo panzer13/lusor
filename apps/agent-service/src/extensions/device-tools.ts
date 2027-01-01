@@ -15,9 +15,11 @@ import { TREE_READS_NO_PICTURE, type ReadMode } from "@lusor/local/read-gate";
 import type { JevAnswer, JevImage, JevQuestion } from "@lusor/local/checker";
 import { kindOf, locate, strictMultiMatch, tapSize, visibleWords, type Located, type LocateIo, type ScreenProvider, type Shot } from "@lusor/local/interact-core";
 import {
+  isNonInteractiveHeaderTarget,
   isPickerWheel,
   matchElements,
   parseSnapshotRef,
+  preferInteractiveMatches,
   type InteractEngine,
   type InteractLocateRecord,
   type InteractScreen,
@@ -1125,6 +1127,7 @@ interface ResolveIo {
   noChecker?: true;
   treeBox?: true;
   mayContinue(): boolean;
+  keyboardOpen?: () => boolean;
   /** The session's egress filter: a tree label is redacted before an error cuts it. */
   egress: Pick<Egress, "project">;
   /**
@@ -1155,6 +1158,11 @@ function describeHolders(els: readonly DeviceElement[], point: { x: number; y: n
   return els.filter((e) => holds(e.frame, point) && area(e.frame) > 0 && area(e.frame) <= max);
 }
 
+const NON_INTERACTIVE_HEADER_KIND = "tappable button or control (not a page heading)";
+
+const isUnindexedTextOrDescTap = (sel: Selector, verb?: DeviceCall["verb"]): boolean =>
+  (verb === "tap" || verb === "longTap") && sel.index === undefined && (sel.kind === "text" || sel.kind === "desc");
+
 /**
  * One selector, resolved on the current screen. Never sends anything: the caller taps.
  * io.screen.read() must be a FRESH read (the session's own tool path); io.shot() its cache.
@@ -1178,10 +1186,12 @@ async function resolveSelector(io: ResolveIo, sel: Selector, opts: ResolveOpts =
     }
   }
   live();
-  if (io.treeOnly) return treeResolution(io, sel, els);
+  if (io.treeOnly) return treeResolution(io, sel, els, opts.verb);
   let taken: Promise<Shot> | null = null;
   const shotOnce = opts.shot ?? (() => (taken ??= io.shot(opts.freshShot)));
-  const matches = sel.kind === "describe" ? [] : sliderFirst(sel, oneTarget(matchElements(els, sel)), io.platform);
+  const tapHeaderGuard = isUnindexedTextOrDescTap(sel, opts.verb);
+  const rawMatches = sel.kind === "describe" ? [] : sliderFirst(sel, oneTarget(matchElements(els, sel)), io.platform);
+  const matches = tapHeaderGuard ? preferInteractiveMatches(rawMatches, els, io.size()) : rawMatches;
   let one: DeviceElement | null;
   if (sel.index !== undefined && sel.kind !== "describe") {
     if (!Number.isInteger(sel.index) || sel.index < 0) {
@@ -1200,6 +1210,8 @@ async function resolveSelector(io: ResolveIo, sel: Selector, opts: ResolveOpts =
     if (matches.length > 1 && (strictMultiMatch(io) || sel.kind === "res" || ambiguousSliderFill)) return ambiguousMatches(io, sel, matches);
     one = matches.length === 1 ? (sel.level ? sliderShown(els, matches[0]!, io.size(), io.platform) : matches[0]!) : null;
   }
+  const deadHeader = one !== null && tapHeaderGuard && isNonInteractiveHeaderTarget(one, els, io.size()) ? one : null;
+  if (deadHeader) one = null;
   if (one) {
     const validFrame = hasValidFrame(one.frame);
     const onScreen = validFrame && shownOn(one, io.size());
@@ -1255,7 +1267,7 @@ async function resolveSelector(io: ResolveIo, sel: Selector, opts: ResolveOpts =
   if (reused) return describeAt(io, sel, els, reused, opts.atNoul ?? null, io.size(), shotOnce);
   const shot = await shotOnce();
   live();
-  if ("error" in shot) return io.treeOnly ? treeResolution(io, sel, els) : none("error", `the screenshot could not be taken (${shot.error}); nothing was tapped`);
+  if ("error" in shot) return io.treeOnly ? treeResolution(io, sel, els, opts.verb) : none("error", `the screenshot could not be taken (${shot.error}); nothing was tapped`);
   const screen = tapSize(shot, () => io.size());
   const ask = async (purpose: string, q: { row: string; vis: string }) => {
     try {
@@ -1283,14 +1295,42 @@ async function resolveSelector(io: ResolveIo, sel: Selector, opts: ResolveOpts =
   }
 
   const fillField = opts.verb === "fill" && !sel.level && !matches.some(sliderLike);
+  const targetKind = deadHeader
+    ? NON_INTERACTIVE_HEADER_KIND
+    : fillField ? "text field" : "element";
   const fb = await ask(
-    `device: ${fillField ? "fill " : ""}${sel.kind}${matches.length > 1 ? " multi" : " not in tree"}`,
-    selectorQuestions(sel, fillField ? "text field" : "element"),
+    `device: ${deadHeader ? `${sel.kind} non-interactive header` : `${fillField ? "fill " : ""}${sel.kind}${matches.length > 1 ? " multi" : " not in tree"}`}`,
+    selectorQuestions(sel, targetKind),
   );
   if ("error" in fb) return none("error", `${fb.error}; nothing was tapped`);
-  if (fb.verdict === "hidden") return none("absent", `the screen checker does not see ${selectorName(sel)} on the screen`, { noul: fb.noul });
+  const keyboardOpen = deadHeader ? Boolean(io.keyboardOpen?.()) : false;
+  const keyboardHint = `${selectorName(sel)} matched only a non-clickable header while the keyboard is open; dismiss the keyboard or scroll to reveal the button`;
+  if (fb.verdict === "hidden") {
+    if (deadHeader) {
+      return none(
+        "absent",
+        keyboardOpen
+          ? keyboardHint
+          : `${selectorName(sel)} matched only a non-clickable header and the screen checker does not see a tappable button or control on the screen`,
+        { noul: fb.noul, ...(keyboardOpen ? { final: true as const } : {}) },
+      );
+    }
+    return none("absent", `the screen checker does not see ${selectorName(sel)} on the screen`, { noul: fb.noul });
+  }
   if (!Number.isFinite(fb.x) || fb.verdict !== "found") {
+    if (deadHeader) {
+      return none(
+        "absent",
+        keyboardOpen
+          ? keyboardHint
+          : `${selectorName(sel)} matched only a non-clickable header and the screen checker could not find a tappable button or control`,
+        { noul: fb.noul, ...(keyboardOpen ? { final: true as const } : {}) },
+      );
+    }
     return none("absent", `the screen checker could not tell where ${selectorName(sel)} is`, { noul: fb.noul });
+  }
+  if (deadHeader && keyboardOpen && hasValidFrame(deadHeader.frame) && holds(deadHeader.frame, { x: fb.x, y: fb.y })) {
+    return none("absent", keyboardHint, { noul: fb.noul, final: true });
   }
   return found({ x: fb.x, y: fb.y, by: "jev", element: null }, fb.noul);
 }
@@ -1351,14 +1391,16 @@ function ambiguousMatches(io: ResolveIo, sel: Selector, matches: DeviceElement[]
     { candidates: candidatesOf(io, matches) });
 }
 
-function treeResolution(io: ResolveIo, sel: Selector, els: DeviceElement[]): Resolution {
+function treeResolution(io: ResolveIo, sel: Selector, els: DeviceElement[], verb?: DeviceCall["verb"]): Resolution {
   if (sel.kind === "describe") {
     if (sel.index !== undefined) {
       return none("error", "describe selectors do not support index; name the specific occurrence in describe instead");
     }
     return none("error", io.noChecker ? DESCRIBE_NEEDS_CHECKER : `describe needs the screen checker on a screenshot, and ${TREE_READS_NO_PICTURE}; use ref, text, desc or res`);
   }
-  const matches = sliderFirst(sel, oneTarget(matchElements(els, sel)), io.platform);
+  const tapHeaderGuard = isUnindexedTextOrDescTap(sel, verb);
+  const rawMatches = sliderFirst(sel, oneTarget(matchElements(els, sel)), io.platform);
+  const matches = tapHeaderGuard ? preferInteractiveMatches(rawMatches, els, io.size()) : rawMatches;
   if (sel.index !== undefined) {
     if (!Number.isInteger(sel.index) || sel.index < 0) {
       return none("error", `invalid selector index ${String(sel.index)}: expected a non-negative integer`);
@@ -1379,6 +1421,13 @@ function treeResolution(io: ResolveIo, sel: Selector, els: DeviceElement[]): Res
     const picked = matches[0]!;
     if (!hasValidFrame(picked.frame) || !shownOn(picked, io.size())) {
       return none("absent", `${elementName(picked)} has no usable bounds on this screen`, { final: true });
+    }
+    if (tapHeaderGuard && isNonInteractiveHeaderTarget(picked, els, io.size()) && io.keyboardOpen?.()) {
+      return none(
+        "absent",
+        `${selectorName(sel)} matched only a non-clickable header while the keyboard is open; dismiss the keyboard or scroll to reveal the button`,
+        { final: true },
+      );
     }
     return found({ ...centre(picked.frame), by: "tree", element: picked }, null);
   }
@@ -2509,6 +2558,7 @@ export class DeviceRun {
       get noChecker() { return hooks.readMode !== "tree" && !hasChecker(hooks) ? true as const : undefined; },
       ...(hooks.platform === "android" ? { treeBox: true as const } : {}),
       mayContinue: this.hooks.mayContinue,
+      keyboardOpen: () => this.hooks.engine.isKeyboardOpen(),
       egress: this.hooks.egress,
       signal: sig,
     };
@@ -2613,7 +2663,7 @@ export class DeviceRun {
     return done();
   }
 
-  private priorMatch(sel: Selector, ctx: ExtensionToolContext, sig: AbortSignal): () => Promise<DeviceElement | null> {
+  private priorMatch(sel: Selector, ctx: ExtensionToolContext, sig: AbortSignal, verb?: DeviceCall["verb"]): () => Promise<DeviceElement | null> {
     let failedAt = -1;
     return async () => {
       if (sel.kind === "describe" || sel.kind === "text") return null;
@@ -2629,12 +2679,15 @@ export class DeviceRun {
           return null;
         }
       }
-      const m = sliderFirst(sel, oneTarget(matchElements(els, sel)), this.hooks.platform);
+      const tapHeaderGuard = isUnindexedTextOrDescTap(sel, verb);
+      const raw = sliderFirst(sel, oneTarget(matchElements(els, sel)), this.hooks.platform);
+      const m = tapHeaderGuard ? preferInteractiveMatches(raw, els, this.hooks.size()) : raw;
       if (sel.index !== undefined) {
         const picked = Number.isInteger(sel.index) && sel.index >= 0 ? m[sel.index] : undefined;
         return picked ? (sel.level ? sliderShown(els, picked, this.hooks.size(), this.hooks.platform) : picked) : null;
       }
       if (m.length !== 1) return null;
+      if (tapHeaderGuard && isNonInteractiveHeaderTarget(m[0]!, els, this.hooks.size())) return null;
       return sel.level ? sliderShown(els, m[0]!, this.hooks.size(), this.hooks.platform) : m[0]!;
     };
   }
@@ -2677,7 +2730,7 @@ export class DeviceRun {
       return { res: placed, find_ms: this.now() - t0, hit: placed.why === "found", scrolls: 0 };
     }
     const placedMs = this.now() - t0;
-    const prior = this.priorMatch(parsed, ctx, sig);
+    const prior = this.priorMatch(parsed, ctx, sig, verb);
     const polled = await this.resolveOrStop(verb, sig, () => pollResolution(sig,
       { timeout: Math.max(0, timeout - (this.now() - t0)), now: this.now, once: true,
         onSleep: () => { this.retireActiveReads(); },

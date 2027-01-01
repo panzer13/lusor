@@ -1,13 +1,24 @@
-import { createHash } from "node:crypto";
 import { cut } from "./element-ids.js";
 import { controlLabels } from "./rows.js";
-import { screenText, type RawScreen } from "./screen-identity.js";
+import { appMapKey } from "./screen-fingerprint.js";
+import type { RawScreen } from "./screen-identity.js";
+
+export {
+  appMapKey,
+  CHROME_FINGERPRINT_VERSION,
+  EMPTY_CHROME_LAYOUT,
+  ridTail,
+  sanitizeScreenTitle,
+  stableChromeFingerprint,
+  type FingerprintElement,
+  type FingerprintInput,
+  type StableChromeFingerprint,
+} from "./screen-fingerprint.js";
 
 const APP_MAP_SCREENS_MAX = 300;
 const APP_MAP_EDGES_MAX = 1000;
 const APP_MAP_CONTROLS_MAX = 40;
 const APP_MAP_LABEL_CHARS = 80;
-const APP_MAP_KEY_CHARS = 32;
 
 export type AppMapSelectorKind = "text" | "desc" | "res" | "describe" | "label" | "point";
 
@@ -155,10 +166,6 @@ export function appMapLabel(text: string): string {
   return cut(text.trim(), APP_MAP_LABEL_CHARS - 1);
 }
 
-function appMapKey(app: string, title: string, layout: string): string {
-  return `k${createHash("sha256").update(JSON.stringify([app, title, layout])).digest("hex").slice(0, APP_MAP_KEY_CHARS)}`;
-}
-
 export function iosScreenApp(phoneState: unknown): string {
   const s = (phoneState ?? {}) as { packageName?: unknown; currentApp?: unknown };
   for (const v of [s.packageName, s.currentApp]) if (typeof v === "string" && v.trim() !== "") return v.trim();
@@ -192,7 +199,7 @@ export class AppMapRecorder {
       this.fresh = true;
       return;
     }
-    const { title } = screenText(raw.heading, project);
+    const title = appMapLabel(project(raw.heading).replace(/\s+/g, " ").trim());
     const key = appMapKey(raw.app, title, raw.layout);
     const seen = this.screens.get(key);
     const stored = seen !== undefined || this.screens.size < APP_MAP_SCREENS_MAX;

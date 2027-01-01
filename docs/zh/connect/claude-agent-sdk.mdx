@@ -1,0 +1,178 @@
+---
+title: "Claude Agent SDK"
+description: "在 query() 中将 Claude Agent SDK（@anthropic-ai/claude-agent-sdk）连接到 Lusor 的远程 HTTP MCP 服务器，或使用 createSdkMcpServer 封装 @lusor/sdk。"
+---
+
+使用 `@anthropic-ai/claude-agent-sdk` 构建的 TypeScript 智能体可以通过两种方式连接到 Lusor：在 `query()` 的 `options.mcpServers` 中以 `type: "http"` 注册 Lusor 的远程 Streamable HTTP MCP 服务器（`https://mcp.lusor.ai/mcp`），或者挂载一个由 [`@lusor/sdk`](/zh/sdks/typescript) 支持的进程内 `createSdkMcpServer`。
+
+## 前提条件
+
+- Node.js 20 或更高版本（`@anthropic-ai/claude-agent-sdk` 支持 Node.js 18.14+ 和 `zod` v4）。
+- 一个 Lusor 工作区 API 密钥，可在 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 中获取，并通过密钥管理器或运行时环境以 `LUSOR_API_KEY` 加载（不要将密钥写入 shell 历史记录、仓库文件或静态请求头）。参见 [身份验证](/zh/authentication)。
+- 在 **Phones** 下至少连接一台手机（已配对的个人 iPhone 或 Android 手机，或 Cloud Android、Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)）。
+- 当你显式启用 `query()` 模型运行时，在服务器环境中设置 `ANTHROPIC_API_KEY`。
+
+安装已发布的 npm 包：
+
+```bash
+npm install @anthropic-ai/claude-agent-sdk @lusor/sdk zod
+```
+
+从密钥管理器或服务器环境加载 `LUSOR_API_KEY`（仅在运行模型轮次时加载 `ANTHROPIC_API_KEY`）。
+
+## 方案 1：在 `query()` 中使用远程 HTTP MCP
+
+在 TypeScript 代码中，`McpHttpServerConfig` 要求使用 `type: "http"`（而不是 `"streamable-http"`）。以 `lusor` 为键注册的服务器中的每个工具都命名为 `mcp__lusor__<tool-name>`。
+
+`options.allowedTools` 会预先批准列出的工具，使 Claude 无需权限提示即可运行它们。它**不会**隐藏或移除 `lusor` 服务器中的其他工具或内置工具。未列出的工具仍然可见，并遵循 `permissionMode`、`disallowedTools`、hooks、设置文件或你的 `canUseTool` 回调。
+
+要拒绝需要审批的未列出调用而不是弹出提示，请将 `allowedTools` 与 `permissionMode: "dontAsk"` 搭配使用。在 `default` 模式下无需审批的内置工具以及已加载设置文件中的允许规则仍然生效，除非你使用 `disallowedTools`、`settingSources` 或 `PreToolUse` hook 阻止它们，并且 `allowedTools` 不会约束 `bypassPermissions` 模式。开始时只预先批准只读的手机检查工具（`mcp__lusor__lusor_list_phones` 和 `mcp__lusor__lusor_check_connection`），并搭配 `permissionMode: "dontAsk"`，同时将 `query()` 置于显式启用开关（`RUN_AGENT_TURN=1`）之后，以便你控制模型轮次的运行时机。
+
+```ts claude-mcp.ts
+import { query } from "@anthropic-ai/claude-agent-sdk";
+
+const lusorApiKey = process.env.LUSOR_API_KEY?.trim();
+if (!lusorApiKey) {
+  throw new Error("Set LUSOR_API_KEY in your environment.");
+}
+
+if (process.env.RUN_AGENT_TURN === "1" && process.env.ANTHROPIC_API_KEY?.trim()) {
+  for await (const message of query({
+    prompt:
+      "Use Lusor MCP to call lusor_list_phones without opening any app and summarize the phones.",
+    options: {
+      mcpServers: {
+        lusor: {
+          type: "http",
+          url: "https://mcp.lusor.ai/mcp",
+          headers: {
+            Authorization: `Bearer ${lusorApiKey}`,
+          },
+        },
+      },
+      allowedTools: [
+        "mcp__lusor__lusor_list_phones",
+        "mcp__lusor__lusor_check_connection",
+      ],
+      permissionMode: "dontAsk",
+      maxTurns: 5,
+    },
+  })) {
+    if (message.type === "result") {
+      if (message.subtype === "success") {
+        console.log(message.result);
+      } else {
+        throw new Error(`Claude Agent SDK run ended with subtype: ${message.subtype}`);
+      }
+    }
+  }
+}
+```
+
+当你的智能体准备好读取屏幕或操作应用时，请在 `options.allowedTools` 中只预先批准该工作流所需的确切工具名称（例如 `mcp__lusor__lusor_scrape`、`mcp__lusor__lusor_interact`、`mcp__lusor__lusor_agent` 和 `mcp__lusor__lusor_agent_status`），而不要使用通配符批准。保留 `permissionMode: "dontAsk"` 以自动拒绝未解决的调用，或者切换到提示模式（例如 `permissionMode: "default"`），让 `canUseTool` 回调决定未解决的调用（`canUseTool` 不会在 `permissionMode: "dontAsk"` 下运行，也不会对已由已加载设置规则批准的调用运行）。要阻止特定工具而不受先前允许规则影响，请使用 `disallowedTools` 或拒绝性的 `PreToolUse` hook。你可以在运行时通过查询流上的 `mcpServerStatus()` 检查实时服务器连接状态。
+
+通过远程 MCP，`lusor_agent` 接受 `phone_id`、`prompt`、可选的 `schema`、可选的 `wait_seconds`（最大 `50`）以及可选的 `max_duration_seconds`。远程 MCP 的 `lusor_agent` 不接受 `maxCredits`。它返回 `id` 和 `status`（进行中时为 `started`、`queued`、`running` 或 `executing`）。完成后，`status` 为 `completed`，并带有 `result`、可选的 `data`（仅当设置了 `schema` 且返回了数据时）以及可选的 `recording.urls`（仅当有可用录制时；这两个字段并非总是返回）。使用相同的 `id` 和 `wait_seconds: 50` 轮询 `lusor_agent_status`，直到 `status` 进入终态（`completed`、`failed` 或 `cancelled`）或 `awaiting_human`。切勿再次调用 `lusor_agent` 作为轮询。
+
+## 方案 2：使用 `@lusor/sdk` 的进程内 `createSdkMcpServer`
+
+当你希望为 `lusor.agent()` 使用固定的 Zod schema、显式的 `LUSOR_DEVICE_ID` 目标指定或 `maxCredits` 支出上限时，可以使用 `createSdkMcpServer` 和 `tool()` 在进程内封装特定的 `@lusor/sdk` 调用。先运行 `lusor.devices.list()` 可以验证你的 Lusor API 密钥，且不消耗任何模型或 Lusor 额度，并且只有在显式设置 `RUN_AGENT_TURN=1` 且存在 `ANTHROPIC_API_KEY` 时才会运行 `query()`。在下面的示例中，`app://settings/general/about` 读取英文 iPhone 上的设置；在 Android 或其他语言环境下，请替换为与手机匹配的地址。
+
+```ts claude-sdk-server.ts
+import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
+import Lusor from "@lusor/sdk";
+import { z } from "zod";
+
+const lusorApiKey = process.env.LUSOR_API_KEY?.trim();
+if (!lusorApiKey) {
+  throw new Error("Set LUSOR_API_KEY in your environment.");
+}
+
+const lusor = new Lusor({ apiKey: lusorApiKey });
+const deviceId = process.env.LUSOR_DEVICE_ID?.trim();
+
+// Deterministic pre-check with zero model or Lusor credit spend
+const phones = await lusor.devices.list();
+console.log("Connected phones:", phones.length);
+
+const lusorSdkServer = createSdkMcpServer({
+  name: "lusor-sdk",
+  version: "1.0.0",
+  tools: [
+    tool(
+      "scrape_app_screen",
+      "Read a mobile app screen via @lusor/sdk and return Markdown.",
+      {
+        url: z
+          .string()
+          .min(1)
+          .describe(
+            "App address (for example app://settings/general/about on an English-language iPhone; on Android or other languages, substitute an address that matches the phone)",
+          ),
+        maxScreens: z.number().int().min(1).max(50).optional(),
+      },
+      async ({ url, maxScreens }) => {
+        const doc = await lusor.scrape(url, {
+          formats: ["markdown"],
+          ...(deviceId ? { device: deviceId } : {}),
+          ...(typeof maxScreens === "number" ? { maxScreens } : {}),
+        });
+        return {
+          content: [{ type: "text", text: doc.markdown ?? JSON.stringify(doc) }],
+        };
+      },
+    ),
+  ],
+});
+
+if (process.env.RUN_AGENT_TURN === "1" && process.env.ANTHROPIC_API_KEY?.trim()) {
+  for await (const message of query({
+    prompt:
+      "Read app://settings/general/about (Settings on an English-language iPhone) and report the software version.",
+    options: {
+      mcpServers: {
+        "lusor-sdk": lusorSdkServer,
+      },
+      allowedTools: ["mcp__lusor-sdk__scrape_app_screen"],
+      permissionMode: "dontAsk",
+      maxTurns: 5,
+    },
+  })) {
+    if (message.type === "result") {
+      if (message.subtype === "success") {
+        console.log(message.result);
+      } else {
+        throw new Error(`Claude Agent SDK run ended with subtype: ${message.subtype}`);
+      }
+    }
+  }
+}
+```
+
+你可以在同一个 `options.mcpServers` 对象中同时注册 `"lusor"`（远程 HTTP MCP）和 `"lusor-sdk"`（`createSdkMcpServer`）。在 `options.allowedTools` 中只预先批准该轮次所需的确切 `mcp__<server>__<tool>` 名称。将其与 `permissionMode: "dontAsk"` 搭配以拒绝未解决的调用，或者使用提示模式（例如 `default`）并配合 `canUseTool` 回调（`canUseTool` 不会在 `dontAsk` 模式下运行，也不会对已由已加载设置规则批准的调用运行），并添加 `disallowedTools` 或拒绝性的 `PreToolUse` hook 来阻止特定工具而不受先前允许规则影响。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| `mcpServers.lusor.type` 出现类型错误 | 在代码中使用了 `"streamable-http"` 而不是 `"http"` | 在 `options.mcpServers` 中设置 `type: "http"`（`McpHttpServerConfig` 在代码中声明的是 `"http"`）。 |
+| Claude 能看到 Lusor 工具，但调用被拒绝或跳过 | MCP 工具需要审批，且未在 `options.allowedTools` 或设置规则中预先批准，或者 `permissionMode: "dontAsk"` 在 `canUseTool` 运行之前拒绝了未解决的调用 | 在 `options.allowedTools` 中预先批准该轮次所需的确切工具名称（例如 `"mcp__lusor__lusor_list_phones"` 和 `"mcp__lusor__lusor_check_connection"`），或者切换到提示模式（例如 `default`）并在 `canUseTool` 中处理未解决的调用（`canUseTool` 不会在 `dontAsk` 模式下运行，也不会对已由已加载设置规则批准的调用运行）。 |
+| 即使设置了 `allowedTools`，未列出的工具仍会运行 | `allowedTools` 只预先批准列出的工具，不会隐藏其他工具，不会约束 `bypassPermissions`，也不会阻止无需审批的工具 | 将 `allowedTools` 与 `permissionMode: "dontAsk"` 搭配以拒绝需要审批的未列出调用，避免使用 `bypassPermissions`，并添加 `disallowedTools` 或拒绝性的 `PreToolUse` hook 来阻止特定工具而不受先前允许规则影响。 |
+| 连接 `https://mcp.lusor.ai/mcp` 时返回 `401` | 缺少或无效的 `Authorization: Bearer` 请求头 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 中验证 `LUSOR_API_KEY`。 |
+| `createSdkMcpServer` 中出现 `400 device_required` | 存在多台手机且省略了 `device` | 从 `await lusor.devices.list()` 读取目标 id，并在运行时环境中设置 `LUSOR_DEVICE_ID`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="TypeScript SDK" icon="code" href="/zh/sdks/typescript">
+    查看所有 @lusor/sdk 方法、interact 会话和设备管理。
+  </Card>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具和 OAuth 权限。
+  </Card>
+  <Card title="Claude" icon="message" href="/zh/connect/claude">
+    通过 OAuth MCP 直接连接 Claude Desktop、Claude web 和 Claude Code。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    为 REST 和 @lusor/sdk 智能体运行设置 maxCredits 支出上限，并查看手机安全边界。
+  </Card>
+</CardGroup>

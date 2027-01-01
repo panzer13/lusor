@@ -1,0 +1,68 @@
+---
+title: "速率限制"
+description: "Lusor 如何限制请求速率，以及如何处理 429 响应。"
+---
+
+Lusor 会限制你的账号在短时间内可以发起的请求数量。该限制适用于每个已认证的 `/v1` 请求，按账号计数，涵盖该账号下的所有工作区和 API 密钥。`GET /v1/health` 不受限制。
+
+## 读取响应头
+
+每个受限制的响应都会携带两个响应头：
+
+| 响应头 | 含义 |
+| --- | --- |
+| `X-RateLimit-Limit` | 你在突发情况下最多可以发送的请求数。 |
+| `X-RateLimit-Remaining` | 你当前还可以发送的请求数。它会随时间稳定补充。 |
+
+## 触发限制时
+
+API 会返回 `429`：
+
+```json
+{ "error": "rate_limit_exceeded", "message": "Too many requests. Retry in 2s." }
+```
+
+`Retry-After` 响应头会说明需要等待多少秒。等待相应时间后再重试。
+
+<CodeGroup>
+
+```python Python
+import time, requests
+
+def get(url, headers):
+    while True:
+        r = requests.get(url, headers=headers)
+        if r.status_code != 429 or r.json().get("error") != "rate_limit_exceeded":
+            return r
+        time.sleep(int(r.headers.get("Retry-After", "1")))
+```
+
+```javascript Node.js
+async function get(url, headers) {
+  while (true) {
+    const res = await fetch(url, { headers });
+    if (res.status !== 429) return res;
+    const body = await res.clone().json();
+    if (body.error !== "rate_limit_exceeded") return res;
+    const wait = Number(res.headers.get("Retry-After") ?? "1");
+    await new Promise((r) => setTimeout(r, wait * 1000));
+  }
+}
+```
+
+</CodeGroup>
+
+## 其他 429 响应
+
+并非所有 `429` 都是速率限制。请检查 `error`：
+
+| `error` | 含义 | 处理方式 |
+| --- | --- | --- |
+| `rate_limit_exceeded` | 请求过多。 | 等待 `Retry-After` 秒。 |
+| `device_busy` | 手机正在处理另一个会话，会话名称在 `currentSessionId` 中。 | 等待该会话结束，或[停止该会话](/zh/agents/stop-a-session)。提前重试没有帮助。 |
+
+## 保持较低的请求速率
+
+- 每隔几秒轮询一次 `GET /v1/sessions/{id}/status`，不要使用紧密循环。这是监视会话最经济的方式。
+- 读取事件时传入 `since`，让每次调用只返回新事件。
+- 将多个操作作为单个列表放在一次直接轮次中发送给手机，而不是每个操作单独发起一次请求。参见[直接操作](/zh/interact/direct)。

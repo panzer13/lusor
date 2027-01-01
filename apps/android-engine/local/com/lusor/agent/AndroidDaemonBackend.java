@@ -106,8 +106,19 @@ final class AndroidDaemonBackend implements DaemonBackend {
     }
 
     @Override
-    public Map<String, Object> tap(float x, float y, Long count, Long intervalMs, Long holdMs) {
+    public Map<String, Object> tap(float x, float y, Long count, Long intervalMs, Long holdMs, boolean humanize) {
         Map<String, Object> out = new LinkedHashMap<>();
+        if (humanize) {
+            if ((count != null && count > 1) || holdMs != null) {
+                throw new IllegalArgumentException(
+                        "tap: humanize cannot be combined with count > 1 or hold_ms");
+            }
+            HumanizedInput.humanizedTap(x, y);
+            out.put("x", x);
+            out.put("y", y);
+            out.put("humanize", true);
+            return out;
+        }
         if (count != null || intervalMs != null || holdMs != null) {
             TapGesture gesture = TapGesture.of(
                     count == null ? null : count.doubleValue(),
@@ -129,7 +140,11 @@ final class AndroidDaemonBackend implements DaemonBackend {
     }
 
     @Override
-    public void swipe(float x1, float y1, float x2, float y2, long durationMs) {
+    public void swipe(float x1, float y1, float x2, float y2, long durationMs, boolean humanize) {
+        if (humanize) {
+            HumanizedInput.humanizedSwipe(x1, y1, x2, y2, durationMs);
+            return;
+        }
         InputInjector.swipe(x1, y1, x2, y2, durationMs);
     }
 
@@ -159,8 +174,10 @@ final class AndroidDaemonBackend implements DaemonBackend {
     }
 
     @Override
-    public TypeOutcome type(String text, boolean secret) {
-        InputInjector.TypeResult r = InputInjector.typeStrict(text, secret);
+    public TypeOutcome type(String text, boolean secret, boolean humanize) {
+        InputInjector.TypeResult r = humanize
+                ? HumanizedInput.humanizedTypeStrict(text, secret)
+                : InputInjector.typeStrict(text, secret);
         return new TypeOutcome(r.injected, r.expected);
     }
 

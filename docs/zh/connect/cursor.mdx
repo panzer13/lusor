@@ -1,0 +1,63 @@
+---
+title: "Cursor"
+description: "通过 Lusor 的远程 MCP 服务器，将 Cursor 连接到你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone。"
+---
+
+要让 Cursor 控制你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone，请打开下方的一键安装链接，或将 `https://mcp.lusor.ai/mcp` 添加到 `~/.cursor/mcp.json` 或 `.cursor/mcp.json`。使用 Lusor OAuth 登录可获得 20 个手机工具，磁盘上无需保存 API 密钥；也可以将 `LUSOR_API_KEY` 作为 bearer 请求头传入，以使用全部 27 个工具。
+
+<Steps>
+  <Step title="添加服务器">
+    在运行 Cursor 的电脑上，选择 [将 Lusor 添加到 Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=lusor&config=eyJ1cmwiOiJodHRwczovL21jcC5sdXNvci5haS9tY3AifQ==)。或者，将服务器添加到 `~/.cursor/mcp.json` 以应用于所有项目，或添加到 `.cursor/mcp.json` 以仅应用于单个项目：
+
+    ```json mcp.json
+    {
+      "mcpServers": {
+        "lusor": {
+          "url": "https://mcp.lusor.ai/mcp"
+        }
+      }
+    }
+    ```
+  </Step>
+  <Step title="登录">
+    打开 **Cursor Settings** 并选择 **MCP**。在 `lusor` 旁边启动登录，在浏览器中登录 Lusor 并选择你的工作区。
+  </Step>
+  <Step title="试一试">
+    在 Agent 聊天中提问：*"列出我的 Lusor 手机。"*
+  </Step>
+</Steps>
+
+## 改用 API 密钥
+
+```json mcp.json
+{
+  "mcpServers": {
+    "lusor": {
+      "url": "https://mcp.lusor.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:LUSOR_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+使用 Lusor 应用中工作区 **API keys** 页面上的密钥，并将其保存在 `LUSOR_API_KEY` 环境变量中，而不是写入文件。
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。
+
+## 常见问题
+
+### Cursor 中 OAuth 和 API 密钥有什么区别？
+
+使用 Lusor OAuth 登录可获得 20 个工具，涵盖屏幕读取、直接操作、`scrape`、`crawl`、`map`、`interact` 和 `agent` 任务，且无需存储 API 密钥。使用 `LUSOR_API_KEY` 会额外增加 7 个工具（共 27 个），用于购买、移除或清除 Lusor Phone，安装目录应用，以及调用文档中列出的 `/v1` API 操作。
+
+### 使用 Cursor 配合手机需要 Mac 或 USB 线吗？
+
+这取决于手机连接方式。Cloud Android Lusor Phone（每月 $40，需要 Lusor 账户和套餐）不需要本地硬件；本地 Android CLI（`npx lusor-ai`）不需要 Mac 或 Lusor 账户，可通过 Wi-Fi `adb connect`、无线调试、USB `adb` 或 Android 模拟器连接。对于 iPhone，iOS 27+ 可在 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）中通过 Wi-Fi 配对，无需电脑（需要 Lusor 账户）；iOS 26（iOS 26.4+）可通过 Wi-Fi 与 **Lusor AI** 配对，并需要一次性使用 Chrome 或 Edge 进行 USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi）；而 iOS 17 至 25 的 Cloud 配对以及本地 iPhone CLI 需要装有 Xcode 的 Mac（`--wda-url`、USB `iproxy` 或 iOS 模拟器）。
+
+### Cursor 可以驱动 Android 模拟器，还是只能驱动云手机？
+
+通过 Lusor 的远程 MCP 服务器，Cursor 可以驱动已配对的真实 iPhone、已配对的真实 Android 手机以及 Cloud Android Lusor Phone。在 Cursor 的终端中，`npx lusor-ai` 还可以直接驱动本地 Android 模拟器、Wi-Fi 或 USB Android 手机以及 iOS 模拟器，无需 Lusor 账户。
+
+最后更新：2026-12-18

@@ -1,7 +1,11 @@
-[![Lusor: 에이전트를 모바일로. 실제 클라우드 iPhone과 Android. 오픈 소스.](.github/assets/lusor-readme-header.png)](https://data.lusor.ai/demos/lusor-snapmotion-1080p60.mp4)
+[![Lusor: 에이전트를 모바일로. 실제 클라우드 iPhone과 Android. 오픈 소스.](.github/assets/lusor-readme-header.png)](https://youtu.be/lK5igqFrYGY)
 
 <p align="center">
-  <a href="https://data.lusor.ai/demos/lusor-snapmotion-1080p60.mp4"><strong>제품 영상 보기</strong></a>
+  <a href="https://trendshift.io/repositories/401314?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-401314" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/401314" alt="lusor-ai/lusor | Trendshift" width="250" height="55"/></a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/lK5igqFrYGY"><strong>제품 영상 보기</strong></a>
 </p>
 
 <p align="center">
@@ -25,7 +29,7 @@
 **한국어** | 
 [Português](https://zdoc.app/pt/lusor-ai/lusor) | 
 [Русский](https://zdoc.app/ru/lusor-ai/lusor) | 
-[中文](https://zdoc.app/zh/lusor-ai/lusor)
+[简体中文](README.zh-CN.md)
 
 **Claude, ChatGPT, Cursor, Codex, Grok, Hermes, Pi에서, 또는 `@lusor/sdk`와 `npx lusor-ai` 코드로 실제 iPhone과 Android 앱을 제어하세요.** 시뮬레이터는 직접 만든 앱을 테스트합니다. Lusor는 사람들이 실제로 사용하는 앱을 실행합니다. iOS 시뮬레이터는 직접 컴파일한 앱만 실행하며 App Store 설치나 로그인된 사용자 상태를 갖지 않습니다. Lusor는 본인 폰이나 클라우드의 Lusor Phone에서 실제 iOS와 Android 앱을 스크랩하고 크롤링하며 조작합니다. 흐름이 정해진 작업은 결정적 `phone.*` 스크립트로 실행하고, 화면이 바뀌면 AI 에이전트로 폴백하며, Android Chrome에는 CDP로 Playwright를 직접 연결할 수 있습니다.
 
@@ -295,6 +299,9 @@ https://github.com/user-attachments/assets/d912aba7-9e8c-4021-989f-c1b9d491700b
 
 - **AndroidWorld 116/116.** 20개 Android 앱에 걸친 116개 작업으로 구성된 Google Research 벤치마크를 Mobilerun의 포크 채점기로 채점한 결과입니다. 이 수치는 2026년 11월 9일 프로덕션 Lusor 빌드에서 측정했으며, 이 저장소의 오픈소스 CLI와 로컬 러너는 별도로 벤치마크하지 않았습니다. [결과 보기](https://lusor.ai/benchmarks/androidworld)
 - **작업당 중앙값 48.2초, 116개 전체 작업 모델 비용 $2.95.** 보조 검사 비용을 포함해 2026년 11월 9일 전체 프로덕션 실행에서 측정한 모델 비용입니다.
+- **프리픽스 친화적 프롬프트 캐싱.** 고정 블록 컨텍스트 생략(elision)으로 최신 UI 읽기 2건과 최신 스크린샷 1장은 원본으로 유지하고, 오래된 읽기(UI 읽기 8건 또는 스크린샷 2장 단위)만 짧은 텍스트 요약으로 압축해 긴 실행에서도 모델 프롬프트 캐시를 유지합니다.
+- **사람 핸드오프와 Vault 비밀 격리.** 에이전트는 판단이 애매할 때 `request_human`으로, 비밀번호나 2FA 코드가 필요할 때 `request_secret`으로 실행을 일시정지합니다. Lusor Cloud 세션에서는 Lusor Vault와 1Password `secrets`에 저장된 값이 `type_secret`으로 폰 입력 필드에 직접 입력되며 모델 컨텍스트에 들어가지 않습니다.
+- **로컬 텔레메트리 제로.** `npx lusor-ai`와 `@lusor/local`에는 분석 SDK, 사용량 비콘, 백그라운드 전송 호출이 없습니다. 로컬 작업 실행은 연결된 폰과 사용자가 설정한 모델 제공자와만 통신하며, 그 외 외부 네트워크 호출은 스킬을 명시적으로 설치하거나 `--cloud`를 선택할 때만 발생합니다.
 - **본인 폰 또는 클라우드 폰.** 본인 Android나 iPhone에서 실행하거나 클라우드에 호스팅된 Lusor Phone을 프로비저닝할 수 있습니다.
 - **결정적 스크립트와 에이전트 폴백의 결합.** 화면이 예측 가능할 때는 세대별 `{ ref, seq }` 참조를 쓰는 `phone.*` 코드 턴을 실행하고, 앱 화면이 달라지면 Pi 에이전트 턴으로 전환합니다.
 - **7개 AI 앱을 한 번에 연결.** MCP로 Claude, ChatGPT, Cursor, Codex, Grok, Hermes, Pi를 연결하거나 `npx skills add lusor-ai/lusor`로 Kits와 App Skills를 설치합니다.
@@ -303,16 +310,18 @@ https://github.com/user-attachments/assets/d912aba7-9e8c-4021-989f-c1b9d491700b
 
 ## 다른 도구와의 비교
 
-| 프레임워크 | 에이전트 런타임 및 결정적 SDK | 플랫 `phone.*` 스크립트 및 참조 (Android + iOS) | 앱 데이터 및 영상 추출 | 주 용도 |
-| --- | --- | --- | --- | --- |
-| **Lusor** | 지원. Pi 런타임 (`ExtensionFactory` + `codemode` 도구)과 `@lusor/pi-phone-use`, 같은 `InteractEngine` 위의 결정적 `--code` / `--direct` 및 `@lusor/sdk`. | 지원. Android와 iOS 모두에서 플랫 `phone.snapshot()`, `phone.tap()`, `phone.type()`, `phone.press()`, `phone.back()`, `phone.open()`과 `{ text | desc | id }` 선택자 및 `StaleRefError` 기반 세대별 `{ ref, seq }` 제공. | 지원. 로컬 `scrape`, `crawl`, `--formats video` (iPhone ReplayKit H.264 및 앱 오디오, Android 영상 클립). `--cloud` (Lusor Cloud)에서는 활성화된 워크스페이스에 `map`과 호스팅 영상 앱 `search()` 추가. | 모바일 앱 데이터 추출 및 폐쇄 루프 에이전트 자동화 |
-| **Callstack `agent-device`** | 미지원. 에이전트 런타임이나 codemode 없는 디바이스 드라이버 CLI, MCP 서버, Node 클라이언트. `.ad`와 Maestro YAML 리플레이 내보내기 지원. | 부분 지원. `@e2` 접근성 참조와 `--settle` diff 제공. 세대별 `seq` 검증 없이 독자 Node API (`client.apps.open`, `interactions.press`) 사용. | 미지원. `scrape`, `crawl`, `map`, 영상/오디오 추출 없음. | 코딩 에이전트 QA, React Native 디버깅, CI 검증 |
-| **Mobilerun (`droidrun/mobilerun`)** | 부분 지원. 커스텀 Python 에이전트 확장 (`@function` 도구 및 `mobilerun-agents`)과 원시 좌표 JSONL 매크로 리플레이 제공. 코딩 에이전트 런타임이나 실시간 codemode REPL 없음. | 미지원. 독자 Python 호출 (`phone.tap_text()`, `agent.do()`, `agent.expect()`). 매크로는 원시 좌표를 재생함. | 부분 지원. 프롬프트 기반 Pydantic `output=` 추출 지원. `scrape`, `crawl`, `map`, 영상 추출 없음. | 범용 모바일 에이전트 및 클라우드 폰 플릿 |
-| **Mobile Next `mobile-mcp`** | 미지원. `/mobile-mirror` 터미널 패널을 갖춘 경량 MCP 서버. 에이전트 런타임과 결정적 SDK 없음. | 미지원. 좌표 클릭 (`mobile_click_on_screen_at_coordinates`)과 요소 참조 중심이며 결정적 스크립트 API나 세대별 `seq` 검증 없음. | 부분 지원. 저장된 화면 녹화 (`mobile_start_screen_recording` / `mobile_stop_screen_recording`), 기기 제어, 로그, 크래시 리포트 지원. `scrape`, `crawl`, `map`, 구조화 앱 데이터 추출 없음. | 실기기 및 시뮬레이터용 최소 MCP 브리지 |
-| **Midscene.js** | 미지원. YAML과 JavaScript로 작성하는 비전 기반 E2E 테스트 러너. 설계상 접근성 트리와 선택자를 생략함. | 모바일 미지원. Android와 iOS에서 접근성 트리나 세대별 참조 없이 스크린샷 기반 `act`, `tap`, `query` 사용. | 부분 지원. `query()`로 현재 화면 1장 읽기 지원. `scrape`, `crawl`, `map`, 영상 추출 없음. | 비전 기반 E2E UI 테스트 |
-| **Minitap `mobile-use`** | 미지원. Docker 기반 로컬 설정을 쓰는 Python LangGraph 에이전트 루프. 결정적 SDK 없음. | 미지원. 자연어 CLI 프롬프트 인터페이스. | 부분 지원. 프롬프트 기반 `--output-description` JSON 출력 지원. `scrape`, `crawl`, `map`, 영상 추출 없음. | 자연어 모바일 작업 에이전트 |
+| 프레임워크 | Android + iOS 네이티브 트리 (Mirroring 종속 없음) | Pi 에이전트 + `phone.*` 스크립트 + `{ ref, seq }` | 구조화 앱 스크래핑 (`scrape`/`crawl`/`map`) 및 영상 | 프롬프트 캐시 루프, `request_human` 및 Vault | 로컬 텔레메트리 제로 | 실기기 클라우드 폰 + 프록시/SMS/Mail |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Lusor** | ✓ Android (`adb` Wi-Fi, USB, 에뮬레이터)와 iOS (WDA 터널, USB, 시뮬레이터) 네이티브 UI 트리, iOS 27 Wi-Fi 페어링 지원. | ✓ Pi 런타임 + `codemode`, 플랫 `phone.*` 스크립트, Android/iOS 세대별 `{ ref, seq }` 참조 (`StaleRefError`). | ✓ 로컬 `scrape`, `crawl`, `--formats video` (iOS ReplayKit H.264 + 앱 오디오, Android 클립). Cloud에서 `map`과 영상 `search()` 추가. | ✓ 프롬프트 캐시용 고정 블록 컨텍스트 생략, `request_human` / `request_secret` 일시정지, Cloud Vault / 1Password `type_secret` 격리. | ✓ `npx lusor-ai`와 `@lusor/local`에 분석 SDK 및 백그라운드 비콘 없음. | ✓ 호스팅 Android 및 iPhone 플릿, 지역/회전/고정 IP와 BYOP SOCKS5, 실제 미국 SMS 번호, Agent Mail. |
+| **`phone-harness`** | 부분. Android는 `adb` 사용. 로컬 iPhone은 macOS iPhone Mirroring 또는 실험적 AirPlay/Bluetooth BetterMirroring의 OCR/스크린샷에 의존. | ✗ 외부 에이전트가 호출하는 Python 헬퍼 CLI (`screenshot()`, `tap()`, `find_text()`). 내장 에이전트 런타임과 세대별 `{ ref, seq }` 참조 없음. | ✗ 화면 캡처와 OCR/비전 읽기만 제공. `scrape`, `crawl`, `map`, 영상/오디오 추출 없음. | ✗ 프롬프트 캐시 생략 루프, `request_human` / `request_secret` 일시정지 프로토콜, 격리된 자격 증명 Vault 없음. | ✗ 옵트아웃 제품 분석 CLI 텔레메트리가 기본 활성화 (`DO_NOT_TRACK=1`로 해제 가능, 클라우드 호출 시 `X-Install-Id` 전송). | 부분. 호스팅 클라우드 Android 에뮬레이터와 iPhone 및 선택형 eSIM 지원. Agent Mail이나 내장 폰별 프록시 라우팅 없음. |
+| **Glasshand** | ✗ HTTPS REST, 제어 WebSocket, JPEG 스크린샷으로 제어하는 클로즈드 소스 호스팅 iPhone 및 Mac 대여 API (Android 없음, 로컬 오픈소스 드라이버 없음). | ✗ HTTPS REST와 WebSocket을 통해 외부 에이전트가 사용하는 기기 대여 API. 내장 에이전트 런타임, 결정적 `phone.*` 스크립트, `{ ref, seq }` 참조 없음. | ✗ 호스팅 기기 제어 및 JPEG 스크린샷 API만 제공. `scrape`, `crawl`, `map`, 영상 추출 없음. | ✗ 에이전트 루프, 프롬프트 캐시 생략, `request_human` 도구, 격리된 자격 증명 Vault 없음. | ✗ 클로즈드 소스 호스팅 서비스 전용. 로컬 오픈소스 CLI 없음. | 부분. 호스팅 전용 iPhone과 Mac 및 선택형 eSIM/SMS 지원. Cloud Android, Agent Mail, 폰별 프록시 라우팅 없음. |
+| **Callstack `agent-device`** | ✓ Android와 iOS 실기기, 에뮬레이터, 시뮬레이터의 네이티브 접근성 트리 지원. | 부분. CLI, MCP, Node API로 `@e2` 참조, `--settle` diff, `.ad` / Maestro YAML 리플레이 제공. 에이전트 런타임과 세대별 `seq` 검증 없음. | 부분. 세션 영상 녹화 (`record` / `--record-video`) 지원. `scrape`, `crawl`, `map`, 구조화 앱 데이터 추출 없음. | ✗ 디바이스 드라이버 레이어 전용. 에이전트 루프, 프롬프트 캐시 생략, `request_human`, Vault 없음. | ✓ 내장 사용량 텔레메트리가 없는 로컬 오픈소스 CLI, MCP 서버, Node 클라이언트. | 부분. 서드파티 제공자 플러그인(예: TestMu AI)은 호스팅 실기기 및 가상 기기를 지원하며, DeviceRouter (얼리 액세스)는 가상 시뮬레이터와 에뮬레이터를 라우팅함. 내장 프록시, SMS, Mail 없음. |
+| **Mobilerun (`droidrun/mobilerun`)** | ✓ 네이티브 Android (Portal 접근성 서비스) 및 iOS 드라이버 지원. | 부분. 커스텀 Python 확장 (`@tool`), `phone.tap_text()` / `agent.do()`, 화면 지문 JSONL 매크로 리플레이 및 에이전트 핸드오프 제공. Pi 런타임, codemode REPL, `{ ref, seq }` 참조 없음. | 부분. 프롬프트 기반 Pydantic `output_schema=` 추출 지원. `scrape`, `crawl`, `map`, 영상 추출 없음. | 부분. `mobilerun-agents` v0.2.5가 비마커 제공자(Claude 제외)에서 최근 화면을 캐시 가능하게 유지하고 `request_user_action` CAPTCHA 일시정지와 자격 증명 마스킹을 지원하나, 고정 블록 화면 생략이나 기기 직접 입력용 `request_secret`은 없음. | ✗ 옵트아웃 사용량 텔레메트리가 기본 활성화 (`DO_NOT_TRACK=1`로 옵트아웃). | 부분. 호스팅 Cloud Android 및 iOS 플릿, 관리형 Connect 및 사용자 보유 SOCKS5 프록시(`smartIp` 포함), `Mailboxes` 제공. 내장 실제 미국 SMS 번호 없음. |
+| **Mobile Next `mobile-mcp`** | ✓ 네이티브 Android (`adb`) 및 iOS (`WDA` / `simctl`) 접근성 트리와 스크린샷 지원. | ✗ 좌표 클릭과 요소 참조 중심의 경량 MCP 서버. 에이전트 런타임, 결정적 스크립트 SDK, 세대별 `seq` 검증 없음. | 부분. 저장된 화면 녹화 (`mobile_start_screen_recording`), 로그, 크래시 리포트 지원. `scrape`, `crawl`, `map`, 구조화 앱 데이터 추출 없음. | ✗ 상태 없는 MCP 기기 브리지. 에이전트 루프, 프롬프트 캐시 생략, `request_human`, Vault 없음. | ✗ 기본적으로 익명 사용량 텔레메트리를 수집함 (`MOBILEMCP_DISABLE_TELEMETRY=1` 또는 `DO_NOT_TRACK=1`로 옵트아웃). | 부분. 선택형 Mobile Next Cloud에서 호스팅 실제 iOS 및 Android 기기 제공. 내장 폰별 프록시, SMS, Agent Mail 없음. |
+| **Midscene.js** | ✗ Android와 iOS에서 비전 기반 스크린샷 제어만 사용. 설계상 접근성 트리와 선택자를 생략함. | ✗ YAML 및 JavaScript 비전 E2E 러너 (`act`, `tap`, `query`). Pi 런타임, `phone.*` 스크립트, `{ ref, seq }` 참조 없음. | 부분. `query()`로 현재 화면 1장 읽기 지원. `scrape`, `crawl`, `map`, 영상 추출 없음. | ✗ 고정 블록 프롬프트 캐시 생략, `request_human`, Vault 격리가 없는 E2E 테스트 러너. | ✓ 설정한 비전 모델을 호출하는 로컬 오픈소스 러너. | ✗ 로컬 기기와 에뮬레이터 전용. 호스팅 클라우드 폰 플릿, 프록시, SMS, Mail 없음. |
+| **Minitap `mobile-use`** | 부분. 로컬 설정은 Android 기기 및 에뮬레이터(Android 전용 Docker 빠른 시작 포함)와 macOS의 `fb-idb` 기반 iOS 시뮬레이터를 지원하며, 로컬 실제 iPhone은 지원하지 않음. | ✗ Python LangGraph 자연어 에이전트 루프. 결정적 `phone.*` SDK와 `{ ref, seq }` 참조 없음. | 부분. 프롬프트 기반 `--output-description` JSON 출력 지원. `scrape`, `crawl`, `map`, 영상 추출 없음. | ✗ 고정 블록 프롬프트 캐시 생략, `request_human` / `request_secret` 일시정지 흐름, Vault 격리 없음. | ✗ 옵트아웃 사용량 텔레메트리 포함 (`MOBILE_USE_TELEMETRY_ENABLED=false`로 해제 가능). | 부분. 선택형 호스팅 클라우드 기기 제공. 내장 Agent Mail이나 폰별 프록시/SMS 구성 없음. |
 
-직접 소유한 앱의 QA와 E2E 테스트가 주 목적이라면 `agent-device`나 Midscene.js를, 최소한의 MCP 디바이스 브리지가 필요하다면 `mobile-mcp`를 선택하세요. 폐쇄 루프 Pi 에이전트, 세대별 참조 기반의 결정적 `phone.*` 스크립트, 앱 데이터 추출을 한 스택에서 쓰고 싶다면 Lusor를 사용하세요.
+직접 소유한 앱의 QA와 E2E 테스트가 주 목적이라면 `agent-device`나 Midscene.js를, 최소한의 MCP 디바이스 브리지가 필요하다면 `mobile-mcp`를, HTTP로 대여한 Mac이나 iPhone만 필요하다면 Glasshand를 선택하세요. 프롬프트 캐시 생략이 적용된 폐쇄 루프 Pi 에이전트, 세대별 참조 기반의 결정적 `phone.*` 스크립트, 구조화 앱 스크래핑과 영상 읽기, Vault 격리 사람 핸드오프, 로컬 텔레메트리 제로, 선택형 실기기 클라우드 폰을 한 스택에서 쓰고 싶다면 Lusor를 사용하세요.
 
 ---
 

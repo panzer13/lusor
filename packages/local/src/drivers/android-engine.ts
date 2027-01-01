@@ -5,8 +5,8 @@ import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { formatElements, type StructuredNode } from "@lusor/format";
-import type { CaptureOutcome, CaptureReply, CaptureRequest } from "../device-driver.js";
-import { AdbDriver } from "./adb.js";
+import type { CaptureOutcome, CaptureReply, CaptureRequest, VerbOutcome, VerbRequest } from "../device-driver.js";
+import { AdbDriver, textProblem } from "./adb.js";
 
 const REMOTE_DEX = "/data/local/tmp/lusor-android-engine.dex";
 const ENGINE_MAIN = "com.lusor.agent.LocalMain";
@@ -14,12 +14,23 @@ const ENGINE_DEFAULT_TIMEOUT_MS = 12_000;
 const PUSH_DEX_TIMEOUT_MS = 30_000;
 const SHUTDOWN_GRACE_MS = 250;
 const PACKAGE_RESOURCE_ID = /^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+):id\//;
+const MAX_HUMANIZED_TEXT_CHARS = 750;
+const ENGINE_MIN_HOLD_MS = 300;
+const ENGINE_MAX_HOLD_MS = 3_000;
+const ENGINE_MAX_TAP_COUNT = 10;
+const ENGINE_MIN_INTERVAL_MS = 40;
+const ENGINE_MAX_INTERVAL_MS = 500;
+const ENGINE_DEFAULT_SWIPE_MS = 300;
+const ENGINE_MAX_SWIPE_MS = 5_000;
+const UNSUPPORTED_SWIPE_PARAMS = ["catch_after_ms", "catch_hold_ms", "catch_back_px", "hold_end_ms"] as const;
+const ENABLED_ENV_VALUES = new Set(["1", "true", "on"]);
 
 export interface AndroidEngineDriverOptions {
   dexPath?: string;
   requestTimeoutMs?: number;
   pushTimeoutMs?: number;
   shutdownTimeoutMs?: number;
+  humanize?: boolean;
 }
 
 interface PendingRequest {
@@ -92,6 +103,55 @@ function isStructuredNode(value: unknown): value is StructuredNode {
     && typeof value.flags.focused === "boolean"
     && typeof value.flags.enabled === "boolean"
   );
+}
+
+/** Returns true when LUSOR_HUMANIZE enables natural touch motion (1, true, or on). */
+export function androidEngineHumanizeEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return ENABLED_ENV_VALUES.has((env.LUSOR_HUMANIZE ?? "").trim().toLowerCase());
+}
+
+function finiteInt(params: Record<string, unknown>, ...names: string[]): number | undefined {
+  for (const name of names) {
+    const value = params[name];
+    if (typeof value === "number" && Number.isFinite(value)) return Math.round(value);
+  }
+  return undefined;
+}
+
+function targetCenter(target: unknown): { x: number; y: number } | undefined {
+  if (!isRecord(target) || !isRecord(target.bounds)) return undefined;
+  const l = Number(target.bounds.left);
+  const t = Number(target.bounds.top);
+  const r = Number(target.bounds.right);
+  const b = Number(target.bounds.bottom);
+  if (!Number.isFinite(l) || !Number.isFinite(t) || !Number.isFinite(r) || !Number.isFinite(b) || r <= l || b <= t) {
+    return undefined;
+  }
+  return { x: Math.round((l + r) / 2), y: Math.round((t + b) / 2) };
+}
+
+function replyError(reply: Record<string, unknown>, fallback: string): string {
+  return typeof reply.error === "string" && reply.error ? reply.error : fallback;
+}
+
+function verbSuccess(verb: string, detail?: Record<string, unknown>): VerbOutcome {
+  return { answered: true, reply: { ok: true, verb, exit_code: 0, error: null, ...detail } };
+}
+
+function verbFailure(verb: string, error: string): VerbOutcome {
+  return { answered: true, reply: { ok: false, verb, exit_code: 1, error } };
+}
+
+function engineDispatchError(error: unknown): VerbOutcome {
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    answered: false,
+    status: 503,
+    error: `android-engine: ${message}`,
+    ...(/timed?\s*out|timeout/i.test(message) ? { failure: "timed_out" as const } : {}),
+  };
 }
 
 /** The bundled engine path, from LUSOR_ANDROID_ENGINE_DEX or this repo's build output. */
@@ -394,9 +454,9 @@ class EngineProcess {
 }
 
 /**
- * AdbDriver with an opt-in persistent on-device engine (`LocalMain --serve --stdio`) for tree captures.
- * Every other action still goes through AdbDriver. Falls back to the adb capture whenever the engine is
- * unavailable. Enable with LUSOR_ANDROID_ENGINE=1 (and optionally LUSOR_ANDROID_ENGINE_DEX=<classes.dex>).
+ * AdbDriver with an opt-in persistent on-device engine (`LocalMain --serve --stdio`) for tree captures
+ * and optional natural touch motion (`humanize: true` on `tap`, `swipe`, and `type`). Falls back to
+ * AdbDriver whenever the engine is unavailable. Enable with LUSOR_ANDROID_ENGINE=1 or LUSOR_HUMANIZE=1.
  */
 export class AndroidEngineDriver extends AdbDriver {
   private engine: EngineProcess | undefined;
@@ -407,6 +467,7 @@ export class AndroidEngineDriver extends AdbDriver {
   private readonly requestTimeoutMs: number;
   private readonly pushTimeoutMs: number;
   private readonly shutdownTimeoutMs: number;
+  readonly humanize: boolean;
 
   constructor(
     serial: string,
@@ -419,6 +480,7 @@ export class AndroidEngineDriver extends AdbDriver {
     this.requestTimeoutMs = options.requestTimeoutMs ?? ENGINE_DEFAULT_TIMEOUT_MS;
     this.pushTimeoutMs = options.pushTimeoutMs ?? PUSH_DEX_TIMEOUT_MS;
     this.shutdownTimeoutMs = options.shutdownTimeoutMs ?? SHUTDOWN_GRACE_MS;
+    this.humanize = options.humanize === true;
   }
 
   private async ensureEngine(signal?: AbortSignal): Promise<EngineProcess | undefined> {
@@ -503,7 +565,8 @@ export class AndroidEngineDriver extends AdbDriver {
       const dims = isRecord(rawCapture.screen_dimensions) ? rawCapture.screen_dimensions : undefined;
       const width = Number(dims?.width ?? 0);
       const height = Number(dims?.height ?? 0);
-      const packageName = packageFromEngineNodes(nodes);
+      const rawPackageName = typeof rawCapture.package_name === "string" ? rawCapture.package_name.trim() : "";
+      const packageName = rawPackageName || packageFromEngineNodes(nodes);
       const captureReply: CaptureReply = {
         snapshot_id: `engine-${randomUUID()}`,
         nodes,
@@ -522,6 +585,190 @@ export class AndroidEngineDriver extends AdbDriver {
       if (signal?.aborted) throw abortReason(signal);
       this.warn(`capture failed (${error instanceof Error ? error.message : String(error)}); using adb`);
       return super.capture(request, signal);
+    }
+  }
+
+  override async dispatch(request: VerbRequest, signal?: AbortSignal): Promise<VerbOutcome> {
+    if (!this.humanize) return super.dispatch(request, signal);
+    const verb = request.verb.trim().toLowerCase();
+    const params = request.params ?? {};
+    switch (verb) {
+      case "tap":
+        return this.dispatchTap(params, request, signal);
+      case "swipe":
+        return this.dispatchSwipe(params, request, signal);
+      case "type":
+      case "type_secret":
+        return this.dispatchType(verb, params, request, signal);
+      default:
+        return super.dispatch(request, signal);
+    }
+  }
+
+  private async dispatchTap(
+    params: Record<string, unknown>,
+    request: VerbRequest,
+    signal?: AbortSignal,
+  ): Promise<VerbOutcome> {
+    const x = finiteInt(params, "x");
+    const y = finiteInt(params, "y");
+    if (x === undefined || y === undefined) return verbFailure("tap", "tap params missing x/y");
+    if (x < 0 || y < 0 || params.humanize === false) return super.dispatch(request, signal);
+
+    const count = finiteInt(params, "count");
+    const holdMs = finiteInt(params, "hold_ms");
+    const intervalMs = finiteInt(params, "interval_ms");
+    const hasMultiTap = count !== undefined && count > 1;
+    const hasHold = params.hold_ms !== undefined && (holdMs === undefined || holdMs > 0);
+    if (hasMultiTap && hasHold) return super.dispatch(request, signal);
+
+    const plainTap = hasMultiTap || hasHold;
+    if (plainTap) {
+      const validMulti = hasMultiTap
+        && count <= ENGINE_MAX_TAP_COUNT
+        && (intervalMs === undefined || (intervalMs >= ENGINE_MIN_INTERVAL_MS && intervalMs <= ENGINE_MAX_INTERVAL_MS));
+      const validHold = hasHold && holdMs !== undefined && holdMs >= ENGINE_MIN_HOLD_MS && holdMs <= ENGINE_MAX_HOLD_MS;
+      if (!validMulti && !validHold) return super.dispatch(request, signal);
+    }
+
+    let engine: EngineProcess | undefined;
+    try {
+      engine = await this.ensureEngine(signal);
+    } catch (error) {
+      return engineDispatchError(error);
+    }
+    if (!engine) return super.dispatch(request, signal);
+
+    const args: Record<string, unknown> = {
+      x,
+      y,
+      ...(plainTap
+        ? {
+            ...(hasMultiTap ? { count, ...(intervalMs !== undefined ? { interval_ms: intervalMs } : {}) } : {}),
+            ...(hasHold ? { hold_ms: holdMs } : {}),
+          }
+        : { humanize: true }),
+    };
+
+    try {
+      const reply = await engine.request(
+        { op: "tap", args },
+        this.requestTimeoutMs + (hasHold && holdMs !== undefined ? holdMs : 0),
+        signal,
+      );
+      if (reply.ok !== true) return verbFailure("tap", replyError(reply, "tap failed"));
+      return verbSuccess("tap", plainTap
+        ? { ...(hasMultiTap ? { count } : {}), ...(hasHold ? { hold_ms: holdMs } : {}) }
+        : { humanize: true });
+    } catch (error) {
+      if (!engine.alive() && this.engine === engine) this.engine = undefined;
+      return engineDispatchError(error);
+    }
+  }
+
+  private async dispatchSwipe(
+    params: Record<string, unknown>,
+    request: VerbRequest,
+    signal?: AbortSignal,
+  ): Promise<VerbOutcome> {
+    if (
+      UNSUPPORTED_SWIPE_PARAMS.some((key) => params[key] !== undefined)
+      || params.humanize === false
+    ) {
+      return super.dispatch(request, signal);
+    }
+    const x1 = finiteInt(params, "startX", "x1", "start_x");
+    const y1 = finiteInt(params, "startY", "y1", "start_y");
+    const x2 = finiteInt(params, "endX", "x2", "end_x");
+    const y2 = finiteInt(params, "endY", "y2", "end_y");
+    if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) {
+      return verbFailure("swipe", "swipe params missing coordinates");
+    }
+    const ms = finiteInt(params, "durationMs", "duration_ms") ?? ENGINE_DEFAULT_SWIPE_MS;
+    if (x1 < 0 || y1 < 0 || x2 < 0 || y2 < 0 || ms < 1 || ms > ENGINE_MAX_SWIPE_MS) {
+      return super.dispatch(request, signal);
+    }
+
+    let engine: EngineProcess | undefined;
+    try {
+      engine = await this.ensureEngine(signal);
+    } catch (error) {
+      return engineDispatchError(error);
+    }
+    if (!engine) return super.dispatch(request, signal);
+
+    try {
+      const reply = await engine.request(
+        { op: "swipe", args: { x1, y1, x2, y2, duration_ms: ms, humanize: true } },
+        this.requestTimeoutMs + ms,
+        signal,
+      );
+      if (reply.ok !== true) return verbFailure("swipe", replyError(reply, "swipe failed"));
+      return verbSuccess("swipe", { duration_ms: ms, humanize: true });
+    } catch (error) {
+      if (!engine.alive() && this.engine === engine) this.engine = undefined;
+      return engineDispatchError(error);
+    }
+  }
+
+  private async dispatchType(
+    verb: "type" | "type_secret",
+    params: Record<string, unknown>,
+    request: VerbRequest,
+    signal?: AbortSignal,
+  ): Promise<VerbOutcome> {
+    const text = typeof params.text === "string" ? params.text : "";
+    const problem = textProblem(verb, text);
+    if (problem) return verbFailure(verb, problem);
+
+    const isSecret = verb === "type_secret" || params.secret === true;
+    if (
+      params.humanize === false
+      || text.length > MAX_HUMANIZED_TEXT_CHARS
+      || (isSecret && /[^\x00-\x7f]/.test(text))
+    ) {
+      return super.dispatch(request, signal);
+    }
+
+    let engine: EngineProcess | undefined;
+    try {
+      engine = await this.ensureEngine(signal);
+    } catch (error) {
+      return engineDispatchError(error);
+    }
+    if (!engine) return super.dispatch(request, signal);
+
+    try {
+      if (verb === "type" && params.append_at_end === true && params.clear === false) {
+        const moved = await this.moveToFieldEnd(signal);
+        if (!moved.ok) {
+          if (moved.unsupported) {
+            return { answered: false, status: 501, error: moved.error, unsupported: true };
+          }
+          return verbFailure(verb, moved.error);
+        }
+      } else {
+        const at = targetCenter(params.target);
+        if (at && at.x >= 0 && at.y >= 0) {
+          const focused = await engine.request(
+            { op: "tap", args: { x: at.x, y: at.y, humanize: true } },
+            this.requestTimeoutMs,
+            signal,
+          );
+          if (focused.ok !== true) return verbFailure(verb, replyError(focused, "tap failed"));
+        }
+      }
+
+      const reply = await engine.request(
+        { op: "type", args: { text, clear: params.clear === true, secret: isSecret, humanize: true } },
+        this.requestTimeoutMs,
+        signal,
+      );
+      if (reply.ok !== true) return verbFailure(verb, replyError(reply, "type failed"));
+      return verbSuccess(verb, { humanize: true });
+    } catch (error) {
+      if (!engine.alive() && this.engine === engine) this.engine = undefined;
+      return engineDispatchError(error);
     }
   }
 }

@@ -1,0 +1,272 @@
+---
+title: "Interact"
+description: "打开一个屏幕并在其上操作。到达需要步骤的屏幕，以代码、自然语言或精确的手机操作执行这些步骤，并读取结果。"
+---
+
+Interact 会打开一个屏幕并在其上操作。对于应用，它是主导性的调用：发送一个地址以及要在该地址上执行的步骤，可以是脚本、自然语言指令或精确的手机操作，并在一次调用中读取结果。一个带有地址但不需要任何步骤的屏幕就是 [Scrape](/zh/core/scrape)，即 interact 的简写形式。
+
+Interact 也可以继续你已运行过的任务。传入 [Scrape](/zh/core/scrape) 或 [Agent](/zh/core/agent) 任务返回的 id，interact 就会在该任务留下的屏幕上继续操作。你可以在这个 id 上发送任意多轮，然后停止。
+
+当到达正确的屏幕需要步骤（例如搜索、点击或登录），而你希望在其上操作时，使用 interact：例如在搜索后打开最新的订单，或读取 agent 留下的屏幕上的某个字段。
+
+<CardGroup cols={2}>
+  <Card title="Prompt 轮次" icon="comments" href="/zh/interact/prompt">
+    用自然语言给出指令。由 AI agent 执行。
+  </Card>
+  <Card title="代码轮次" icon="code" href="/zh/interact/code">
+    在 `phone` 句柄上运行脚本，不使用 agent 模型。
+  </Card>
+  <Card title="直接轮次" icon="hand-pointer" href="/zh/interact/direct">
+    发送精确的点击、滑动、按键和应用启动，不使用模型也不使用脚本。
+  </Card>
+  <Card title="轮次与会话" icon="layer-group" href="/zh/interact/sessions">
+    继续任务、停止轮次，并安全地重试。
+  </Card>
+</CardGroup>
+
+## 发送轮次
+
+第一轮使用地址发送，后续轮次使用任务的 id 发送。轮次可以是 `prompt`、`code` 或 `direct`。`prompt` 是自然语言指令，由 AI agent 执行。`code` 是在 `phone` 句柄上运行的脚本，不使用 agent。`direct` 是一组精确的手机操作，不使用模型也不使用脚本。`direct` 轮次也可以在没有地址的情况下启动任务，作用于手机当前显示的屏幕。参见 [直接轮次](/zh/interact/direct)。
+
+从地址开始，使用 `POST /v1/interact`。TypeScript SDK 的 `interact()` 会启动轮次并等待其结果：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "app://amazon", "prompt": "Search for fluffy slippers and open the first result.", "formats": ["markdown"] }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const turn = await lusor.interact("app://amazon", {
+  prompt: "Search for fluffy slippers and open the first result.",
+  formats: ["markdown"],
+});
+console.log(turn.id, turn.output, turn.data?.markdown);
+```
+
+</CodeGroup>
+
+Interact 会像 [Scrape](/zh/core/scrape) 一样打开该地址，在到达的屏幕上运行轮次，并从轮次结束时的屏幕上读取 `formats`。请求返回 `202` 以及新任务的 id，并在运行记录期间返回 `liveViewUrl`：
+
+```json
+{
+  "id": "8b2d4f71-…",
+  "liveViewUrl": "https://api.lusor.ai/v1/live/8b2d4f71-…"
+}
+```
+
+使用 `POST /v1/interact/{id}` 发送下一轮。在 SDK 中，传入任务的 id 而不是地址：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "prompt": "Open the most recent order and read its status." }'
+```
+
+```ts TypeScript
+const next = await lusor.interact(turn.id, {
+  prompt: "Open the most recent order and read its status.",
+});
+console.log(next.status, next.output);
+```
+
+</CodeGroup>
+
+该轮次会继续任务自身的会话，因此它返回的 id 就是任务的 id。在轮次的 `status` 为 `processing` 时读取它。如果读到 `awaiting_human`，请先查看 [状态](#状态) 再继续读取。
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```ts TypeScript
+const status = await lusor.getInteractStatus(turn.id);
+console.log(status.status, status.output);
+```
+
+</CodeGroup>
+
+在 SDK 中，`startInteract(target, request)` 发送轮次而不等待，`getInteractStatus(id)` 读取它。
+
+要发送脚本而不是 `prompt`，参见 [代码轮次](/zh/interact/code)。要发送精确的手机操作，参见 [直接轮次](/zh/interact/direct)。
+
+如果只提供地址而不提供 `prompt`、`code` 和 `direct` 中的任何一个，interact 就是 [Scrape](/zh/core/scrape)：`POST /v1/interact` 启动与 `POST /v1/scrape` 相同的任务，价格与 scrape 相同，SDK 的 `interact(url)` 返回 scrape 的文档。`app` 和 `maxScreens` 仅在这种情况下被接受。与 `prompt`、`code` 或 `direct` 一起使用时，它们会被拒绝并返回 `400 bad_request`。
+
+### 响应
+
+```json
+{
+  "success": true,
+  "status": "completed",
+  "output": "Order #1042 is out for delivery.",
+  "recordingUrl": "https://api.lusor.ai/v1/sessions/8b2d4f71-…/recording",
+  "error": null,
+  "creditsUsed": 8
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `success` | 轮次失败或被取消后为 `false`。 |
+| `status` | 最新轮次所处的位置。参见 [状态](#状态)。 |
+| `output` | 已完成轮次的文本答案；轮次未写出答案时为 `null`。使用 `schema` 运行的任务会以 JSON 文本返回该对象。当 `direct` 轮次因 `stale_ref` 失败时，`output` 携带失败操作的结果 JSON（单操作请求为对象，列表请求为截至失败操作的列表），并在可用时包含最新的 `screen`。 |
+| `data` | 轮次结束时的屏幕，以 scrape 文档形式返回，前提是发送轮次时带有 `formats`。参见 [格式](#格式)。 |
+| `recordingUrl` | 任务的录制。轮次本身尚未录制。 |
+| `error` | 最新轮次失败的原因（如果失败）。 |
+| `creditsUsed` | 任务到目前为止已扣除的积分：启动它的运行以及每一轮。轮次的扣费在轮次结束时写入。 |
+
+### 格式
+
+轮次可以接受 [Scrape](/zh/core/scrape#格式) 的 `formats`。接受时，`data` 保存轮次结束时屏幕的文档，作为对该单个屏幕的一次 scrape 读取（`screensRead: 1`）。它是 scrape 的文档，包含 `markdown`、`json`、`screenshot` 和 `screenshots` 以及相同的元数据，但没有 `url` 或 `sourceURL`，因为该屏幕不是通过地址到达的。在 `prompt`、`code` 或 `direct` 轮次中发送 `formats`：
+
+```bash
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "prompt": "Open the most recent order", "formats": ["markdown"] }'
+```
+
+如果无法读取该屏幕，轮次仍会以 `output` 完成，`data` 不存在，`error` 说明原因。该读取不计费。
+
+### 观看本地轮次结束时的视频
+
+在你自己的手机上，`npx lusor-ai interact` 接受 `--formats video`。轮次执行其步骤，然后录制轮次结束时屏幕上视频的片段，并使用你自己的视觉模型和转录器读取它，与 [本地视频 scrape](/zh/core/scrape#本地视频抓取) 的做法相同。它不会打开任何内容，也不会滑动。托管轮次尚不支持 `video`。
+
+```bash
+export OPENAI_API_KEY="sk-..."
+
+npx lusor-ai interact app://tiktok --direct '{"type":"state"}' --formats video --video-prompt "Which product is shown?"
+```
+
+`--max-seconds <n>` 设置片段长度，范围为 `4` 到 `60` 秒，默认为 `15`。`--video-prompt <text>` 向视频提问，并添加 `answer` 和 `match`，因为 `--prompt` 是轮次的任务。`video` 单独读取，不能与其他格式同时使用，`data.videos` 保存视频。要观看信息流中的多个视频，请使用 [本地视频 crawl](/zh/core/crawl#本地视频爬取)。在代码中，`runLocal` 通过 `interact_formats: ["video"]` 接受该轮次，片段长度通过 `maxSecondsPerVideo` 设置。
+
+## 不使用 agent 运行代码
+
+`code` 轮次在 `phone` 句柄上运行 JavaScript，不使用 agent 模型。[代码轮次](/zh/interact/code) 包含示例以及脚本运行器的限制。
+
+### `phone` 句柄
+
+脚本可以调用的目标形式、动词和操作系统快捷方式列在 [代码轮次](/zh/interact/code#phone-句柄) 中。
+
+## 直接运行手机操作
+
+`direct` 轮次运行一个手机操作，或按顺序运行最多 100 个操作：`tap`、`fill`、`swipe`、`type`、`key`、`clear`、`back`、`home`、`recent`、`openApp`、`stopApp`、`wait`、`screenshot`、`state`、`setClipboard` 和 `openUrl`。`state` 返回单调递增的 `seq` 以及每个元素的快照 `ref` 值（`e0`、`e1` 等），`tap` 和 `fill` 可以直接以它们为目标；如果快照已过期，则失败并返回 `stale_ref`（并在可用时携带最新的 `screen`）。不会启动 agent 模型，也不会启动脚本运行器，该轮次消耗 0 积分。[直接轮次](/zh/interact/direct) 包含每个操作及其结果。
+
+你也可以使用 `lusor` CLI 运行逐轮会话：`lusor interact` 配合 `--direct`、`--code`、`--prompt` 和 `--id`，在本地继续或使用 `--cloud`。本地会话会跨轮次保留快照 ref。当 ref 过期时，本地轮次返回 `stale_ref`，并在可用时于 `output` 中携带最新的 `screen`；如果 `screen` 不存在，可以运行一次新的 `state` 调用。如果同一本地 `--id` 上已有另一个轮次在运行，命令会以退出码 `2` 和 `busy:` 错误退出。参见 [直接轮次](/zh/interact/direct#从-cli-运行直接回合)。
+
+## 状态
+
+| 状态 | 含义 |
+| --- | --- |
+| `processing` | 轮次正在等待其手机或正在工作。继续读取。 |
+| `awaiting_human` | agent 停下来提问。使用任务 id 在 Scrape 或 Agent 任务上回答它；参见 [回答 agent](/zh/agents/answer-the-agent)。之后轮次继续。 |
+| `completed` | 轮次已结束。`output` 保存其答案，未写出答案时为 `null`。 |
+| `failed` | `error` 说明原因。 |
+| `cancelled` | 轮次已被停止。 |
+
+只要 scrape 在你的套餐历史窗口内，`GET /v1/scrape/{id}` 在轮次进行期间和结束后仍会返回 scrape 自身的文档。轮次的答案通过 interact 读取。
+
+## 停止
+
+`POST /v1/interact/{id}/stop` 停止任务手机上正在运行的轮次。参见 [停止轮次](/zh/interact/sessions#停止轮次)。
+
+## 中断
+
+默认情况下，当打开地址时弹出窗口、面板或手机的密码或 Face ID 提示覆盖了应用，interact 会退出一次。它会按下屏幕上找到的关闭控件，在 Android 上找不到时则按返回键。如果无法关闭，任务会在轮次运行前失败。在轮次进行期间，iPhone 点击、滑动、滚动或输入文本之前的密码或 Face ID 提示也会以同样方式关闭。轮次自己打开的弹出窗口或面板永远不会被关闭。
+
+发送 `haltOnInterruption: true` 可在遇到第一个中断时直接停止，不按任何控件：打开过程停止，或轮次的操作被拒绝。手机的密码永远不会被输入。
+
+## 冷启动应用
+
+地址会在应用上次停留的位置打开它，interact 会从那里退出。从地址启动时发送 `freshLaunch: true`，可停止应用并改为冷启动，使轮次从应用的第一个屏幕开始。当手机无法停止应用（没有特权访问的 Android 手机），或停止失败或被拒绝时，interact 会按默认方式退出。在已有任务上的轮次永远不会重新打开应用，因此 `POST /v1/interact/{id}` 会拒绝 `freshLaunch` 并返回 `400 bad_request`。
+
+## 轮次之间的手机
+
+调用之间不会占用手机，中间也不会扣除手机时间。参见 [轮次之间的手机](/zh/interact/sessions#轮次之间的手机)。
+
+### 安全地重试
+
+为每个新轮次使用新的 `Idempotency-Key`。参见 [安全地重试](/zh/interact/sessions#安全重试)。
+
+## 每轮的费用
+
+| 轮次 | 费用 |
+| --- | --- |
+| `code` | 按脚本运行器已开始的分钟数计费，每分钟 2 积分，因此至少 2 积分（1 分 1 秒 = 4 积分）；未启动运行器时为 0。其中的 AI 检查已包含在内。 |
+| `prompt` | 所用 AI 的费用，按 2 倍计。 |
+| `direct` | 0 积分。不启动 agent 模型，也不启动脚本运行器。 |
+| `formats` | 每读取一屏 1 积分，若使用 `json` 等模型格式则另加 4 积分，均在该轮自身费用之外另计。 |
+
+从地址启动时，打开地址本身不收费；只收取该轮及其 `formats` 的费用。Lusor cloud phone 的分钟数按任何任务的标准计费。`creditsUsed` 是该任务到目前为止的总额，在运行结束后片刻结算。
+
+## 选项
+
+| 字段 | 必填 | 含义 |
+| --- | --- | --- |
+| `url` | 从地址启动时必填，除非发送 `direct` | 从地址启动时要打开的地址。不带 `url` 的 `direct` 启动会在手机当前显示的屏幕上运行。带 scheme 的字符串（`app://amazon`、`https://example.com`）是地址；在后续轮次中，改为在路径中传入任务 id。 |
+| `prompt` | `prompt`/`code`/`direct` 三选一 | 用自然语言给出的指令，由 AI agent 执行。最多 8,192 个字符。参见 [Prompt 轮次](/zh/interact/prompt)。 |
+| `code` | `prompt`/`code`/`direct` 三选一 | 在 `phone` 句柄上运行的脚本，不使用 agent。最多 20,000 个字符。参见 [Code 轮次](/zh/interact/code)。 |
+| `direct` | `prompt`/`code`/`direct` 三选一 | 一个手机操作，或 1 到 100 个操作的列表，按顺序执行，不使用模型，也不使用脚本。参见 [Direct 轮次](/zh/interact/direct)。 |
+| `formats` | 否 | Scrape 的格式，从该轮结束时的屏幕读取，并作为 `data` 返回。 |
+| `read` | 否 | 该轮如何读取手机屏幕。`"hybrid"`（默认）读取无障碍树并与屏幕图像核对。`"tree"` 只读取树，不使用模型。`"screen"`（beta）只读取屏幕图像。从地址启动时若使用 `"tree"`，会在打开地址前失败，因为打开地址需要读取其图像。 |
+| `haltOnInterruption` | 否 | `true` 表示在第一次中断时停止，不进行任何点击。默认为 `false`。参见 [中断](#中断)。 |
+| `freshLaunch` | 否 | 仅用于从地址启动：`true` 表示先停止应用，再冷启动。当手机无法停止应用，或停止失败、被拒绝时，Interact 会按默认方式回退。默认为 `false`。 |
+| `app`、`maxScreens` | 否 | 仅用于从地址启动且未提供 `prompt`、`code` 和 `direct` 中任何一项时，用法与 [Scrape](/zh/core/scrape#选项) 相同。 |
+| `device` | 否 | 启动时使用：当工作区有多部手机时，指定使用哪一部。 |
+| `workspaceId` | 否 | 工作区，用于可访问多个工作区的凭证。API key 绑定到单个工作区，可以省略。 |
+| `expiresIn` | 否 | 启动时使用：缩短实时视图链接的有效期，单位为秒。 |
+
+## 错误
+
+错误为 JSON，包含 `error` 代码，有消息时还包含 `message`。参见 [错误](/zh/billing/errors)。
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `bad_request` | 请求体无效：按 id 发起轮次时 `prompt`、`code` 和 `direct` 一个都没有，或提供了多个；`direct` 操作无效；按 id 发起轮次时提供了 `freshLaunch`；或 `workspaceId` 不是 UUID。启动时还包括：地址格式错误；与轮次一起发送了 `maxScreens` 或 `app`；未提供轮次却发送了 `haltOnInterruption`；或在不带 `url` 的 `direct` 启动中提供了 `freshLaunch`。 |
+| `400` | `unsupported_address` | 向 iPhone 发送了网页地址。 |
+| `400` | `unsupported_format` | `formats` 中的某一项不受支持。 |
+| `400` | `unsupported_schema` | `json` schema 要求了该格式无法读取的内容：`properties` 缺失、不是对象或为空；或某个字段不是 `string`、`number`、`integer`、`boolean`、带非空 `properties` 的对象或数组。数组的 items 中不能再嵌套数组；对象和数组在顶层 `properties` 之下最多嵌套 4 层；单个 schema 最多要求 100 个值，数组 item schema 中的每个标量字段计一次。 |
+| `400` | `code_not_supported`、`direct_not_supported` | `code` 或 `direct` 轮次当前不可用。不会执行任何操作。 |
+| `400` | `device_required` | 工作区有多部手机，而启动时未指定。`devices` 列出它们的 id。 |
+| `400` | `no_device` | 工作区没有手机。 |
+| `400` | `unknown_device` | `device` 不是该工作区的手机之一。`devices` 列出它们的 id。 |
+| `401` | `unauthenticated`、`invalid_api_key` | API key 缺失、错误或已被撤销。 |
+| `402` | `credits_exhausted` | 工作区积分已用尽。响应体还包含 `balance`、`tier` 和 `upgradeTo`。未启动任何轮次。 |
+| `402` | `billing_required` | Lusor Phone 不在有效的付费计划覆盖范围内，或超出该计划的手机数量。未启动任何轮次。 |
+| `403` | `tenant_paused` | 账户已暂停，无法启动运行。请联系支持。 |
+| `404` | `not_found` | 该 key 所在工作区中没有此 id 的 `agent`、`scrape` 或 interact-from-address 任务。 |
+| `409` | `task_running` | 该任务自身的运行或更早的轮次仍在进行中。 |
+| `429` | `device_busy` | 该手机正在运行另一个任务。 |
+| `503` | `interact_unavailable` | Interact 当前不可用。 |
+| `503` | `cancel_unconfirmed` | 停止时：无法确认已停止。在发送下一轮之前，请先读取该轮。 |
+
+## 已知限制
+
+- **按 id 发起的轮次尚不录制。** `recordingUrl` 是启动该轮的任务的录制，轮次没有实时视图链接。从地址启动会录制，与 scrape 相同。
+- **已回答的问题不返回 `data`。** 因提问而停止并得到回答的 prompt 轮次，不会把 `formats` 带入恢复后的运行，因此其回答没有 `data`。
+
+## 相关
+
+<CardGroup cols={3}>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    读取你已了解的屏幕，不使用 agent。
+  </Card>
+  <Card title="Crawl" icon="layer-group" href="/zh/core/crawl">
+    一次调用读取应用的多个页面。
+  </Card>
+  <Card title="Agent" icon="robot" href="/zh/core/agent">
+    用自然语言描述任务并获取答案。
+  </Card>
+</CardGroup>

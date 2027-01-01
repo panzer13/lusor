@@ -1,0 +1,59 @@
+---
+title: "恢复爬取"
+description: "从停止处的行句柄继续爬取在列表结束前中断的爬取任务。"
+---
+
+爬取会在达到 `limit` 时停止，或在遍历被中断时提前停止。此时它会返回 `stoppedAt`，新的爬取可以从那里继续遍历其列表。
+
+## 行句柄
+
+遍历映射的每一行都有一个句柄：它所在列表的地址、从列表顶部开始从 1 计数的位置，以及它上方和下方最近的、名称不同的行：
+
+```
+app://settings~at(13)after(personal-hotspot)before(control-centre)
+```
+
+某一行打开的每个页面都会在 `metadata.handle` 中携带该行的句柄。在列表结束前停止的爬取（包括因达到 `limit` 而停止的爬取）会返回 `stoppedAt: { url, handle }`。
+
+## 从句柄恢复
+
+将句柄作为 `continueFrom` 传入，并使用相同的 `url`，即可恢复该爬取的列表。`resume` 指定恢复方式：
+
+| `resume` | 作用 |
+| --- | --- |
+| `"continue"` | 默认值。从当前屏幕状态继续。在点击任何内容之前，它会验证手机显示的是同一个应用、列表上方没有任何遮挡、列表的行位于停止处的位置，并且页面与停止时的帧相同。任何无法验证的情况都会使爬取以 `continue_unproven` 失败，且不会点击任何内容。它需要爬取停止时所在的句柄。 |
+| `"startOver"` | 打开地址，验证列表顶部，然后向下遍历。不会打开句柄所在行上方的任何内容。 |
+| `"goto"` | 打开地址，逐页向上移动到句柄所在行上方的一页，然后向下遍历到该行。如果屏幕上的行与之前爬取的不匹配，则从列表顶部开始。 |
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/crawl \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings",
+    "limit": 30,
+    "continueFrom": "app://settings~at(13)after(personal-hotspot)before(control-centre)",
+    "resume": "startOver"
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const first = await lusor.crawl("app://settings", { limit: 10 });
+if (first.stoppedAt) {
+  const rest = await lusor.crawl("app://settings", {
+    limit: 30,
+    continueFrom: first.stoppedAt.handle,
+  });
+  console.log(rest.continues, rest.data.length);
+}
+```
+
+</CodeGroup>
+
+恢复后的爬取只遍历它所恢复的列表，并且只返回它读取的页面。`continues` 指明它所恢复的爬取。之前爬取已处理过的行不会再次打开，无论你传入的是它的哪个句柄。唯一的例外是 `goto`，它可能会再次打开句柄所在的行。如果找不到句柄对应的行，爬取会以 `handle_not_found` 结束，并且不会点击该行。

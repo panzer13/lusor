@@ -1,0 +1,65 @@
+---
+title: "Hermes"
+description: "通过 Lusor 的远程 MCP 服务器，将 Hermes Agent 连接到你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone。"
+---
+
+要让 Hermes Agent 控制你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone，请运行 `hermes mcp add --url https://mcp.lusor.ai/mcp --auth oauth lusor`。Hermes 会在设置期间执行 Lusor OAuth 登录，然后列出工具，授予 20 个手机工具并自动刷新令牌；你也可以在 `~/.hermes/config.yaml` 中配置 `LUSOR_API_KEY` 以使用全部 27 个工具。
+
+<Steps>
+  <Step title="添加服务器">
+    ```bash
+    hermes mcp add --url https://mcp.lusor.ai/mcp --auth oauth lusor
+    ```
+
+    该命令会在设置期间执行 Lusor OAuth 登录，然后列出工具，并将条目写入 `~/.hermes/config.yaml`：
+
+    ```yaml
+    mcp_servers:
+      lusor:
+        url: "https://mcp.lusor.ai/mcp"
+        auth: oauth
+    ```
+  </Step>
+  <Step title="登录">
+    在 `hermes mcp add --auth oauth` 期间，Hermes 会在列出工具之前于浏览器中打开 Lusor 登录页面。登录并选择你的工作区。Hermes 会将令牌保存在 `~/.hermes/mcp-tokens/` 下并自动刷新。
+
+    在远程主机上，请在你自己的机器上打开打印出的链接，并在 Hermes 提示时将重定向后的 URL 粘贴回去。
+  </Step>
+  <Step title="检查连接">
+    ```bash
+    hermes mcp test lusor
+    ```
+
+    它会列出 Lusor 的工具。在运行中的会话里，修改配置后请使用 `/reload mcp`。
+  </Step>
+</Steps>
+
+## 改用 API 密钥
+
+```yaml
+mcp_servers:
+  lusor:
+    url: "https://mcp.lusor.ai/mcp"
+    headers:
+      Authorization: "Bearer ${LUSOR_API_KEY}"
+```
+
+使用 Lusor 应用中工作区 **API keys** 页面上的密钥，并将其保存在环境变量中，而不是写入文件。
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。
+
+## 常见问题
+
+### Hermes 在远程主机或 SSH 会话中如何登录？
+
+Hermes 会在终端中打印 Lusor OAuth 登录 URL。请在你自己的电脑上用浏览器打开该 URL，登录 Lusor，然后将重定向后的 URL 粘贴回 Hermes；令牌会保存在 `~/.hermes/mcp-tokens/` 下并自动刷新。
+
+### 什么时候应该将 Hermes 从 OAuth 切换为 `LUSOR_API_KEY`？
+
+当用于屏幕读取、直接操作、`scrape`、`crawl`、`map`、`interact` 和 `agent` 任务的 20 个工具足以覆盖你的工作流时，请使用 OAuth。当 Hermes 需要全部 27 个工具时，请配置 `LUSOR_API_KEY`，包括购买、移除或清除 Cloud Android Lusor Phone（$40/月）、安装目录应用，或调用文档中记录的 `/v1` API 端点。
+
+### Hermes 无需购买云端硬件即可驱动哪些手机？
+
+将你自己的 Android 12 或更高版本手机与 [Lusor Launcher](/zh/help/connect-your-android) 配对；在 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）中通过 Wi-Fi 配对 iOS 27+ iPhone，无需电脑（需要 Lusor 账号）；使用 **Lusor AI** 通过 Wi-Fi 配对 iOS 26（iOS 26.4+）iPhone，并使用 **Lusor Link** 通过 Chrome 或 Edge 进行一次 USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi）；或在配备完整 Xcode 的 Apple 芯片 Mac 上，通过 [Lusor for Mac](/zh/help/connect-your-iphone) 配对 iOS 17 至 25 的 iPhone。如需无需本地硬件的托管手机，请添加 Cloud Android Lusor Phone（$40/月，需要 Lusor 账号和套餐）。
+
+最后更新：2026-12-18

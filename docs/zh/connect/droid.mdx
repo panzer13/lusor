@@ -1,0 +1,53 @@
+---
+title: "Factory Droid"
+description: "将 Lusor 作为插件或远程 MCP 服务器添加到 Factory Droid。"
+---
+
+<Steps>
+  <Step title="安装 Lusor 插件">
+    ```bash
+    droid plugin marketplace add lusor-ai/plugins
+    droid plugin install lusor@plugins
+    ```
+
+    或者单独添加服务器：
+
+    ```bash
+    droid mcp add lusor https://mcp.lusor.ai/mcp --type http
+    ```
+  </Step>
+  <Step title="登录">
+    在 Droid 中运行 `/mcp`，选择 `lusor` 并完成身份验证。在浏览器中登录 Lusor 并选择你的工作区。
+  </Step>
+  <Step title="试用">
+    `droid mcp list` 会显示 `lusor` 已连接。在会话中提问：*"列出我的 Lusor 手机。"*
+  </Step>
+</Steps>
+
+## 与团队共享
+
+要让项目中的每个人都能使用 Lusor，请将其提交到项目中的 `.factory/mcp.json`：
+
+```json .factory/mcp.json
+{
+  "mcpServers": {
+    "lusor": {
+      "type": "http",
+      "url": "https://mcp.lusor.ai/mcp"
+    }
+  }
+}
+```
+
+每个人使用自己的 Lusor 账号登录。
+
+## 改用 API 密钥
+
+```bash
+droid mcp add lusor https://mcp.lusor.ai/mcp --type http \
+  --header 'Authorization: Bearer ${LUSOR_API_KEY}' --no-oauth
+```
+
+使用 Lusor 应用中工作区 **API keys** 页面上的密钥，并将其保存在 `LUSOR_API_KEY` 环境变量中。单引号可避免密钥本身写入 `~/.factory/mcp.json`：Droid 会在连接时读取该变量。
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。

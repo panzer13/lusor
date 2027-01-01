@@ -1,0 +1,82 @@
+---
+title: "后续消息"
+description: "在未使用 agent 启动的会话中，于同一对话内发送一条新消息。"
+---
+
+后续消息会用新的提示词继续一个[未使用 agent 启动的会话](/zh/agents/send-a-turn#不创建-agent-的会话)。agent 会保留到目前为止的对话，因此你可以让它修正某些内容、更进一步，或在失败后重试。
+
+某个 turn 的会话不接受后续消息。要给 agent 分配下一个任务，请[发送一个新的 turn](/zh/agents/send-a-turn)。agent 会保留其先前 turn 的上下文。
+
+## 发送一条后续消息
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/sessions/<session id>/continue \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1234-followup-1" \
+  -d '{ "prompt": "Now open the order and tell me the tracking number." }'
+```
+
+```python Python
+import os, requests
+
+r = requests.post(
+    "https://api.lusor.ai/v1/sessions/<session id>/continue",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"], "Idempotency-Key": "order-1234-followup-1"},
+    json={"prompt": "Now open the order and tell me the tracking number."},
+)
+print(r.status_code, r.json())
+```
+
+```javascript Node.js
+const res = await fetch("https://api.lusor.ai/v1/sessions/<session id>/continue", {
+  method: "POST",
+  headers: {
+    "X-Api-Key": process.env.LUSOR_API_KEY,
+    "Content-Type": "application/json",
+    "Idempotency-Key": "order-1234-followup-1",
+  },
+  body: JSON.stringify({ prompt: "Now open the order and tell me the tracking number." }),
+});
+console.log(res.status, await res.json());
+```
+
+</CodeGroup>
+
+该调用返回 `202`。会话 id 不会改变：请继续[跟踪同一个会话](/zh/agents/follow-a-session)。
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `prompt` | 是 | 后续消息。 |
+| `maxDurationSecs` | 否 | 后续消息最长可执行的时间上限，单位为秒。 |
+
+后续消息使用该会话的手机。
+
+## 会话仍在执行时
+
+你不必等待会话结束。如果会话仍在执行，后续消息会排在当前工作之后，并在其结束后开始。此时响应中会包含 `queued: true` 和一个 `invocationId`。如需在它开始前撤回，请参阅[停止会话](/zh/agents/stop-a-session#撤回等待中的消息)。
+
+## 安全重试
+
+发送 `Idempotency-Key` 请求头。再次发送相同的 key 会返回原来的后续消息，而不会发送第二条。如果调用返回 `502` 且 `error: "dispatch_outcome_unknown"`，说明后续消息可能已被接受：请使用相同的 key 重试。
+
+## 后续消息还是新的 turn？
+
+- 发送**后续消息**，用于继续一个未使用 agent 启动的会话，例如修正其结果，或在额度耗尽后恢复它。
+- 发送**新的 turn**，用于给 agent 分配下一个任务，包括在其某个 turn 失败或额度耗尽之后。agent 仍会记得先前的 turn。请参阅[发送 turn](/zh/agents/send-a-turn)。
+
+## 错误
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `bad_request` | `prompt` 缺失或为空，或 `maxDurationSecs` 不是正整数。 |
+| `402` | `credits_exhausted` | 工作区额度已耗尽。 |
+| `402` | `billing_required` | 该会话的 Lusor Phone 未被有效的付费方案覆盖。 |
+| `409` | `agent_needs_device` | 该会话属于某个 agent，且没有可用于运行的手机。请改为向该 agent 发送一个新的 turn。 |
+| `409` | `recording_required` | 该会话是某个 turn 的会话，无法继续。请改为向该 agent 发送一个新的 turn。 |
+| `409` | `device_busy` | 手机正在重置或更新。请稍后重试。 |
+| `409` | `internet_route_inactive` | Lusor Phone 的互联网连接尚未激活。 |
+| `409` | `device_releasing` | 该手机正在从你的 Phone 方案中移除。 |
+| `429` | `device_busy` | 该手机正在处理另一个会话。请先停止那个会话。 |

@@ -1,0 +1,179 @@
+---
+title: "本地 CLI"
+description: "使用 npx lusor-ai 在你自己的 Android 手机或 iPhone 上本地运行 Lusor，或使用 --cloud 驱动 Lusor Cloud。"
+---
+
+`lusor-ai` CLI 可在终端中运行 Lusor 的手机代理、抓取、爬取以及逐轮 `interact` 命令。不带 `--cloud` 时，命令在你的电脑上针对你自己的 Android 手机或 iPhone 运行，使用你自己的模型 API 密钥，无需 Lusor 账号。带 `--cloud` 时，同一个 CLI 针对 Lusor Cloud 工作区中的手机运行。
+
+[GitHub（`lusor-ai/lusor`）](https://github.com/lusor-ai/lusor) 上的开源仓库发布快照标签（例如 `v0.6.0`），而 npm 上的 `lusor-ai` 包遵循其自身的包版本。运行 `npx lusor-ai --version` 查看已安装的 CLI 版本。
+
+## 前置条件
+
+- **运行时。** Node.js 22.19 或更高版本，或 [Bun](https://bun.sh) 。使用 Bun 时，运行 `bunx --bun lusor-ai`，这样即使 `PATH` 中有较旧的 Node，Bun 也会直接执行 CLI。要全局安装 `lusor` 和 `lusor-ai` 命令，运行 `npm install -g lusor-ai`。
+- **Android 手机或模拟器。** `PATH` 中有 `adb`，并连接一台 Android 手机（通过 Wi-Fi 使用 `adb connect` 或无线调试、USB `adb`，或 Android 模拟器）。
+- **iPhone 或 iOS 模拟器。** 一台装有 Xcode 的 Mac，通过隔离隧道（`--wda-url`，例如加密的 CoreDevice 隧道或 SSH 回环转发）、USB `iproxy` 或 iOS 模拟器运行 Lusor WebDriverAgent runner（位于 `lusor-ai/lusor` 的 `apps/ios-wda`）。共享 Wi-Fi 局域网绑定会被拒绝。
+- **用于代理轮次的模型 API 密钥。** 仅 `run` 和 `interact --prompt` 需要。默认模型是 `deepseek/deepseek-flash`（`DEEPSEEK_API_KEY`）。使用其他提供商时传入 `--model`，例如 `--model anthropic/claude-sonnet-4-6` 配合 `ANTHROPIC_API_KEY`。`devices`、`scrape`（`tree` 模式）、`crawl`（`tree` 模式）、`interact --direct`、`interact --code`、`interact --code-file <path>`（或 `-` 表示 stdin）以及 `browser` 等命令不需要模型密钥。
+- **可选的 `ffmpeg`。** iPhone `--record` 视频文件和 `--formats video` 需要在 `PATH` 中有 `ffmpeg`。
+
+## 在你自己的手机上快速开始
+
+先执行一个无害的只读检查，列出所有本地 Android 手机和有响应的 iPhone runner：
+
+```bash
+npx lusor-ai devices
+```
+
+预期输出是已连接手机的 JSON 数组（没有连接时为 `[]`）：
+
+```json
+[
+  {
+    "serial": "emulator-5554",
+    "state": "device",
+    "model": "sdk_gphone64_arm64",
+    "product": "sdk_gphone64_arm64",
+    "device": "emu64a"
+  }
+]
+```
+
+手机出现后，可将屏幕读取为 Markdown（无需模型密钥），在操作前检查返回的快照引用，或爬取设置行：
+
+```bash
+# Read Settings as Markdown (no model key required)
+npx lusor-ai scrape app://settings --formats markdown
+
+# Read the current Settings screen and inspect its returned id, seq, and element refs
+STATE=$(npx lusor-ai interact app://settings --direct '{"type":"state"}')
+ID=$(printf '%s' "$STATE" | jq -r .id)
+SEQ=$(printf '%s' "$STATE" | jq -r '.output | fromjson | .seq')
+printf '%s' "$STATE" | jq -r '.output | fromjson | .elements[] | "\(.ref)\t\(.text // .desc // "")"'
+
+# Pick the ref of a specific control from the output above (never blindly tap e0 or a hardcoded seq)
+REF="<chosen-ref>"
+npx lusor-ai interact --id "$ID" \
+  --direct "$(jq -nc --arg ref "$REF" --argjson seq "$SEQ" '{type:"tap",ref:$ref,seq:$seq}')" \
+  --formats markdown
+npx lusor-ai interact --id "$ID" --stop
+
+# Crawl Settings rows up to 3 pages
+npx lusor-ai crawl app://settings --limit 3 --max-depth 1
+```
+
+对于多行 `code` 脚本，传入 `--code-file <path>`（或 `--code-file -` 表示 stdin），而不是内联 `--code`。这样可以避免 shell 引号问题以及 Windows `.cmd` shim 的换行截断，并且在本地和 `--cloud` 模式下都可用：
+
+```bash
+npx lusor-ai interact --id "$ID" --code-file ./steps.js
+printf 'const snap = await phone.snapshot();\nreturn snap.elements.map((e) => e.text);\n' | npx lusor-ai interact --id "$ID" --code-file -
+```
+
+要在本地运行 AI 代理任务并保存 `recording.mp4` 和 `steps.json`，请从密钥管理器或未纳入版本控制的 `.env` 文件加载 `DEEPSEEK_API_KEY`（或 `--model` 所选提供商的密钥），不要将密钥粘贴到 shell 历史中：
+
+```bash
+npx lusor-ai run "Open Settings and tell me which OS version this phone runs." --record
+```
+
+要测试你正在编写的应用技能，用 `--skill` 传入其文件夹。它会与内置技能一起加载，并替换同名的内置技能。可重复该标志以加载更多技能：
+
+```bash
+npx lusor-ai run "Text Anna I'm on my way" --skill ./google-messages
+```
+
+路径错误、无法加载的 `SKILL.md`，或面向其他平台的技能，会在运行开始前以退出码 2 停止命令。
+
+本地 `run` 启动时，runner 会在首次模型请求前尝试读取初始屏幕。如果初始屏幕读取成功，且任务或前台应用通过 `bundle_id` 或 `app_package`、应用显示名称，或任务中的技能关键词匹配到已安装的应用技能，runner 会在 `APP SKILL ALREADY LOADED` 下将该技能的 `SKILL.md` 与初始屏幕一起包含进来，这样模型无需为其单独进行 `read` 轮次。当任务明确指定了与前台应用不同的应用时，任务指定的应用技能优先于过时的前台应用。
+
+只连接一台手机时省略 `--device`。在点击引用前务必检查返回的快照元素，以免误操作另一台手机上的非预期控件，完成后用 `--stop` 结束 interact 会话。
+
+## 本地 iPhone 设置（`--wda-url`）
+
+本地 iPhone 命令与 [`lusor-ai/lusor`](https://github.com/lusor-ai/lusor) 中 `apps/ios-wda` 的 Lusor WebDriverAgent runner 通信。
+
+<Steps>
+  <Step title="在 Mac 上构建并启动 runner">
+    按照 `apps/ios-wda/README.md` 使用 Xcode 构建 runner，并通过 `xcodebuild test-without-building` 在你的 iPhone 或 iOS 模拟器上启动它。
+  </Step>
+  <Step title="在本地或通过隔离隧道访问 runner">
+    iOS 模拟器直接在 `http://127.0.0.1:8100` 响应。对于通过 USB 连接的实体 iPhone，使用 `iproxy 8100 8100`（来自 `libimobiledevice`）转发端口 `8100`。通过网络时，使用隔离的点对点隧道，例如 Apple 的加密 CoreDevice 隧道，或 `ssh -L` 到 `127.0.0.1`。runner 拒绝共享 Wi-Fi 局域网绑定。
+  </Step>
+  <Step title="让 CLI 指向 runner">
+    ```bash
+    export LUSOR_WDA_URL="http://127.0.0.1:8100"
+    npx lusor-ai devices --wda-url "$LUSOR_WDA_URL"
+    npx lusor-ai scrape app://settings --wda-url "$LUSOR_WDA_URL"
+    ```
+
+    当 `--wda-url` 和 `LUSOR_WDA_URL` 都未设置时，本地命令仍会探测 `http://127.0.0.1:8100`。对于通过 `iproxy` 的 iPhone `--record` 和 `--formats video`，还需在单独的终端中转发端口 `9300`、`9301` 和 `9302`。参见[本地录制](/zh/agents/recordings-and-replay#本地录制-npx-lusor-ai-record)。
+  </Step>
+</Steps>
+
+### iOS 输入速度
+
+本地 iPhone 文本输入默认使用每秒 `700` 个字符的快速合成输入。将 `LUSOR_IOS_TYPING_SPEED` 设为正整数可覆盖该速率，限制在每秒 `1..=2000` 个字符。将 `LUSOR_IOS_TYPING_SPEED` 设为 `0`、`false` 或 `off` 可恢复 WebDriverAgent 默认的每秒 `60` 个字符。机密输入始终保留默认节奏，较旧的 WDA runner 会安全地忽略 `typing_speed` 字段。
+
+## 命令及本地与云端支持
+
+每个命令向 stdout 打印一个 JSON 文档，并将进度日志写入 stderr。
+
+| 命令 | 本地（你自己的手机，无账号） | 带 `--cloud`（Lusor Cloud，`LUSOR_API_KEY`） |
+| --- | --- | --- |
+| `devices` | 列出已连接的 `adb` Android 手机以及任何有响应的 WDA iPhone（`--wda-url`） | 列出 Lusor 工作区中的手机 |
+| `run "<task>"` | 运行代理（`--device`、`--wda-url`、`--read`、`--skill`、`--record`、`--watch`、`--model`、`--artifacts`） | 在工作区手机上运行代理（`--device`、`--watch`） |
+| `scrape <app://address>` | 将单个页面读取为 Markdown、截图或单手机 `--formats video`（`--max-screens`、`--max-seconds`、`--prompt`、`--read`、`--record`、`--watch`、`--model`、`--artifacts`） | 将单个页面读取为 Markdown 或截图（`--formats`、`--read`、`--max-screens`、`--watch`；拒绝 `--formats video` 和 `--record`） |
+| `crawl <app://address>` | 读取起始页面及其列表行（`--limit`、`--max-depth`），或使用 `--formats video` 观看最多 `--limit` 个信息流视频（`--max-seconds`、`--prompt`、`--record`、`--watch`、`--artifacts`） | 在工作区手机上爬取行和标签页（`--formats`、`--read`、`--limit`、`--max-depth`、`--watch`；拒绝 `--formats video` 和 `--record`） |
+| `interact [<app://address>]` | 逐轮 `--direct`、`--code`、`--code-file` 或 `--prompt`（`--id`、`--formats`、`--read`、`--max-seconds`、`--video-prompt`、`--fresh-launch`、`--stop`、首轮 `--record`、`--watch`、`--model`、`--artifacts`） | 在工作区手机上执行相同的轮次（`--id`、`--formats`、`--read`、`--fresh-launch`、`--stop`、`--watch`） |
+| `map <app://address>` | 本地不可用（以 `unsupported_option` 拒绝） | 列出已知的 `app://` 屏幕而不打开应用（`--search`、`--limit`、`--device`） |
+| `search "<query>"` | 本地不可用（以 `unsupported_option` 拒绝） | 在已启用的工作区中搜索 TikTok、Instagram 或 YouTube 视频（`--app`、`--limit`、`--device`） |
+| `browser` | 将本地端口转发到 Android 手机上的 Chrome，直到按 Ctrl-C（`--device`，可选 `--port`） | 打印手机的云端 Chrome DevTools URL 和所需请求头（`--device`） |
+| `rex <subcommand>` | 在 macOS 上委托给 `rexphone`（`setup`、`devices`、`open`、`ls`、`focus`、`close`、`screenshot`、`doctor`、`skill`） | 在 macOS 上的 Superlogical Rex 中打开 Lusor Cloud 实时视图窗格 |
+
+<Note>
+`map` 和 `search` 仅在 Lusor Cloud 上运行。不带 `--cloud` 运行任一命令会以退出码 2 和 `unsupported_option` 退出。
+</Note>
+
+### 使用 `--cloud`
+
+在 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 下创建 API 密钥，从密钥管理器或未纳入版本控制的 `.env` 文件将 `LUSOR_API_KEY` 加载到环境中（不要将密钥放入 shell 历史或仓库配置），然后添加 `--cloud`：
+
+```bash
+npx lusor-ai devices --cloud
+npx lusor-ai map app://settings --cloud --search about
+npx lusor-ai scrape app://settings/general/about --cloud --formats markdown,screenshot
+npx lusor-ai run "Open Settings and read the OS version." --cloud
+```
+
+设置 `LUSOR_API_URL` 可指向不同的 API 源，设置 `LUSOR_USER_AGENT` 可让包装工具标识自身。云端命令按[积分与分钟](/zh/billing/credits-and-minutes)中的说明消耗积分和 Lusor Phone 分钟数。
+
+## 读取模式、录制和退出码
+
+- **读取模式（`--read`）。** 本地运行默认使用 `--read tree`（仅 UI 树）。`--read hybrid` 将 UI 树和截图都发送给你配置的模型，`--read screen` 仅发送截图；两者都需要支持视觉的模型。
+- **产物和 `--record`。** 本地命令将屏幕树和 `interact` 状态保存在 `./lusor-artifacts/sessions/<session id>/` 下（可用 `--artifacts <dir>` 覆盖）。在本地 `run`、`scrape`、`crawl` 或首个 `interact` 轮次传入 `--record`，可在本地保存 `recording.mp4` 和 `steps.json`。录制文件保留在你的电脑上，绝不会上传到 Lusor，而你配置的模型、视觉和转录提供商会收到你发送给它们的屏幕数据、帧和音频。
+- **自定义模型配置。** 本地运行从 `config.toml` 读取模型和思考默认值。设置 `MOBILE_USE_CONFIG_PATH` 可指向你自己的 TOML 文件。
+- **退出码。** `0` 表示命令完成，`1` 表示运行失败，`2` 表示请求在运行前被拒绝。失败 JSON 在 `error` 中放入 `<code>: <detail>`。
+
+## 常见故障与恢复
+
+| 症状或错误 | 原因 | 解决方法 |
+| --- | --- | --- |
+| `devices` 以退出码 `2` 退出并报 `device_route_unavailable` | `PATH` 中缺少 `adb`，且 `LUSOR_WDA_URL` 或 `http://127.0.0.1:8100` 上没有 WDA runner 响应 | 安装 Android Platform-Tools（`adb`），或启动 iOS WDA runner 并导出 `LUSOR_WDA_URL`。 |
+| `device_required` | 连接了多台手机 | 运行 `npx lusor-ai devices`，并传入 `--device <serial>`（iPhone 则传入 `--wda-url <url>`）。 |
+| `map` 或 `search` 报 `unsupported_option` | 这两个命令都需要 Lusor Cloud | 在环境中设置 `LUSOR_API_KEY`，并添加 `--cloud`。 |
+| `interact` 报 `stale_ref:` | 生成 `{ ref, seq }` 的快照之后屏幕发生了变化 | 读取 `output` 中返回的最新 `screen` 和 `currentSeq`，仅重试被拒绝的操作。 |
+| `lusor browser` 无法打开 Chrome DevTools | Android 手机上未运行 Chrome，或目标设备是 iPhone | 先在 Android 手机上打开 Chrome。参见 [Chrome over CDP](/zh/phones/browser-cdp)。 |
+
+## 相关内容
+
+<CardGroup cols={2}>
+  <Card title="视频抓取" icon="video" href="/zh/core/video-scraping">
+    使用 --formats video 在本地观看并转写短视频。
+  </Card>
+  <Card title="Kits 与 App Skills" icon="box-open" href="/zh/core/kits-and-app-skills">
+    安装经过测试的按应用划分的技能，以及在真实手机上可运行的 Kits。
+  </Card>
+  <Card title="基于 Pi 构建" icon="microchip" href="/zh/core/built-on-pi">
+    了解 Pi 扩展、codemode 和 InteractEngine 如何协同工作。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在实时屏幕上运行 --direct、--code 和 --prompt 轮次。
+  </Card>
+</CardGroup>

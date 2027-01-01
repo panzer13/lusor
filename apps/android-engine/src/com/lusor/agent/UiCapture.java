@@ -16,13 +16,19 @@ import java.util.List;
 final class UiCapture {
 
     private final TreeSource source;
+    private final java.util.function.Supplier<int[]> displaySizeSupplier;
 
     UiCapture() {
-        this(new UiAutomationSource());
+        this(new UiAutomationSource(), DisplaySize::current);
     }
 
     UiCapture(TreeSource source) {
+        this(source, DisplaySize::current);
+    }
+
+    UiCapture(TreeSource source, java.util.function.Supplier<int[]> displaySizeSupplier) {
         this.source = source;
+        this.displaySizeSupplier = displaySizeSupplier != null ? displaySizeSupplier : DisplaySize::current;
     }
 
     static final class Opts {
@@ -155,14 +161,16 @@ final class UiCapture {
         Walker walker;
         long overlayRootsMs;
         long mergeFrom;
+        String rootPkg = null;
         try {
             try {
+                try { rootPkg = normalizePackageName(root.getPackageName()); } catch (Throwable ignored) {}
                 long overlayFrom = SystemClock.uptimeMillis();
                 overlays = overlayRoots(root, ph, opts.imeWindow, imes);
                 overlayRootsMs = SystemClock.uptimeMillis() - overlayFrom;
                 ph.overlays = overlays.size();
                 if ("on".equals(ph.mode)) lastHadOverlays = !overlays.isEmpty() || !imes.isEmpty();
-                walker = new Walker(opts);
+                walker = new Walker(opts, readDisplaySize());
                 walker.walk(root);
             } finally {
                 try { root.recycle(); } catch (Throwable ignored) {}
@@ -188,6 +196,7 @@ final class UiCapture {
         walker.flushSrDebug();
         ph.overlayMs = Math.max(0, overlayRootsMs - Math.max(0, ph.windowsMs)) + (SystemClock.uptimeMillis() - mergeFrom);
         JSONObject out = new JSONObject();
+        if (rootPkg != null) out.put("package_name", rootPkg);
         JSONObject dims = new JSONObject();
         dims.put("width", walker.screenWidth);
         dims.put("height", walker.screenHeight);
@@ -197,6 +206,12 @@ final class UiCapture {
         long tookMs = SystemClock.uptimeMillis() - started;
         if (tookMs >= 500 || ++captures % 50 == 0) log("capture took " + tookMs + "ms");
         return out;
+    }
+
+    static String normalizePackageName(CharSequence raw) {
+        if (raw == null) return null;
+        String trimmed = raw.toString().trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static final long WINDOWS_TIMEOUT_MS = 800;
@@ -427,8 +442,42 @@ final class UiCapture {
         }
     }
 
+    private int[] readDisplaySize() {
+        try {
+            return displaySizeSupplier.get();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static int[] resolveScreenDimensions(int[] displaySize, int rootRight, int rootBottom) {
+        if (displaySize != null && displaySize.length >= 2 && displaySize[0] > 0 && displaySize[1] > 0) {
+            return new int[] {displaySize[0], displaySize[1]};
+        }
+        int width = rootRight > 0 ? rootRight : 1080;
+        int height = rootBottom > 0 ? rootBottom : 2400;
+        return new int[] {width, height};
+    }
+
+    static int computeVisibilityPct(int left, int top, int right, int bottom, int screenWidth, int screenHeight) {
+        long width = (long) right - left;
+        long height = (long) bottom - top;
+        if (width <= 0 || height <= 0 || screenWidth <= 0 || screenHeight <= 0) return 0;
+        long totalArea = width * height;
+        if (totalArea <= 0) return 0;
+        int visLeft = Math.max(left, 0);
+        int visTop = Math.max(top, 0);
+        int visRight = Math.min(right, screenWidth);
+        int visBottom = Math.min(bottom, screenHeight);
+        if (visRight <= visLeft || visBottom <= visTop) return 0;
+        long visibleArea = (long) (visRight - visLeft) * (visBottom - visTop);
+        int pct = (int) ((visibleArea * 100L) / totalArea);
+        return Math.max(0, Math.min(100, pct));
+    }
+
     private static final class Walker {
         private final Opts opts;
+        private final int[] displaySize;
         private final JSONArray nodes = new JSONArray();
         private final HashSet<Integer> visited = new HashSet<>();
         private int nextId = 0;
@@ -439,8 +488,9 @@ final class UiCapture {
         private final SrText sr;
         private final SrDebug srDebug;
 
-        Walker(Opts opts) {
+        Walker(Opts opts, int[] displaySize) {
             this.opts = opts;
+            this.displaySize = displaySize;
             this.rows = new OffscreenRows(opts.offscreenRows);
             this.sr = new SrText(opts.srText);
             this.srDebug = (DebugFlags.current() & DebugFlags.SR_DEBUG) != 0 ? new SrDebug(UiCapture::log) : null;
@@ -451,12 +501,17 @@ final class UiCapture {
         }
 
         void walk(AccessibilityNodeInfo root) {
-            Rect r = new Rect();
-            try { root.getBoundsInScreen(r); } catch (Throwable ignored) {}
-            if (r.right > 0) screenWidth = r.right;
-            if (r.bottom > 0) screenHeight = r.bottom;
-            if (screenWidth <= 0) screenWidth = 1080;
-            if (screenHeight <= 0) screenHeight = 2400;
+            int rootRight = 0;
+            int rootBottom = 0;
+            if (displaySize == null || displaySize.length < 2 || displaySize[0] <= 0 || displaySize[1] <= 0) {
+                Rect r = new Rect();
+                try { root.getBoundsInScreen(r); } catch (Throwable ignored) {}
+                rootRight = r.right;
+                rootBottom = r.bottom;
+            }
+            int[] resolved = resolveScreenDimensions(displaySize, rootRight, rootBottom);
+            screenWidth = resolved[0];
+            screenHeight = resolved[1];
             visit(root, 0, false);
         }
 
@@ -759,16 +814,8 @@ final class UiCapture {
 
         private int computeVisibilityPct(Rect bounds, int width, int height) {
             if (width <= 0 || height <= 0) return 0;
-            long totalArea = (long) width * height;
-            if (totalArea <= 0) return 0;
-            int left = Math.max(bounds.left, 0);
-            int top = Math.max(bounds.top, 0);
-            int right = Math.min(bounds.right, screenWidth);
-            int bottom = Math.min(bounds.bottom, screenHeight);
-            if (right <= left || bottom <= top) return 0;
-            long visibleArea = (long) (right - left) * (bottom - top);
-            int pct = (int) ((visibleArea * 100L) / totalArea);
-            return Math.max(0, Math.min(100, pct));
+            return UiCapture.computeVisibilityPct(
+                    bounds.left, bounds.top, bounds.right, bounds.bottom, screenWidth, screenHeight);
         }
 
         private static int[] actionIdsOf(AccessibilityNodeInfo n) {

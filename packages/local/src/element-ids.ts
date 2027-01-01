@@ -4,6 +4,7 @@ import { renderListTree, rowTitle, viewLabel, type ItemNode, type ListNode, type
 import { canScroll, type ListIdentity, type ScrollResolver, type ScrollWord } from "./scroll-signal.js";
 import { chainRead, type CountRow, type RowChain } from "./row-count.js";
 import { PAGE_TOL, type ListEnd, type PageList } from "./scroll-planner.js";
+import { sanitizeScreenTitle, stableChromeFingerprint, type FingerprintElement } from "./screen-fingerprint.js";
 
 const EID_TOL = 6;
 const OPENED_VALUE_CHARS = 24;
@@ -27,6 +28,8 @@ interface Node {
   label?: string;
   placeholder?: string;
   row?: boolean;
+  scrollable?: boolean;
+  password?: boolean;
 }
 
 const ANDROID_LINE = new RegExp(
@@ -95,6 +98,8 @@ export function parseTree(tree: string): { nodes: Node[]; ios: boolean } {
         line: lineNo, indent: f[1]!.length, index: f[2] ? Number(f[2]) : null, cls: f[3]!, rid: f[4] ?? "", text: f[9] ?? "",
         b: [Number(f[5]), Number(f[6]), Number(f[7]), Number(f[8])], parent: -1, kids: [], sig: "",
         flags: `${/ checked=true\b/.test(line) ? "Checked " : ""}${/ selected=true\b/.test(line) ? "Selected" : ""}`.trim(),
+        ...(/ scrollable=true\b/.test(line) ? { scrollable: true } : {}),
+        ...(/ password=true\b/.test(line) ? { password: true } : {}),
       };
     } else if (line.trim() && !/^\s*(?:\[\d+\])?\s*</.test(line)) {
       const m = IOS_LINE.exec(line);
@@ -251,14 +256,38 @@ export function screenPathOf(tree: string): string {
   return [norm(backLabel(nodes)), titleOf(nodes)].filter(Boolean).join(" > ");
 }
 
+function nodesToFingerprintElements(nodes: readonly Node[], ios: boolean): FingerprintElement[] {
+  const out: FingerprintElement[] = [];
+  for (const n of nodes) {
+    if (!n.b) continue;
+    const text = ios
+      ? (n.label?.trim() || n.val?.trim() || n.text.trim() || (n.cls === "NavigationBar" && n.rid && !/[_/]/.test(n.rid) ? n.rid : ""))
+      : n.text;
+    out.push({
+      cls: n.cls,
+      ...(n.rid ? { id: n.rid } : {}),
+      ...(text ? { text } : {}),
+      frame: [n.b[0], n.b[1], n.b[2] - n.b[0], n.b[3] - n.b[1]],
+      interactive: n.index !== null || (ios && (IOS_TAP.test(n.cls) || n.cls === "Button" || n.cls === "Tab")),
+      scrollable: n.scrollable === true || SCROLLER.test(n.cls) || LIST_CLASS.test(n.cls),
+      password: n.password === true || n.cls === "SecureTextField",
+    });
+  }
+  return out;
+}
+
 export function headingOf(tree: string): string {
-  return titleOf(parseTree(tree).nodes, (t) => t.trim());
+  const { nodes, ios } = parseTree(tree);
+  return stableChromeFingerprint({ app: "", elements: nodesToFingerprintElements(nodes, ios) }).title
+    || sanitizeScreenTitle(titleOf(nodes, (t) => t.trim()));
 }
 
 export function androidTitleOf(tree: string): string {
   const { nodes } = parseTree(tree);
+  const fpTitle = stableChromeFingerprint({ app: "", elements: nodesToFingerprintElements(nodes, false) }).title;
+  if (fpTitle) return fpTitle;
   const own = nodes.find((n) => (n.cls.endsWith("Toolbar") || TITLE_HOLDER.test(n.rid)) && n.index === null && n.text.trim());
-  return own ? own.text.trim() : titleOf(nodes, (t) => t.trim());
+  return sanitizeScreenTitle(own ? own.text.trim() : titleOf(nodes, (t) => t.trim()));
 }
 
 function titleOf(nodes: Node[], fmt: (t: string) => string = norm): string {
@@ -510,9 +539,11 @@ function readScreen(tree: string, pkg: string, memory: ScreenMemory = { controls
   const idNodes = nodes.filter((n, i) => n.rid && !inRows.has(i) && bothShow(i) && !(ios && n.cls === "Image") && !SYSTEM_RIDS.has(n.rid) && !TRANSIENT_RID.test(n.rid));
   const rids = [...new Set(idNodes.map((n) => n.rid))].sort();
   const sid = `s${createHash("sha1").update(JSON.stringify([pkg, titleOf(nodes), rids])).digest("hex").slice(0, 4)}`;
-  const kinds = new Map<string, number>();
-  nodes.forEach((n, i) => { if (!inRows.has(i) && bothShow(i)) kinds.set(n.cls, (kinds.get(n.cls) ?? 0) + 1); });
-  const layout = JSON.stringify([pkg, [...kinds].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)), rids.length]);
+  const layout = stableChromeFingerprint({
+    app: pkg,
+    size: size ?? null,
+    elements: nodesToFingerprintElements(nodes, ios),
+  }).layout;
   const typed = nodes.filter((n) => (ios ? n.cls === "SearchField" && n.val && n.val !== n.placeholder
     : n.text && (QUERY_CLASS.test(n.cls) || SEARCH_CLASS.test(n.cls)) && !(n.b && placeholders?.has(boundsKey(n.b)))));
   const text = (n: Node) => norm(ios ? n.val! : n.text);

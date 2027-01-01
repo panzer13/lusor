@@ -1,0 +1,124 @@
+---
+title: "跟踪会话"
+description: "跟踪会话的状态，读取其事件和产物，并列出历史会话。"
+---
+
+**会话**是手机上工作的记录：包括状态、逐步事件日志、录制内容以及输出。每一轮都会创建一个会话，每个[不通过智能体启动的会话](/zh/agents/send-a-turn#不创建-agent-的会话)也会创建一个。
+
+## 读取什么
+
+| 你想获取的内容 | 端点 |
+| --- | --- |
+| 以较低开销获取当前状态 | `GET /v1/sessions/{id}/status` |
+| 每一步：操作、截图、消息 | `GET /v1/sessions/{id}/events` |
+| 完整记录，包含输出和错误 | `GET /v1/sessions/{id}` |
+| 截图、UI 快照和输出 | `GET /v1/sessions/{id}/artifacts` |
+| 智能体对某一轮的回复 | `GET /v1/agents/{id}` 中该轮的 `summary` |
+| 整个会话的 JSON 导出 | `GET /v1/sessions/{id}/breakdown` |
+
+## 等待结束
+
+每隔几秒轮询一次状态，直到进入最终状态：
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/sessions/<session id>/status \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, time, requests
+
+H = {"X-Api-Key": os.environ["LUSOR_API_KEY"]}
+FINAL = {"completed", "complete", "failed", "cancelled"}
+
+while True:
+    s = requests.get("https://api.lusor.ai/v1/sessions/<session id>/status", headers=H).json()
+    if s["status"] in FINAL or s["status"] == "awaiting_human":
+        break
+    time.sleep(3)
+print(s["status"], s.get("error"))
+```
+
+```javascript Node.js
+const H = { "X-Api-Key": process.env.LUSOR_API_KEY };
+const FINAL = new Set(["completed", "complete", "failed", "cancelled"]);
+
+let s;
+do {
+  await new Promise((r) => setTimeout(r, 3000));
+  s = await (await fetch("https://api.lusor.ai/v1/sessions/<session id>/status", { headers: H })).json();
+} while (!FINAL.has(s.status) && s.status !== "awaiting_human");
+console.log(s.status, s.error);
+```
+
+</CodeGroup>
+
+状态响应包含 `id`、`status`、`deviceId`、`startedAt`、`completedAt` 和 `error`。
+
+### 状态
+
+| 状态 | 含义 |
+| --- | --- |
+| `queued` | 已接受，等待开始。 |
+| `running`、`executing` | 智能体正在手机上工作。 |
+| `awaiting_human` | 智能体向你提出了问题，正在等待。参见[回答智能体](/zh/agents/answer-the-agent)。 |
+| `completed`、`complete` | 成功完成。 |
+| `failed` | 因错误而结束。请读取 `error`。 |
+| `cancelled` | 在完成前被停止。 |
+
+`completed`、`complete`、`failed` 和 `cancelled` 是最终状态。不通过智能体启动的会话即使已进入最终状态，仍可接收[后续消息](/zh/agents/follow-up-messages)。要给智能体分配下一个任务，请[发送新一轮](/zh/agents/send-a-turn)。
+
+### 失败代码
+
+会话失败时，`error` 中会包含一个代码。以下两个代码可以据此采取行动：
+
+| `error` | 含义 | 处理方式 |
+| --- | --- | --- |
+| `secret_required:<name>` | 智能体需要密码或验证码，但未提供。 | 将其保存到 Vault，并在 `secrets` 中指定名称。参见[使用已保存的密钥](/zh/agents/answer-the-agent#使用已保存的机密信息)。 |
+| `credits_exhausted` | 会话的模型费用达到工作区的额度余额，因此停止。 | 添加额度，然后向智能体[发送新一轮](/zh/agents/send-a-turn)，或向不通过智能体启动的会话发送[后续消息](/zh/agents/follow-up-messages)。参见[额度与分钟数](/zh/billing/credits-and-minutes)。 |
+
+## 实时跟踪事件
+
+`GET /v1/sessions/{id}/events` 会在 `data` 中返回会话的每一步。每个事件都有 `id`、`type`、`timestamp` 和一个 `data` 对象，其内容取决于事件类型。
+
+要只读取新事件，请将你看到的最后一个事件的 `timestamp` 作为 `since` 传入：
+
+```bash
+curl "https://api.lusor.ai/v1/sessions/<session id>/events?since=2026-11-02T12:00:05.120Z" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+每次调用只返回该时间之后的事件。
+
+## 产物
+
+`GET /v1/sessions/{id}/artifacts` 返回会话的 `output`、`screenshots` 列表（包含每张截图对应的步骤和时间）以及 `uiStates` 列表。要读取智能体在某一步看到的 UI 树，请请求 `GET /v1/sessions/{id}/ui-states/{step}.json`，例如 `/ui-states/3.json`。
+
+要查看截图本身，请使用[逐步回放](/zh/agents/recordings-and-replay#逐步回放)。
+
+## 列出会话
+
+`GET /v1/sessions` 按最新优先列出工作区的会话。可使用查询参数进行筛选：
+
+| 参数 | 筛选依据 |
+| --- | --- |
+| `deviceId` | 某一部手机。 |
+| `status` | 某一个精确状态。 |
+| `statuses`、`statusMode` | 以逗号分隔的状态列表，包含（`include`，默认）或排除（`exclude`）。 |
+| `nameContains` | 会话名称或提示词中的文本。 |
+| `createdAfter`、`createdBefore` | 创建时间，使用以 `Z` 结尾的 UTC 时间，例如 `2026-11-01T00:00:00Z`。 |
+| `limit`、`offset` | 每页数量（1 到 200，默认 50）和位置。 |
+
+`GET /v1/workspaces/{workspaceId}/devices/{deviceId}/sessions` 列出某一部手机的会话。
+
+要给会话设置显示名称，请向 `PATCH /v1/sessions/{id}` 发送 `{ "name": "…" }`。发送 `"name": null` 可恢复为根据提示词生成的名称。
+
+## 明细导出
+
+`GET /v1/sessions/{id}/breakdown` 将会话及其完整事件列表作为单个 JSON 文档返回。Hobby 及以上套餐包含此功能。其他套餐会收到 `403`，并带有 `error: "detailed_breakdown_not_in_plan"`。
+
+## 历史记录窗口
+
+会话的提示词、输出、事件和截图可读取的时长取决于你的套餐。会话的 `promptExpiresAt`、`outputExpiresAt`、`nameExpiresAt` 和 `errorExpiresAt` 字段分别说明各项的过期时间。各套餐的历史记录窗口请参见[定价](https://lusor.ai/pricing) 。

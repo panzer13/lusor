@@ -1,0 +1,115 @@
+---
+title: "基于 Pi 构建"
+description: "Lusor 如何在真实的 iOS 和 Android 驱动之上叠加 Pi 扩展、JavaScript codemode、InteractEngine 和代际快照引用。"
+---
+
+Lusor 的手机智能体运行在 [Pi](https://pi.dev) 编码智能体运行时（`@earendil-works/pi-coding-agent`、`@earendil-works/pi-ai` 和 `@earendil-works/pi-codemode`）之上。Lusor 没有构建静态工作流图，也没有 fork 智能体循环，而是通过有序的 `ExtensionFactory` 钩子，将手机工具、屏幕守卫和上下文规则挂载到 Pi 上，并统一收束到一个共享的 `InteractEngine` 窄腰。
+
+完整工程解析请阅读 [为什么 Lusor 基于 Pi 编码智能体构建](https://lusor.ai/blog/built-on-pi) 。
+
+## 架构
+
+```mermaid
+flowchart LR
+  subgraph callers ["调用方"]
+    sdk["@lusor/sdk / Python SDK"]
+    cli["npx lusor-ai CLI"]
+    mcp["Remote MCP / @lusor/pi-phone-use"]
+  end
+
+  subgraph runtime ["Pi 运行时 + Lusor 扩展"]
+    pi["Pi 智能体循环\n(@earendil-works/pi-coding-agent)"]
+    code["Codemode JS\n(@earendil-works/pi-codemode)"]
+    hooks["扩展钩子\n(tool_call, context, turn_end)"]
+  end
+
+  waist["InteractEngine 窄腰\nphone.* 动词 + { ref, seq } 快照"]
+
+  subgraph drivers ["DeviceDriver"]
+    android["AdbDriver\nWi-Fi、USB、模拟器"]
+    ios["WdaDriver\n隧道 WDA、USB iproxy、模拟器"]
+    cloud["Lusor Cloud\n托管手机、Vault、Live View"]
+  end
+
+  sdk --> pi
+  cli --> pi
+  mcp --> pi
+  pi --> code
+  pi --> hooks
+  code --> hooks
+  hooks --> waist
+  waist --> android
+  waist --> ios
+  waist --> cloud
+```
+
+## 为什么闭环控制需要 Pi 扩展
+
+第三方移动应用会在任务执行过程中发生变化：权限弹窗会遮住搜索结果，A/B 测试卡片会改变列表行位置，登录过期会替换目标页面。一旦出现意外屏幕，静态图就会中断；而每次点击后都调用模型，又会在可预测的步骤上浪费往返。
+
+Pi 将模型循环与工具策略分离：
+
+- **`ExtensionFactory` 组合。** `apps/agent-service/src/session.ts` 会安装 `createMobileUseExtension`、提示词模型恢复、`deviceCodemodeExtension`（当连接了手机时），以及可选的连接器和分析扩展。
+- **单一串行设备队列。** 与编码智能体中的文件读取不同，手机只有一块屏幕和一个触摸控制器。变更类操作（`DEVICE_MUTATING_TOOLS`）通过票据队列依次执行，因此点击、滑动和输入不会相互竞争。
+- **直接工具和脚本共用同一套钩子。** 在 codemode 中，单个模型回合可以运行多个扁平的 `phone.*` 操作（`phone.open`、`phone.tap`、`phone.type`、`phone.snapshot()`、`phone.wait`）。Pi 会为每个子调用附加 `event.parentToolCallId`，因此脚本内的每个操作仍会经过 `tool_call` 和 `tool_result` 钩子、`DEVICE_SCRIPT_TOOLS` 允许列表、支出上限、离线停止和屏幕守卫。
+
+## 上下文省略与代际快照引用
+
+移动会话会产生大量相似的屏幕。Lusor 分别处理历史记录和点击新鲜度：
+
+- **对前缀友好的上下文省略。** `pi.on("context", ...)` 处理器会按固定块压缩较早的读取结果，而不是每回合丢弃一条读取，从而保持模型提示词缓存有效。在 iOS 屏幕读取中，省略默认保留最新的 2 条完整读取，并将最早的 8 条块（`SCREEN_READ_KEEP = 2`、`SCREEN_READ_BLOCK = 8`）替换为紧凑文本摘要；截图则保留最新的 1 张，并将每 2 张一组（`SCREENSHOT_KEEP = 1`、`SCREENSHOT_BLOCK = 2`）替换。`SessionManager` 会在 `session.jsonl` 中保留完整的持久化记录。
+- **代际 `{ ref, seq }` 快照引用。** `packages/local/src/interact-engine.ts` 中的 `InteractEngine` 会将每个元素引用（`e0`、`e1`、...）绑定到一个单调递增的快照代际（`seq`）。在按引用点击或输入之前，引擎会验证该 `seq` 是否仍是当前活动快照代际。如果屏幕已变化，点击会被阻止：`phone.*` 脚本抛出 `StaleRefError`，直接操作列表返回 `stale_ref`，并附带 `failedIndex`、`expectedSeq`、`currentSeq` 和最新的 `screen`。检查新屏幕后，只重试被拒绝的步骤，而不是重放之前的操作。
+- **按平台过滤的技能。** `loadSkills` 会解析 YAML front matter，只加载与手机平台（`ios` 或 `android`）匹配的指南或平台无关指南，并将发现的路径限制在配置的技能源目录内。
+
+## 运行同一架构的三种方式
+
+使用 Lusor 不需要单独安装 Pi：
+
+| 方式 | 入口 | 是否需要账号 |
+| --- | --- | --- |
+| **本地 CLI** | `npx lusor-ai` | 不需要。使用你自己的模型密钥驱动你自己的 Android 手机或 iPhone。 |
+| **Lusor Cloud SDK 和 API** | `@lusor/sdk`、Python `lusor` 或 `https://api.lusor.ai/v1` | 需要（`LUSOR_API_KEY`）。驱动已配对的个人手机或 Lusor Cloud Phones。 |
+| **在现有 Pi 会话中** | `pi install npm:@lusor/pi-phone-use` 或 `pi mcp add lusor --url https://mcp.lusor.ai/mcp` | MCP 需要 OAuth 登录，云端包工具需要 `LUSOR_API_KEY`，或通过 CLI 使用 `mode: "local"`。参见 [Pi](/zh/connect/pi)。 |
+
+## 从克隆仓库运行并检查扩展接缝
+
+前置条件：[Bun](https://bun.sh) 、`adb`（用于通过 Wi-Fi、USB 或模拟器连接 Android），或正在运行的 `apps/ios-wda` 运行器（用于通过隔离隧道、USB `iproxy` 或模拟器连接 iPhone）。
+
+安装本地驱动包和智能体服务，然后运行无害的设备检查：
+
+```bash
+git clone https://github.com/lusor-ai/lusor.git
+cd lusor
+(cd packages/local && bun install) && (cd apps/agent-service && bun install)
+cd apps/agent-service
+bun run src/lusor-local.ts devices
+```
+
+预期结果：一个包含已连接手机的 JSON 数组（没有连接时为 `[]`）。
+
+在 `apps/agent-service` 中，`runLocal` 会直接在 TypeScript 中嵌入智能体运行器，对接 `AdbDriver` 或 `WdaDriver`，并从 `config.toml` 读取默认的 `[agent]` 和 `[verifier]` 模型（可通过 `MOBILE_USE_CONFIG_PATH` 覆盖）。嵌入 `@lusor/agent-service` 的宿主还可以在启动运行前，通过 `registerDeviceDriverFactory`、`registerModelProvider`、`registerArtifactStore`、`registerVaultFactory`、`registerInteractCodeRunner` 和 `registerVideoReader` 等接缝注册自定义实现。
+
+## 常见故障与恢复
+
+| 症状或错误 | 原因 | 修复 |
+| --- | --- | --- |
+| `StaleRefError` 或 `stale_ref` | 在获取快照与对 `{ ref, seq }` 执行操作之间屏幕发生了变化 | 读取错误中返回的最新快照或调用 `phone.snapshot()`，然后只重试被拒绝的步骤（注意直接列表中的 `failedIndex`）。 |
+| 使用 `interact_code` 调用 `runLocal` 时出现 `runner_unavailable` | 嵌入式 `runLocal` 不会自动注册脚本运行器 | 使用 `npx lusor-ai interact --code`、Lusor Cloud `/v1/interact`，或通过 `registerInteractCodeRunner` 注册运行器。 |
+| `bun run src/lusor-local.ts` 无法解析 `@lusor/local` | 未先安装 `packages/local` 中的依赖 | 在 `apps/agent-service` 中运行 `bun install` 之前，先运行 `(cd packages/local && bun install)`。 |
+
+## 相关内容
+
+<CardGroup cols={2}>
+  <Card title="本地 CLI" icon="terminal" href="/zh/core/local-cli">
+    使用 npx lusor-ai 驱动本地 Android 和 iOS 手机。
+  </Card>
+  <Card title="代码回合" icon="code" href="/zh/interact/code">
+    扁平 phone.* 动词、phone.snapshot() 和 StaleRefError 的完整参考。
+  </Card>
+  <Card title="连接 Pi" icon="plug" href="/zh/connect/pi">
+    安装 @lusor/pi-phone-use 或将 Lusor MCP 添加到你的 Pi 会话。
+  </Card>
+  <Card title="安全与人工审批" icon="shield-halved" href="/zh/core/safety-and-human-approvals">
+    查看在 Pi 工具钩子和设备驱动内部执行的守卫。
+  </Card>
+</CardGroup>

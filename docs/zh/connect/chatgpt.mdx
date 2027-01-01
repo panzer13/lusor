@@ -1,0 +1,54 @@
+---
+title: "ChatGPT"
+description: "从应用目录或作为自定义 MCP 服务器，将 ChatGPT 连接到你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone。"
+---
+
+要让 ChatGPT 控制你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone，请从 [ChatGPT 的应用目录](https://chatgpt.com/plugins/plugin_asdk_app_6af6a18c77cc8191a124ebf654ef9a91) 安装 Lusor，或在 Business、Enterprise 或 Edu 工作区中将 `https://mcp.lusor.ai/mcp` 添加为自定义 MCP 服务器。选择 **Connect**，通过 OAuth 登录 Lusor，选择你的工作区，并授予 ChatGPT 20 个手机工具，磁盘上无需保存工作区 API 密钥。
+
+连接后，可以问 *"What's on my phone's screen right now?"*；如果尚未配对手机，可以问 *"Help me connect my phone to Lusor."*
+
+Business、Enterprise 和 Edu 工作区也可以按照以下步骤将 Lusor 添加为自定义 MCP 服务器。
+
+## Business、Enterprise 和 Edu
+
+<Steps>
+  <Step title="开启开发者模式">
+    管理员或所有者开启开发者模式：**Settings → Apps → Advanced settings → Developer mode**。在 Enterprise 和 Edu 中，管理员可以通过角色将其授予其他成员。
+  </Step>
+  <Step title="添加服务器">
+    前往 **Plugins**，选择 **+**，然后选择 **Add custom MCP server**。将其命名为 `Lusor`，并在 **Connection** 下输入：
+
+    ```
+    https://mcp.lusor.ai/mcp
+    ```
+
+    将 **Authentication** 设置为 **OAuth**，查看警告，选择 **I understand and want to continue**，然后选择 **Create as a plugin**。
+  </Step>
+  <Step title="安装并连接">
+    安装 Lusor 插件，选择 **Connect**，登录 Lusor 并选择你的工作区。
+  </Step>
+  <Step title="发布到工作区（可选）">
+    管理员可以从 **Workspace settings → Apps** 为工作区发布该应用，以便成员安装。
+  </Step>
+  <Step title="试用">
+    在聊天中输入 `@Lusor`，然后问：*"What's on my phone's screen right now?"*
+  </Step>
+</Steps>
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。
+
+## 常见问题
+
+### ChatGPT 可以通过 Lusor 控制哪些手机？
+
+ChatGPT 可以驱动你已连接的 Lusor 工作区中的任何手机：通过 [Lusor Launcher](/zh/help/connect-your-android) 配对的 Android 12 或更高版本手机；在 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）中通过 Wi-Fi 配对、无需电脑的 iOS 27+ iPhone（需要 Lusor 账号）；通过 **Lusor AI** 以 Wi-Fi 配对，并使用 **Lusor Link** 通过 Chrome 或 Edge 进行一次 USB 配对的 iOS 26（iOS 26.4+）iPhone（无需 Mac 或 Xcode，目前仅支持 Wi-Fi）；通过 [Lusor for Mac](/zh/help/connect-your-iphone) 在装有完整 Xcode 的 Apple 芯片 Mac 上配对的 iOS 17 至 25 iPhone；或 Cloud Android Lusor Phone（每月 $40，无需硬件，需要 Lusor 账号和套餐）。
+
+### ChatGPT 通过 OAuth 登录可以做什么？
+
+OAuth 登录会授予 20 个绑定到你所选工作区的工具，涵盖屏幕读取、点击、输入、`scrape`、`crawl`、`map`、`interact` 和 `agent` 任务。它不能购买、移除或清除 Lusor Phone，不能安装目录应用，也不能更改账单、API 密钥、成员或 Vault 密钥。
+
+### ChatGPT 的手机会话会被录制吗？
+
+手机上的托管 agent 会话默认录制，而没有 agent 的会话在你启用录制时才会录制（请参阅[录制与回放](/zh/agents/recordings-and-replay)）。通过 `npx lusor-ai` CLI 运行的本地手机仅在传入 `--record` 时录制。
+
+最后更新：2026-12-18

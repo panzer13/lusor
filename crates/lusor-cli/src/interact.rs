@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use lusor_drivers::adb::{
     android_keycode_for_name, android_keycode_for_press_key, validate_activity_name,
-    validate_package_name, validate_text, AdbClient, MAX_TEXT_CHARS,
+    validate_android_text, validate_package_name, validate_text, AdbClient, MAX_TEXT_CHARS,
 };
 use lusor_drivers::interact::{
     parse_snapshot_ref, FillDispatch, Frame, InteractBackend, InteractElement, InteractEngine,
@@ -1232,7 +1232,7 @@ impl InteractBackend for AdbBackend {
     }
 
     fn type_text(&mut self, text: &str, clear: bool) -> Result<(), String> {
-        validate_text(text).map_err(|e| e.to_string())?;
+        validate_android_text(text).map_err(|e| e.to_string())?;
         if clear {
             self.client.clear_focused().map_err(|e| e.to_string())?;
         }
@@ -1538,6 +1538,14 @@ fn attach_save_failure(mut body: Value, err: &CliError) -> Value {
     body
 }
 
+fn validate_text_for_platform(platform: Platform, text: &str) -> Result<(), InteractError> {
+    let validation = match platform {
+        Platform::Android => validate_android_text(text),
+        Platform::Ios => validate_text(text),
+    };
+    validation.map_err(|e| InteractError::InvalidTarget(e.to_string()))
+}
+
 fn run_single_action<B: InteractBackend>(
     engine: &mut InteractEngine<B>,
     action: &DirectAction,
@@ -1560,23 +1568,26 @@ fn run_single_action<B: InteractBackend>(
             target,
             text,
             clear,
-        } => match engine.fill(target, text, *clear)? {
-            FillDispatch::SetValue { resolved, frame } => Ok(json!({
-                "mode": "set_value",
-                "x": resolved.point.x,
-                "y": resolved.point.y,
-                "frame": frame,
-                "ref": resolved.r#ref,
-                "semanticLabel": resolved.semantic_label,
-            })),
-            FillDispatch::TapAndType { resolved } => Ok(json!({
-                "mode": "type",
-                "x": resolved.point.x,
-                "y": resolved.point.y,
-                "ref": resolved.r#ref,
-                "semanticLabel": resolved.semantic_label,
-            })),
-        },
+        } => {
+            validate_text_for_platform(engine.platform(), text)?;
+            match engine.fill(target, text, *clear)? {
+                FillDispatch::SetValue { resolved, frame } => Ok(json!({
+                    "mode": "set_value",
+                    "x": resolved.point.x,
+                    "y": resolved.point.y,
+                    "frame": frame,
+                    "ref": resolved.r#ref,
+                    "semanticLabel": resolved.semantic_label,
+                })),
+                FillDispatch::TapAndType { resolved } => Ok(json!({
+                    "mode": "type",
+                    "x": resolved.point.x,
+                    "y": resolved.point.y,
+                    "ref": resolved.r#ref,
+                    "semanticLabel": resolved.semantic_label,
+                })),
+            }
+        }
         DirectAction::Swipe {
             start,
             end,
@@ -1586,6 +1597,7 @@ fn run_single_action<B: InteractBackend>(
             Ok(json!({}))
         }
         DirectAction::Type { text, clear } => {
+            validate_text_for_platform(engine.platform(), text)?;
             engine.type_text(text, *clear)?;
             Ok(json!({}))
         }
@@ -2192,6 +2204,7 @@ mod tests {
                         selected: None,
                         disabled: None,
                         focused: None,
+                        clickable: false,
                     },
                     InteractElement {
                         r#ref: None,
@@ -2206,6 +2219,7 @@ mod tests {
                         selected: None,
                         disabled: None,
                         focused: None,
+                        clickable: false,
                     },
                 ],
                 formatted: None,
@@ -2662,6 +2676,10 @@ mod tests {
         );
     }
 
+    // INVARIANT: Serialize stub-adb script writes and spawns on Unix so no parallel test thread forks while another holds a writable script fd open (Linux ETXTBSY).
+    #[cfg(unix)]
+    static STUB_ADB_INTERACT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[cfg(unix)]
     fn write_stub_adb_for_interact(
         dir: &Path,
@@ -2707,6 +2725,9 @@ esac
     #[test]
     fn adb_backend_bare_type_refuses_permission_prompts_without_sending_input_or_invalidating_snapshot(
     ) {
+        let _guard = STUB_ADB_INTERACT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let cases = [
             (
                 "com.google.android.permissioncontroller",
@@ -2773,6 +2794,9 @@ esac
     #[cfg(unix)]
     #[test]
     fn adb_backend_bare_type_allows_termux_and_empty_foreground_and_fill_skips_dumpsys() {
+        let _guard = STUB_ADB_INTERACT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let termux_tmp = tempdir().expect("tempdir");
         let termux_log = termux_tmp.path().join("adb.log");
         let termux_stub = write_stub_adb_for_interact(
@@ -2836,5 +2860,50 @@ esac
         );
         assert!(fill_logged.contains("input tap 360 170"));
         assert!(fill_logged.contains("input text hello"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn adb_backend_fill_refuses_tab_before_tap_clear_or_type() {
+        let _guard = STUB_ADB_INTERACT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tmp = tempdir().expect("tempdir");
+        let log = tmp.path().join("adb.log");
+        let stub = write_stub_adb_for_interact(tmp.path(), &log, "", 0);
+        let mut engine = InteractEngine::new(AdbBackend {
+            client: AdbClient::new("emu-1").with_adb_path(stub.display().to_string()),
+        });
+        let (actions, single) = parse_direct_actions(
+            r#"[{"type":"state"},{"type":"fill","ref":"e0","seq":1,"text":"hello\tworld","clear":true}]"#,
+        )
+        .expect("parse fill");
+        let (body, code) = execute_direct_actions("and-tab", &mut engine, &actions, single);
+        assert_ne!(code, EXIT_OK, "tabbed fill must fail: {body}");
+        assert!(body.to_string().contains("phone press tab"), "{body}");
+        let logged = fs::read_to_string(&log).expect("read log");
+        assert!(
+            !logged.contains("input tap"),
+            "must not tap before refusing tab: {logged}"
+        );
+        assert!(
+            !logged.contains("input keycombination") && !logged.contains("input keyevent"),
+            "must not clear before refusing tab: {logged}"
+        );
+        assert!(
+            !logged.contains("input text"),
+            "must not type when refusing tab: {logged}"
+        );
+    }
+
+    #[test]
+    fn ios_backend_fill_and_type_allow_tab() {
+        let mut engine = InteractEngine::new(DummyBackend::ios());
+        let (actions, single) = parse_direct_actions(
+            r#"[{"type":"state"},{"type":"fill","ref":"e0","seq":1,"text":"hello\tworld","clear":false},{"type":"type","text":"a\tb","clear":false}]"#,
+        )
+        .expect("parse actions");
+        let (body, code) = execute_direct_actions("ios-tab", &mut engine, &actions, single);
+        assert_eq!(code, EXIT_OK, "Apple fill/type must accept tab: {body}");
     }
 }

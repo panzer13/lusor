@@ -1,0 +1,128 @@
+---
+title: "Map"
+description: "以可抓取的 app:// 地址列出 Lusor 在手机应用中已知的屏幕。"
+---
+
+Map 以 `app://` 地址列出应用已知的屏幕，[Scrape](/zh/core/scrape) 可以沿着这些地址继续抓取。它直接从你的工作区地图和 Lusor 内置的基础地图即时返回结果。它从不打开应用，不占用手机，也不运行模型。
+
+用它来查找应用中已知的地址，然后抓取你需要的那些。托管的 [Crawl](/zh/core/crawl) 会读取屏幕并把路由记录到你的工作区地图（[Scrape](/zh/core/scrape)、[Interact](/zh/interact) 和 [Agent](/zh/core/agent) 的运行也会贡献记录）。本地爬取和视频流爬取不会更新工作区地图，而 [`phone walk`](/zh/core/phone-cli) 会在你的电脑上构建一个单独的本地地图文件。
+
+## 为应用生成地图
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/map \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings",
+    "search": "about",
+    "limit": 50
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const map = await lusor.map("app://settings", { search: "about", limit: 50 });
+const first = map.links[0];
+if (first) {
+  const doc = await lusor.scrape(first.url, { formats: ["markdown"] });
+  console.log(map.coverage, doc.markdown);
+}
+```
+
+</CodeGroup>
+
+### 响应
+
+```json
+{
+  "success": true,
+  "links": [
+    { "url": "app://settings/general/about", "title": "About" }
+  ],
+  "coverage": { "recorded": 0, "base": 1 },
+  "checkedAt": null
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `links` | 已知的屏幕。每个链接包含 `url`（可供抓取的地址）和 `title`（用户看到的屏幕名称）。未指定 `search` 时，应用的首个屏幕排在最前面。 |
+| `coverage.recorded` | 有多少链接来自你工作区自身的运行。参见 [Coverage](/zh/core/map/coverage)。 |
+| `coverage.base` | 有多少链接来自 Lusor 的基础地图。 |
+| `checkedAt` | 你工作区中的运行最后一次读取该应用已映射屏幕的时间。该应用没有任何记录时为 `null`。 |
+| `message` | 当 `links` 为空时出现，说明原因。 |
+
+地图从不声称自己是完整的。它只列出运行中已经见过的内容。
+
+Map 不是任务。没有可供稍后读取的 id，也没有需要轮询的内容：响应本身就是结果。
+
+## 链接的来源
+
+链接来自你工作区的托管运行（[Crawl](/zh/core/crawl)、[Scrape](/zh/core/scrape)、[Interact](/zh/interact) 和 [Agent](/zh/core/agent)），以及 Lusor 内置的基础地图，后者按你手机的平台限定范围。本地爬取（`npx lusor-ai crawl`）、视频流爬取和 `phone walk`（会写入单独的本地 `app-map.json` 文件）不会填充托管的工作区地图。参见 [Coverage](/zh/core/map/coverage)。
+
+## 选项
+
+| 字段 | 必填 | 含义 |
+| --- | --- | --- |
+| `url` | 是 | 应用，格式为 `app://<app>`。带路径时（例如 `app://settings/general`），只保留该路径下的链接。最多 2,048 个字符。 |
+| `search` | 否 | 只保留名称或地址包含这些词的链接，最佳匹配优先：名称与搜索词完全一致，其次是以搜索词开头，再次是包含搜索词，最后是地址包含搜索词。最多 500 个字符。 |
+| `limit` | 否 | 返回链接的最大数量，`1` 到 `5000`。默认为 `5000`。 |
+| `device` | 否 | 要读取其平台地图的手机。 |
+| `workspaceId` | 否 | 工作区，适用于可访问多个工作区的凭据。API 密钥绑定到单个工作区，可以省略此字段。 |
+
+请求体中的未知字段会被忽略。
+
+## 尚无地图的应用
+
+没有任何运行经过的应用会返回空的 `links` 和一条 `message`。运行一次 [Crawl](/zh/core/crawl) 来添加它的屏幕。参见 [尚无地图的应用](/zh/core/map/coverage#尚无地图的应用)。
+
+## 计费与安全重试
+
+每次成功应答的调用都会计费，包括返回空列表的情况。被拒绝或失败的调用（任何 `4xx` 或 `5xx`）不计费。参见 [Credits and minutes](/zh/billing/credits-and-minutes)。
+
+发送 `Idempotency-Key` 请求头即可重试而不产生第二次扣费：
+
+- 24 小时内使用相同密钥和相同请求重复调用，会返回第一次的响应，并带有 `Idempotent-Replayed: true` 响应头，且不会再次计费。
+- 被拒绝或失败的调用不会消耗其密钥，因此用该密钥重试会正常执行。
+- 相同密钥搭配不同请求会返回 `422 idempotency_key_reused`。
+
+## 错误
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `bad_request` | `url` 缺失、不是 `app://<app>` 格式或包含控制字符，或者 `limit` 超出范围。 |
+| `400` | `invalid_idempotency_key` | `Idempotency-Key` 不是 1 到 255 个可见 ASCII 字符。 |
+| `400` | `unknown_device` | `device` 不是该工作区的手机之一。`devices` 会列出它们的 id。 |
+| `401` | `unauthenticated`, `invalid_api_key` | API 密钥缺失、错误或已被撤销。 |
+| `402` | `credits_exhausted` | 工作区额度已用尽。没有读取任何内容，也没有计费。 |
+| `409` | `idempotency_key_in_use` | 使用该密钥的请求仍在运行。 |
+| `409` | `idempotency_outcome_unknown` | 使用该密钥的请求从未完成，因此不会再次运行。请使用新密钥。 |
+| `422` | `idempotency_key_reused` | 该密钥已用于不同的请求。 |
+| `503` | `map_timeout` | 读取应用地图耗时过长。请重试，或用路径或 `search` 缩小范围。不计费。 |
+| `503` | `idempotency_unavailable` | 无法记录该密钥，因此没有执行任何操作。不计费。 |
+
+## 已知限制
+
+- **iPhone 地图内容较少。** iPhone 上的大多数点击按位置记录，没有行名称，而没有名称的点击无法成为地址步骤。相同用法下，iPhone 记录的地图链接比 Android 手机少。
+- **基础地图仅包含英文版 iPhone Settings。**
+- **地址只在记录它的平台和语言上有效。** 跨平台和跨语言的每个屏幕单一地址尚未实现。
+
+## 相关
+
+<CardGroup cols={3}>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    读取 Map 返回的某个屏幕。
+  </Card>
+  <Card title="Crawl" icon="layer-group" href="/zh/core/crawl">
+    遍历应用的行和标签页，并把每个页面添加到它的地图中。
+  </Card>
+  <Card title="Agent" icon="robot" href="/zh/core/agent">
+    当你不知道数据位于哪个屏幕时，在应用中执行任务。
+  </Card>
+</CardGroup>

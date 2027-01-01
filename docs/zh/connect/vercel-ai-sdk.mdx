@@ -1,0 +1,137 @@
+---
+title: "Vercel AI SDK"
+description: "使用 @ai-sdk/mcp 将 Vercel AI SDK 连接到 Lusor 的 MCP 服务器，或将 @lusor/sdk 调用封装为类型化工具。"
+---
+
+在 Vercel AI SDK 中使用 Lusor 有两种方式：通过 `@ai-sdk/mcp` 加载远程 MCP 工具，并只传入当前轮次所需的工具；或者用 `tool()` 封装特定的 [`@lusor/sdk`](/zh/sdks/typescript) 方法，让服务器精确控制工具权限。
+
+两种服务端方案都使用保存在服务器 `LUSOR_API_KEY` 中的工作区 API 密钥进行认证（从密钥管理器或未纳入版本控制的服务器环境加载，绝不要放在浏览器代码、shell 历史记录或仓库配置中）。如果你的应用运行按用户划分的 OAuth 流程，`@ai-sdk/mcp` 的 HTTP 传输还接受可选的 `authProvider`。
+
+## 前置条件
+
+- Node.js 22 或更高版本（如果仅使用 `@lusor/sdk`，Node.js 18.17+ 即可）。
+- 从 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 获取 Lusor 工作区 API 密钥，在服务器环境中设置为 `LUSOR_API_KEY`，并在 **Phones** 下至少连接一台手机。
+- 在服务器上配置一个 Vercel AI SDK 模型提供商，用于模型驱动的轮次。下面两个示例都使用 `@ai-sdk/openai`，配合 `OPENAI_API_KEY` 和可选的 `OPENAI_MODEL` 环境变量（默认 `gpt-4o-mini`）。你可以替换为任何其他 Vercel AI SDK 提供商包或网关模型 id。
+
+安装依赖包：
+
+```bash
+npm install ai @ai-sdk/mcp @ai-sdk/openai @lusor/sdk zod
+```
+
+从密钥管理器或排除在版本控制之外的服务器 `.env` 文件加载 `LUSOR_API_KEY`（运行 `generateText` 步骤时还需加载 `OPENAI_API_KEY`）。
+
+## 方案 1：加载 Lusor 的 MCP 工具（`@ai-sdk/mcp`）
+
+`createMCPClient` 通过 Streamable HTTP 连接，并将 Lusor 的 27 个 MCP 工具及其 schema 转换为 AI SDK 工具。先执行一次确定性的只读检查（`lusor.tools()` 和 `lusor.callTool({ name: "lusor_list_phones", arguments: {} })`），验证认证并列出手机，不产生模型费用或 Lusor 额度消耗。设置 `OPENAI_API_KEY` 后，可选的 `generateText` 步骤只接收 `lusor_list_phones`，因此模型只有列表权限，无法调用会修改状态或产生费用的手机工具。未设置 `OPENAI_API_KEY` 时，脚本不发起模型调用，也不需要模型提供商密钥：
+
+```ts agent.ts
+import { createMCPClient, MCPClientError } from "@ai-sdk/mcp";
+import { openai } from "@ai-sdk/openai";
+import { generateText, isStepCount } from "ai";
+
+const apiKey = process.env.LUSOR_API_KEY;
+if (!apiKey) throw new Error("Set LUSOR_API_KEY on the server.");
+
+const lusor = await createMCPClient({
+  transport: {
+    type: "http",
+    url: "https://mcp.lusor.ai/mcp",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    redirect: "error",
+  },
+});
+
+try {
+  // Deterministic first read with no model or Lusor credit charge
+  const tools = await lusor.tools();
+  console.log("Loaded Lusor MCP tools:", Object.keys(tools).length);
+  const listPhonesTool = tools.lusor_list_phones;
+  if (!listPhonesTool) {
+    throw new Error("lusor_list_phones tool was not returned.");
+  }
+  const phones = await lusor.callTool({ name: "lusor_list_phones", arguments: {} });
+  console.log("Phones:", phones.content);
+
+  // Model-driven read-only check once OPENAI_API_KEY is configured
+  if (process.env.OPENAI_API_KEY) {
+    const model = openai(process.env.OPENAI_MODEL ?? "gpt-4o-mini");
+    const { text } = await generateText({
+      model,
+      tools: { lusor_list_phones: listPhonesTool },
+      stopWhen: isStepCount(5),
+      prompt: "List my Lusor phones without opening any app.",
+    });
+    console.log(text);
+  }
+} catch (error) {
+  if (MCPClientError.isInstance(error)) {
+    console.error("MCP error:", error.statusCode, error.message);
+  }
+  throw error;
+} finally {
+  await lusor.close();
+}
+```
+
+预期结果：`Object.keys(tools).length` 输出 `27`，`lusor.callTool` 返回工作区中的手机列表，不打开应用也不消耗额度；设置 `OPENAI_API_KEY` 后，`generateText` 只能调用 `lusor_list_phones` 来汇总该手机列表。只有在你明确允许模型打开应用或执行付费任务时，才从 `tools` 中传入额外工具。务必在 `finally` 块中调用 `await lusor.close()`。
+
+## 方案 2：将 `@lusor/sdk` 封装为类型化工具
+
+当你需要更小、固定的工具集时，直接用 `tool()` 和 `zod` 封装特定的 [`@lusor/sdk`](/zh/sdks/typescript) 方法。此示例先执行一次确定性的零费用 `lusor.devices.list()` 检查。配置 `OPENAI_API_KEY` 后，`generateText` 只接收 `listPhones`，因此模型只有列表权限，无法执行付费任务或设备操作。未设置 `OPENAI_API_KEY` 时，脚本不发起模型调用，也不需要模型提供商密钥：
+
+```ts phone-tools.ts
+import { openai } from "@ai-sdk/openai";
+import { LusorClient } from "@lusor/sdk";
+import { generateText, isStepCount, tool } from "ai";
+import { z } from "zod";
+
+const apiKey = process.env.LUSOR_API_KEY;
+if (!apiKey) throw new Error("Set LUSOR_API_KEY on the server.");
+
+const lusor = new LusorClient({ apiKey });
+
+// Deterministic first read with no model or Lusor credit charge
+const initialPhones = await lusor.devices.list();
+console.log(
+  "Phones:",
+  initialPhones.map((p) => ({ id: p.id, name: p.name, connected: p.connected })),
+);
+
+const listPhones = tool({
+  description: "List the phones in this Lusor workspace and whether each is online",
+  inputSchema: z.object({}),
+  execute: async () =>
+    (await lusor.devices.list()).map((p) => ({
+      id: p.id,
+      name: p.name,
+      connected: p.connected,
+    })),
+});
+
+if (process.env.OPENAI_API_KEY) {
+  const model = openai(process.env.OPENAI_MODEL ?? "gpt-4o-mini");
+  const { text } = await generateText({
+    model,
+    tools: { listPhones },
+    stopWhen: isStepCount(5),
+    prompt: "List my Lusor phones without opening any app.",
+  });
+  console.log(text);
+}
+```
+
+预期结果：`initialPhones` 输出每台手机的 `id`、`name` 和 `connected` 状态，不产生额度或模型费用。配置 `OPENAI_API_KEY` 后，`generateText` 只能调用 `listPhones`，并输出相同的汇总结果。
+
+只有在你希望模型对手机执行操作时，才添加会修改状态或产生费用的 SDK 工具，例如 `lusor.agent()` 或 `lusor.scrape()`。有关 `device` 指定和 `maxCredits` 上限，请参阅 [TypeScript SDK](/zh/sdks/typescript)。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| `MCPClientError`，状态码为 `401` 或 `403` | `LUSOR_API_KEY` 缺失、已撤销，或未通过 `Authorization: Bearer ...` 发送 | 确认服务器上已设置 `LUSOR_API_KEY`，且在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 下有效。 |
+| 添加 `lusor.agent()` 或 `lusor.scrape()` 时出现 `400 device_required` | 工作区中有多台手机，且省略了 `device` | 从 `await lusor.devices.list()` 读取手机 id，并在 SDK 调用中传入 `device`。 |
+| 脚本结束后服务器进程仍未退出 | MCP 客户端会话未关闭 | 确保在 `finally` 块中执行 `await lusor.close()`。 |
+| 密钥泄露到客户端打包产物 | `LUSOR_API_KEY` 被导入到浏览器代码中 | 只在服务器路由、服务器操作或后端脚本中运行 `@ai-sdk/mcp` 和 `@lusor/sdk`。 |
+
+请参阅 [TypeScript SDK](/zh/sdks/typescript)、[连接 AI 应用](/zh/connect) 和 [安全与人工审批](/zh/core/safety-and-human-approvals)。

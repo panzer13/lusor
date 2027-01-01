@@ -319,7 +319,7 @@ After reporting the user's first verified phone screen read, ask once whether th
 - [Pipedream](https://docs.lusor.ai/connect/pipedream.md): Pipedream Workflows went offline December 4, 2026 and was deprecated December 17, 2026. Migration reference for moving Lusor @lusor/sdk and REST steps to n8n, Make, Activepieces, or direct @lusor/sdk.
 - [PydanticAI](https://docs.lusor.ai/connect/pydantic-ai.md): Connect PydanticAI agents to Lusor over Streamable HTTP MCP with MCPToolset (v2) or MCPServerStreamableHTTP (v1), or wrap Lusor /v1 endpoints as typed Python tools.
 - [Vercel AI SDK](https://docs.lusor.ai/connect/vercel-ai-sdk.md): Connect the Vercel AI SDK to Lusor's MCP server with @ai-sdk/mcp, or wrap @lusor/sdk calls as typed tools.
-- [Zapier](https://docs.lusor.ai/connect/zapier.md): Connect Zapier to Lusor within Zapier's 30-second step timeout using signed outbound webhooks, API + Delay polling, extended-runtime Code steps, or MCP Client (Beta).
+- [Zapier](https://docs.lusor.ai/connect/zapier.md): Connect Zapier to Lusor with the native Lusor Zapier app (Private Beta) or within Zapier's 30-second step timeout using signed outbound webhooks, API + Delay polling, extended-runtime Code steps, or MCP Client (Beta).
 - [Help Center](https://docs.lusor.ai/help/index.md): How to use the Lusor app: set up phones, run your first task, and manage your plan, team and account.
 - [Install the Mac app](https://docs.lusor.ai/help/install-the-mac-app.md): Download Lusor for Mac, sign in, and keep the app up to date.
 - [Your first task](https://docs.lusor.ai/help/your-first-task.md): Create an agent, give it a phone, and send it a task in the Lusor app.

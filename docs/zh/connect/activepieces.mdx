@@ -1,0 +1,157 @@
+---
+title: "Activepieces"
+description: "使用内置的 HTTP、Delay、Code 和 MCP Client 模块，立即将 Activepieces Cloud 或自托管流程连接到 Lusor。"
+---
+
+无需安装任何自定义包，即可在 Activepieces Cloud 和自托管流程中自动化真实的 iPhone 和 Android 应用。使用 Activepieces 内置的 **HTTP**、**Delay**、**Code** 和 **MCP Client** 模块，调用所有 Lusor `/v1` 端点以及全部 27 个 API 密钥 MCP 工具。
+
+<Note>
+Activepieces 的公共模块目录或 npm 上尚未发布专用的 Lusor 模块。目前请使用 Activepieces 内置的 **HTTP**、**Delay**、**Code** 和 **MCP Client** 模块；它们在 Activepieces Cloud 和自托管部署上均可使用。
+</Note>
+
+## 前提条件
+
+- **Activepieces Cloud** 或**自托管的 Activepieces** 实例。
+- **Lusor 工作区 API 密钥。** 在 [Lusor 应用](https://app.lusor.ai) 的 **Settings** 下进入 **API Keys** 创建密钥。密钥以 `lusor_` 开头，且仅显示一次。参见 [身份验证](/zh/authentication)。
+- **已连接的手机。** 配对您自己的 iPhone 或 Android 手机，或在 **Phones** 下添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)。单手机工作区在省略 `device` 时会使用其唯一的手机。当工作区有多部手机时，请从 `GET /v1/devices` 或 `lusor_list_phones` 读取其 id，并包含 `device`（REST）或 `phone_id`（MCP）。
+
+## 方案 1：内置 HTTP 和 Delay 模块（`/v1` REST API）
+
+同步路由（`GET /v1/devices`、`POST /v1/map`）会立即返回 HTTP `200`。异步任务启动（`POST /v1/scrape`、已启用工作区上的 `POST /v1/search`、`POST /v1/agent`、`POST /v1/crawl` 和 `POST /v1/interact`）会返回 HTTP `202` 以及任务 `id`。
+
+### 1. 启动一次任务（`HTTP > Send HTTP request`）
+
+1. 将 **HTTP > Send HTTP request** 添加到流程中。
+2. 将 **Method** 设为 `POST`，**URL** 设为 `https://api.lusor.ai/v1/scrape`（或 `/v1/agent`、`/v1/search`、`/v1/crawl`、`/v1/interact`）。
+3. 添加 **Headers**：
+   - `X-Api-Key`：您的 `lusor_...` 工作区 API 密钥
+   - `Content-Type`：`application/json`
+4. 将 **Body Type** 设为 `JSON`。下面的示例路径 `app://settings/general/about` 会在英文 iPhone 上打开 Settings。字面量 `app://` 路径与该手机平台和语言下可见的屏幕标题匹配，因此在 Android 或其他语言环境下请替换为可见路径（例如 Android Settings 显示 "About phone" 时使用 `app://settings/about-phone`）。
+
+```json
+{
+  "url": "app://settings/general/about",
+  "formats": ["markdown"]
+}
+```
+
+当工作区有多部手机时，请包含 `"device": "<phone-id>"`。步骤 1 返回 HTTP `202` 以及 `body.id`。
+
+### 2. 使用 `Delay For` 暂停并读取 `GET` 状态
+
+1. 添加 **Delay > Delay For**（例如抓取任务等待 `10` 秒，或 agent 运行等待 `30` 到 `60` 秒）。
+2. 添加第二个 **HTTP > Send HTTP request** 步骤：
+   - **Method**：`GET`
+   - **URL**：`https://api.lusor.ai/v1/scrape/{{step_1.body.id}}`（映射步骤 1 的 `body.id` 输出）
+   - **Headers**：`X-Api-Key: <your-lusor-api-key>`
+
+| 启动请求 | 对应的状态路由 | 运行中状态 | 完成后的输出字段 |
+| --- | --- | --- | --- |
+| `POST /v1/scrape` | `GET /v1/scrape/{id}` | `processing` | `markdown`、`json`、`screenshot`、`screenshots`、`metadata` |
+| `POST /v1/search`（已启用工作区） | `GET /v1/search/{id}` | `processing` | `videos`、`recordingUrl`、`warning`、`metadata` |
+| `POST /v1/agent` | `GET /v1/agent/{id}` | `processing`（可能暂停于 `awaiting_human`） | `data`、`recordingUrl`、`creditsUsed`、`metadata` |
+| `POST /v1/crawl` | `GET /v1/crawl/{id}` | `scraping` | `data`、`completed`、`total`、`creditsUsed` |
+| `POST /v1/interact` | `GET /v1/interact/{id}` | `processing`（可能暂停于 `awaiting_human`） | `output`、`data`（带 `formats`）、`recordingUrl`、`error` |
+
+3. 添加 **Router** 步骤，根据 `status` 分支（`completed`、`failed`、`cancelled`、`awaiting_human`，或仍为 `processing` / `scraping`）。轮询时切勿循环回到 `POST` 步骤。
+
+如果 `GET /v1/scrape/{id}`、`GET /v1/search/{id}` 或 `GET /v1/agent/{id}` 返回 HTTP `503` `result_unavailable`，请将其视为终止性读取错误，并在启动另一次运行前检查该任务。
+
+## 方案 2：内置 MCP Client 模块（Streamable HTTP）
+
+Activepieces 内置了 **MCP Client** 模块（`Call Tool`），可在没有 LLM 决定运行哪个工具的情况下确定性地调用外部 MCP 服务器。
+
+1. 将 **MCP Client** 模块添加到流程中，并选择 **Call Tool**。
+2. 创建新的 **MCP Client** 连接：
+   - **Transport**：`Streamable HTTP`
+   - **Server URL**：`https://mcp.lusor.ai/mcp`
+   - **Authentication**：`Bearer Token`，使用您的 `lusor_...` 工作区 API 密钥（发送 `Authorization: Bearer <key>`，可暴露全部 **27 个工具**；远程 MCP 上的 OAuth 连接暴露 **20 个工具**）。
+3. 选择 **Tool**：`lusor_list_phones`，输入为空（`{}`），然后测试该步骤。您也可以调用 `lusor_check_connection` 进行只读就绪检查。两者均不消耗 Lusor 积分。
+4. 为 `lusor_scrape`、`lusor_map`、`lusor_interact` 或 `lusor_agent` 添加更多 **MCP Client > Call Tool** 步骤。
+
+<Note>
+远程 MCP `lusor_agent` 接受 `max_duration_seconds`（仅运行时上限），不接受 REST 的 `maxCredits`。当需要 `maxCredits` 支出上限时，请使用方案 1 或方案 3（`POST /v1/agent`）。Cloud Phone 购买（`lusor_add_phone`）和移除（`lusor_remove_phone`）需要预览确认，擦除（`lusor_wipe_phone`）需要输入确切的手机名称。
+</Note>
+
+## 方案 3：在 Code 模块中进行有界轮询和从 0 开始的 interact
+
+当您希望在单个步骤内进行有界多次轮询等待或多轮 `/v1/interact` 调用时，请使用 Activepieces 的 TypeScript **Code** 模块。将 Lusor API 密钥作为步骤输入传入，切勿记录或返回它。
+
+```ts
+export const code = async (inputs: { apiKey: string; url?: string }) => {
+  const headers = {
+    "X-Api-Key": inputs.apiKey,
+    "Content-Type": "application/json",
+  };
+
+  const startRes = await fetch("https://api.lusor.ai/v1/scrape", {
+    method: "POST",
+    headers,
+    redirect: "manual",
+    body: JSON.stringify({
+      // English-language iPhone Settings path; substitute visible path on Android or other languages
+      url: inputs.url || "app://settings/general/about",
+      formats: ["markdown"],
+    }),
+  });
+
+  if (!startRes.ok) {
+    throw new Error(`Lusor start failed: HTTP ${startRes.status}`);
+  }
+
+  const { id } = (await startRes.json()) as { id: string };
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const pollRes = await fetch(`https://api.lusor.ai/v1/scrape/${encodeURIComponent(id)}`, {
+      method: "GET",
+      headers: { "X-Api-Key": inputs.apiKey },
+      redirect: "manual",
+    });
+    if (pollRes.status === 503) {
+      return { id, status: "result_unavailable" };
+    }
+    const doc = (await pollRes.json()) as { status: string; markdown?: string; error?: string };
+    if (doc.status !== "processing") {
+      return { id, status: doc.status, markdown: doc.markdown ?? null, error: doc.error ?? null };
+    }
+  }
+
+  return { id, status: "processing" };
+};
+```
+
+对于 `POST /v1/interact` 的 `direct` 操作，仅使用从 0 开始的寻址：
+
+- 来自 `state` 操作的代际快照引用：`{"type": "tap", "ref": "e0", "seq": 1}` 和 `{"type": "fill", "ref": "e0", "seq": 1, "text": "Wi-Fi"}`。
+- 从 0 开始的声明式选择器：`{"type": "tap", "text": "Search", "index": 0}`。
+- 坐标：`{"type": "tap", "x": 200, "y": 400}`。
+
+不支持旧版从 1 开始的裸 `index` 定位。在 `fetch` 调用中始终保留 `redirect: "manual"`，以确保 `X-Api-Key` 不会跟随跨源重定向。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| 在 Activepieces 目录中找不到 Lusor 模块 | 独立的 Lusor 模块尚未发布到 npm 或 Activepieces 模块目录 | 按上文所示使用内置的 **HTTP**、**Delay**、**Code** 和 **MCP Client** 模块。 |
+| `401 unauthenticated` 或 `invalid_api_key` | REST 与 MCP 的认证头用错，或密钥已被撤销 | 在 `https://api.lusor.ai/v1/*` 上发送 `X-Api-Key: <key>`，在 `https://mcp.lusor.ai/mcp` 上发送 `Authorization: Bearer <key>`。 |
+| `400 device_required` 或 `unknown_device` | 工作区有多部手机但未提供 `device` | 先调用 `GET /v1/devices` 或 `lusor_list_phones`，并传入有效的手机 id。 |
+| `409 device_paused` | 目标手机已暂停，不会将任务排队 | 在 Lusor 应用中恢复该手机，或通过 `PATCH /v1/devices/{deviceId}` 发送 `{"paused": false}`。 |
+| `/v1/search` 上的 `400 unsupported_format` | 此工作区未启用托管视频搜索 | 确认已启用托管视频搜索，并发送 `"format": "video"`，同时将 `app` 设为 `tiktok`、`instagram` 或 `youtube`。 |
+| 重复运行或额外消耗积分 | 流程在轮询时重新触发了 `POST` | 将 `POST` 保持在循环之外，仅按 `id` 轮询对应的 `GET` 状态路由。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="身份验证" icon="key" href="/zh/authentication">
+    创建工作区 API 密钥，并查看请求头和工作区作用域规则。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    将应用屏幕读取为 Markdown、经页面校验的 JSON 字段和截图。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在真实手机上运行多轮 prompt、code 或从 0 开始的 direct 操作。
+  </Card>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看 Lusor MCP 服务器上的全部 20 个 OAuth 工具和 27 个 API 密钥工具。
+  </Card>
+</CardGroup>

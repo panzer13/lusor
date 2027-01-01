@@ -1,0 +1,61 @@
+---
+title: "代理（Lusor Internet）"
+sidebarTitle: "代理"
+description: "Scrape、Interact、Crawl 和 Agent 都使用所选手机自身的互联网连接。请在手机上设置连接，而不是在请求上设置。"
+---
+
+Scrape 在手机上运行，该手机上的应用通过手机自身的连接访问互联网。Scrape 没有按请求设置的 `proxy` 字段。要改变 Scrape 流量的出口，请更改其运行所在手机的连接，或使用 `device` 将 Scrape 发送到另一台手机。Interact、Crawl 和 Agent 也是如此。
+
+本页介绍 Lusor Phones，即 Lusor 运营的云手机。你自己的 iPhone 或 Android 手机使用其自身的 Wi-Fi 或移动数据。
+
+## 连接类型
+
+一台 Lusor Phone 同一时间处于以下三种连接之一：
+
+| 连接 | 流量出口 | 适用场景 |
+| --- | --- | --- |
+| 轮换 Lusor Internet | 你所选国家/地区的共享住宅线路，家庭或移动网络。IP 按你设定的计划或在你要求时更换。 | 大多数抓取场景。可随时将出口切换到其他国家、州、城市或网络提供商。 |
+| Persistent IP | 固定不变的静态 IP，位于一个国家。每台 Lusor Phone 都包含一个。 | 需要每次使用相同 IP 的应用，例如你保持登录状态的账号。 |
+| 自带代理 | 你自己保存在 Lusor 应用中的代理。 | 通过你已付费的网络出口。其流量不消耗你的 Lusor Internet 数据。你的 App 套餐必须包含自带代理功能。 |
+
+## 使用 API 密钥可以做什么
+
+| 任务 | 调用 |
+| --- | --- |
+| 查看手机的流量出口 | `GET …/devices/{deviceId}/internet-location` |
+| 移动轮换手机的出口 | `PUT …/devices/{deviceId}/internet-location`，传入 `country`，可选传入 `network`、`state`、`city` 和 `asn` |
+| 从手机本身检查其公网 IP | `POST …/devices/{deviceId}/internet-location/check` |
+| 立即为轮换手机分配新 IP | `POST …/devices/{deviceId}/internet-location/rotate` |
+| 设置轮换手机更换 IP 的频率 | `PUT …/devices/{deviceId}/internet-location/rotation` |
+| 将手机切换到其静态 IP，或取消 | `POST` 或 `DELETE …/devices/{deviceId}/static-ip` |
+| 添加使用你自己代理的手机 | `POST …/devices/deploy/preview`，传入 `internetConnection: "byop"` 和 `byopProxyId` 会报价且不添加任何内容。使用 `POST …/devices/deploy` 和 `{ "previewId": "…" }` 确认报价以添加手机。 |
+
+保存、更改和移除你自己代理的地址和凭据在 [Lusor 应用](https://app.lusor.ai) 中完成。将现有手机切换到你自己代理的操作也在那里完成。[Lusor Internet](/zh/phones/internet-and-static-ip) 包含所有调用及其字段和错误。
+
+## 从其他国家抓取
+
+先移动手机的出口，再进行抓取。在 TypeScript SDK 中，手机句柄承载 Internet 调用：
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const phone = lusor.device(deviceId);
+await phone.setInternetLocation({ country: "de" });
+const doc = await lusor.scrape("app://settings/general/about", { device: deviceId });
+console.log(doc.markdown);
+```
+
+更改会给手机分配新 IP，其 GPS 位置也会随之变化，除非你自行设置。同时固定 `city` 和 `asn` 的更改可能导致手机无法上网：如果 60 秒内没有出现出口，位置仍会被保存，响应中会带有 `warning.code: "no_exit"`。请选择其他城市、清除 `asn`，或返回可用的位置。处于静态 IP 的手机将以 `409 persistent_ip_active` 拒绝该更改。请先取消其静态 IP。
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="Lusor Internet" icon="globe" href="/zh/phones/internet-and-static-ip">
+    Lusor Phone 的所有 Internet 调用，包含字段和错误。
+  </Card>
+  <Card title="位置和时区" icon="location-dot" href="/zh/phones/location-and-timezone">
+    设置手机的 GPS 位置和时区。
+  </Card>
+</CardGroup>

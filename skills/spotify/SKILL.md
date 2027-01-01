@@ -1,6 +1,6 @@
 ---
 name: spotify
-description: Open the Spotify music app on Android and iPhone to find and play music and podcasts. Use when the task involves searching for a song, artist, album, playlist or podcast, playing or pausing it, or reading the library, and to handle the start screen Spotify shows when no one is signed in.
+description: Open the Spotify music app on Android and iPhone to find and play music and podcasts. Use when the task involves searching for a song, artist, album, playlist or podcast, playing or pausing it, reading the library, handling the signed-out start screen, or following an explicitly requested Android free sign-up.
 keywords: [spotify, music, song, artist, album, playlist, podcast, play, pause, library, search spotify]
 platform: [android, ios]
 app_package: com.spotify.music
@@ -12,10 +12,11 @@ bundle_id: com.spotify.client
 ## Opening
 - Open it with `phone_open({app: "com.spotify.music"})` on Android or `phone_open({app: "com.spotify.client"})` on iPhone.
 
-## Signed out, there is no way in
+## Signed out and explicit sign-up
 When no one is signed in, Spotify opens on a start screen on both Android and iPhone, with the Spotify logo, "Millions of songs. Free on Spotify." and only two buttons: a green "Sign up free" button and an outlined "Log in" button. There is no browse or guest option.
-- If the task needs Spotify and you see this screen, stop and ask the person to sign in.
-- Never tap "Sign up free", create an account, or type an email or password yourself.
+- For any ordinary task such as searching, playing, or reading the library, stop and ask the person to sign in. Never tap "Sign up free" or "Log in", create an account, or enter an email, password, code, or birth date.
+- Only when the task explicitly asks to sign up for a free Spotify account on Android, follow [references/sign-in-and-guest-gates.md](references/sign-in-and-guest-gates.md) for the step sequence, password handling, date-of-birth picker rules, onboarding defaults, and stop rules.
+- On the birth-date screen during an explicit sign-up, default to an age from 24 to 28 years old inclusive as of the run date unless the task overrides it with an exact birth date or custom age range. Verify all three centered wheels before tapping "Next".
 
 ## Signed in
 - The bottom bar holds Home, Search and Your Library. Pick tabs by label, not position.
@@ -34,7 +35,7 @@ When no one is signed in, Spotify opens on a start screen on both Android and iP
 - An ad between songs on the free plan: wait for it to end. Never tap the ad's link.
 
 ## Reference guides
-- [references/sign-in-and-guest-gates.md](references/sign-in-and-guest-gates.md): the signed-out start screen on Android and iPhone and what to do there.
+- [references/sign-in-and-guest-gates.md](references/sign-in-and-guest-gates.md): the signed-out start screen on Android and iPhone, the explicit Android free sign-up flow, password handling, date-of-birth defaults and picker operation, and onboarding completion rules.
 
 ## Before reporting
 Report the exact title and artist as the screen shows them, and say whether playback is playing or paused.

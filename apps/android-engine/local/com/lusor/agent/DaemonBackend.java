@@ -96,9 +96,9 @@ interface DaemonBackend {
 
     DaemonJson.RawJson capture(CaptureOpts opts) throws Exception;
 
-    Map<String, Object> tap(float x, float y, Long count, Long intervalMs, Long holdMs) throws Exception;
+    Map<String, Object> tap(float x, float y, Long count, Long intervalMs, Long holdMs, boolean humanize) throws Exception;
 
-    void swipe(float x1, float y1, float x2, float y2, long durationMs) throws Exception;
+    void swipe(float x1, float y1, float x2, float y2, long durationMs, boolean humanize) throws Exception;
 
     SwipeCatchOutcome swipeCatch(float x1, float y1, float x2, float y2, long durationMs,
             double catchAfterMs, double catchHoldMs, double catchBackPx) throws Exception;
@@ -107,7 +107,7 @@ interface DaemonBackend {
 
     void key(int keyCode) throws Exception;
 
-    TypeOutcome type(String text, boolean secret) throws Exception;
+    TypeOutcome type(String text, boolean secret, boolean humanize) throws Exception;
 
     void clear() throws Exception;
 

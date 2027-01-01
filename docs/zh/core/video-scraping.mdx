@@ -1,0 +1,134 @@
+---
+title: "视频抓取"
+description: "使用 --formats video 在你自己的手机上观看并转写短视频，并了解本地运行与 Lusor Cloud 的差异。"
+---
+
+`lusor-ai` CLI 可以在单台本地 Android 手机或 iPhone 上观看短视频（`app://tiktok`、`app://instagram/reels`、`app://youtube/shorts` 或其他 `app://` 信息流地址），使用你自己的视觉模型提取结构化字段，并使用你自己的 Whisper 兼容转写器转写音频。本地视频抓取无需 Lusor 账号，也不消耗 Lusor 额度。
+
+## 本地单手机与 Lusor Cloud 对比
+
+| 能力 | 本地 CLI（`npx lusor-ai`，不带 `--cloud`） | 云端 CLI（`npx lusor-ai --cloud`） | REST API 与 MCP（Lusor Cloud） |
+| --- | --- | --- | --- |
+| 带 `video` 的 `scrape` | 在单台手机上使用 `--formats video` 时支持。观看当前视频，检测到循环时提前停止，否则遵循 `--max-seconds`（4 到 60 秒，默认 15 秒）。 | 不接受。`--cloud` 只发送 `markdown` 和 `screenshot`，并在本地以 `unsupported_format` 拒绝 `--formats video`。 | 在已启用的工作区中，通过 `POST /v1/scrape` 和 MCP `lusor_scrape` 支持，且 `formats: ["video"]` 或 `[{ "type": "video", ... }]` 必须单独使用。观看一个视频。其他工作区会收到 `unsupported_format`。 |
+| 带 `video` 的 `crawl` | 在单台手机上使用 `--formats video` 时支持。最多观看 `--limit` 个视频，每个视频后向上滑动。 | 不接受。`--cloud` 只发送 `markdown`，并在本地以 `unsupported_format` 拒绝 `--formats video`。 | 在已启用的工作区中，通过 `POST /v1/crawl`（`scrapeOptions.formats: ["video"]` 或 `[{ "type": "video", ... }]` 单独使用）和 MCP `lusor_crawl` 支持。最多观看 `limit` 个视频。其他工作区会收到 `unsupported_format`。 |
+| 带 `video` 的 `interact` | 在单台手机上使用 `--formats video` 时支持。观看该轮结束时屏幕上的视频，不滑动。 | 不接受。`--cloud` 只发送 `markdown` 和 `screenshot`，并在本地以 `unsupported_format` 拒绝 `--formats video`。 | 在已启用的工作区中，通过 `POST /v1/interact`、`POST /v1/interact/{id}` 和 MCP `lusor_interact` 支持，且某一轮中 `formats: ["video"]` 或 `[{ "type": "video", ... }]` 必须单独使用。观看该轮结束时屏幕上的视频。其他工作区会收到 `unsupported_format`。 |
+| 视频应用关键词 `search` | 本地不可用（以 `unsupported_option` 拒绝）。 | 在已启用的工作区中运行 `npx lusor-ai search "<query>" --cloud --app <tiktok\|instagram\|youtube>`。其他工作区会收到 `unsupported_format`。 | 在已启用的工作区中，通过 `POST /v1/search` 和 MCP `lusor_search` 支持。其他工作区会收到 `unsupported_format`。 |
+| 录制与片段 | 可选 `--record` 会在你的机器上保存本地 MP4 片段（`video-clips/`）和 `steps.json`。不会上传任何内容到 Lusor。 | `--record` 仅适用于本地运行。云端运行在 Lusor Cloud 上录制。 | 通过 `/v1/sessions/{id}/recording`、`/replay` 和 WebRTC Live View 提供托管视频回放。 |
+| 分析流水线 | 单手机 BYOK。提取静帧（默认 4 帧）和可选的 16 kHz 单声道 M4A 音频，发送到你的 OpenAI 兼容视觉和转写端点。检测到循环时提前停止（播放条重置或音频重复）；否则遵循 `--max-seconds`。不进行 OCR 轨道读取、评论读取或多手机扩展。 | 在 `search --cloud` 时于工作区手机上运行。 | 在已启用的工作区中，使用托管手机集群进行实时视频抓取、爬取、轮次结束读取和关键词搜索。 |
+
+## 前置条件
+
+- **运行时和 `ffmpeg`。** Node.js 22.19+ 或 Bun，以及位于 `PATH` 中的 `ffmpeg`。
+- **已连接的本地手机。**
+  - **Android：** `PATH` 中有 `adb`，并通过 Wi-Fi（`adb connect` 或无线调试）、USB `adb` 或 Android 模拟器连接 Android 手机。Android 片段通过 `adb screenrecord` 录制，仅包含视频（`hasAudio: false`）。
+  - **iPhone：** 通过隔离隧道（`--wda-url`，例如加密的 CoreDevice 隧道或 SSH 回环转发）、USB `iproxy` 或 iOS 模拟器运行 Lusor WebDriverAgent runner（`apps/ios-wda`）。对于 USB 或 SSH 转发，请在单独的终端中转发端口 `8100`、`9300`（Broadcast 视频）、`9301`（Broadcast 音频）和 `9302`（截图流）。共享 Wi-Fi 局域网绑定会被拒绝。
+- **你自己的视觉模型密钥。** 设置 `OPENAI_API_KEY`（使用 `gpt-4o-mini`），或设置下面全部三个 `LUSOR_VIDEO_READER_*` 变量，以使用任何接受图像的 OpenAI 兼容 `/chat/completions` 端点。`--model` 不会选择视频视觉模型。
+- **可选的转写器密钥。** 设置 `OPENAI_API_KEY` 或 `LUSOR_VIDEO_TRANSCRIBER_API_KEY`，以使用任何 OpenAI 兼容 `/audio/transcriptions` 端点（默认 `whisper-1`）。没有转写器密钥时，`transcript` 为 `null`，`warning` 会说明如何配置。
+
+### 环境变量
+
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `LUSOR_VIDEO_READER_BASE_URL` | `https://api.openai.com/v1` | 用于带图像输入的 `/chat/completions` 的 OpenAI 兼容基础 URL |
+| `LUSOR_VIDEO_READER_API_KEY` | `OPENAI_API_KEY` | 视觉模型的 Bearer 令牌 |
+| `LUSOR_VIDEO_READER_MODEL` | `gpt-4o-mini`（使用自定义基础 URL 时必填） | 视觉模型名称 |
+| `LUSOR_VIDEO_TRANSCRIBER_BASE_URL` | `https://api.openai.com/v1` | 用于 `/audio/transcriptions` 的 OpenAI 兼容基础 URL |
+| `LUSOR_VIDEO_TRANSCRIBER_API_KEY` | `OPENAI_API_KEY` | 语音转写的 Bearer 令牌 |
+| `LUSOR_VIDEO_TRANSCRIBER_MODEL` | `whisper-1` | 转写模型名称 |
+| `LUSOR_VIDEO_TRANSCRIBER_LANGUAGE` | 未设置 | 作为 `language` 传入的可选语言提示 |
+
+## 首次检查与可运行示例
+
+在录制片段之前，先确认 `ffmpeg` 和本地手机已就绪：
+
+```bash
+ffmpeg -version | head -n 1
+npx lusor-ai devices
+```
+
+预期结果：`ffmpeg` 打印其版本行，`npx lusor-ai devices` 为你的手机打印一个非空 JSON 数组。
+
+从密钥管理器或未纳入版本控制的 `.env` 文件将 `OPENAI_API_KEY`（或上面的 `LUSOR_VIDEO_READER_*` 变量）加载到环境中，而不是把密钥粘贴到 shell 历史记录中，然后运行三种本地视频模式中的任意一种：
+
+<CodeGroup>
+
+```bash 抓取一个视频
+npx lusor-ai scrape app://tiktok \
+  --formats video \
+  --max-seconds 10 \
+  --prompt "Which product is shown?"
+```
+
+```bash 爬取信息流
+npx lusor-ai crawl app://tiktok \
+  --formats video \
+  --limit 5 \
+  --max-seconds 15 \
+  --prompt "Summarize the main takeaway." \
+  --record
+```
+
+```bash 交互后检查
+npx lusor-ai interact app://tiktok \
+  --direct '{"type":"state"}' \
+  --formats video \
+  --max-seconds 10 \
+  --video-prompt "Which product is shown?"
+```
+
+</CodeGroup>
+
+适用于全部三个命令的规则：
+
+- `video` 必须是 `--formats` 中唯一的格式（与 `markdown` 或 `screenshot` 组合会被拒绝）。
+- `scrape` 和 `crawl` 会打开应用上次停留的位置，不会点击信息流标签页。对于 `app://instagram/reels` 或 `app://youtube/shorts`，请先在手机上打开 Reels 或 Shorts 标签页。
+- `crawl --formats video` 接受 `--limit`（1 或更大，默认 `10`）、`--max-seconds`（`4` 到 `60`，默认 `15`）、`--prompt`（最多 2,000 个字符）和 `--record`。它会拒绝 `--max-depth`、`--read` 和 `--model`。
+- `interact --formats video` 使用 `--video-prompt`（因为 `--prompt` 是该轮的任务），并观看该轮结束时屏幕上的内容，不滑动。
+- 在 TypeScript 中通过 `apps/agent-service` 的 `runLocal` 传入 `{ type: "video", prompt, schema, stopWhen, includeTranscript }`。`schema` 填充 `extracted`，`stopWhen` 在匹配时于下一次滑动前停止爬取，`includeTranscript: false` 会跳过将音频发送给转写器。
+
+## 音频采集与 `--record`
+
+- **iPhone 音频。** 在通过 `--wda-url` 或 `LUSOR_WDA_URL` 连接的 iPhone 上，当 ReplayKit Broadcast 启动且应用播放声音时，片段会在端口 `9300` 采集 H.264 视频，并在端口 `9301` 采集 48 kHz AAC 应用音频。Broadcast 每次运行启动一次（其系统选择器只显示一次）。如果 Broadcast 未启动，Lusor 会回退到端口 `9302` 的截图流，该流仅包含视频。`LUSOR_WDA_VIDEO_PORT`、`LUSOR_WDA_AUDIO_PORT` 和 `LUSOR_WDA_SCREENSHOT_VIDEO_PORT` 可覆盖本地端口号。
+- **Android 视频。** Android 使用 `adb screenrecord` 录制每个片段，仅包含视频（`hasAudio: false`）。
+- **保存的文件。** 静帧（每个片段默认 4 帧）保存在 `<artifacts>/sessions/<session id>/video-frames/` 下。添加 `--record` 还会将每个片段保存在 `video-clips/` 下，添加 `clipPath`，并写入 `steps.json`。不会上传任何内容到 Lusor，但你配置的视觉和转写端点会收到你发送的帧和音频。
+
+## 输出字段
+
+视频 `scrape` 返回 `markdown`、`videos`（一个条目）、`warning` 和 `metadata`（`videosRead`、`videoSecondsWatched`）。视频 `crawl` 在 `data` 中为每个视频返回一个文档，并在顶层返回 `videoSecondsWatched`。`videos` 中的每个条目包含：
+
+| 字段 | 含义 |
+| --- | --- |
+| `handle`、`displayName` | 可见的 `@handle`（未显示时为 `null`）和创作者显示名称 |
+| `caption`、`likes`、`comments`、`audioTitle` | 从片段帧读取的标题文本、互动计数和声音标题 |
+| `scenes`、`onScreenText` | 简短场景摘要和可见叠加文本 |
+| `frames` | 保存在 `video-frames/` 下的 PNG 帧路径和 `timestampSeconds` |
+| `hasAudio`、`transcript`、`transcriptChunks` | 片段是否有音频，以及 Whisper 转写（仅视频或未配置时为 `null`） |
+| `answer`、`match`、`extracted` | `--prompt` / `--video-prompt` 的答案和布尔匹配结果，以及 `runLocal` 收到 `schema` 时的 `extracted` |
+| `clipPath`、`startMs`、`endMs` | 保存的 MP4 片段路径（仅在使用 `--record` 时）和从运行开始计算的片段时间戳 |
+
+## 常见故障与恢复
+
+| 症状或错误 | 原因 | 修复 |
+| --- | --- | --- |
+| `video_reader_unconfigured` | 既未设置 `OPENAI_API_KEY`，也未设置 `LUSOR_VIDEO_READER_*` | 在环境中设置 `OPENAI_API_KEY`，或设置 `LUSOR_VIDEO_READER_BASE_URL`、`LUSOR_VIDEO_READER_API_KEY` 和 `LUSOR_VIDEO_READER_MODEL`。 |
+| 找不到 `ffmpeg` | `PATH` 中缺少 `ffmpeg` | 安装 `ffmpeg`（例如 `brew install ffmpeg` 或 `apt install ffmpeg`），并验证 `ffmpeg -version`。 |
+| `transcript` 为 `null` | Android 片段仅包含视频、未设置转写器密钥，或 iPhone ReplayKit 音频未到达 | 在 iPhone 上，确认端口 `9301` 已转发、Broadcast 已启动且应用正在播放声音；在环境中设置 `OPENAI_API_KEY` 或 `LUSOR_VIDEO_TRANSCRIBER_API_KEY`。 |
+| 在 `scrape`、`crawl` 或 `interact` 上使用 `--cloud` 时出现 `unsupported_format` | 带 `--cloud` 的 CLI 不会为 `scrape`、`crawl` 或 `interact` 发送 `--formats video` | 去掉 `--cloud` 以进行本地单手机视频抓取。在已启用的工作区中，直接调用 `POST /v1/scrape`、`POST /v1/crawl`、`POST /v1/interact` 或对应的 MCP 工具，或运行 `npx lusor-ai search "<query>" --cloud --app tiktok`。 |
+| REST API、MCP 或 `search --cloud` 返回 `unsupported_format` | 此工作区未启用托管视频操作，或 `video` 与其他格式组合使用 | 不带 `--cloud` 运行本地单手机 `scrape`、`crawl` 或 `interact`，或在已启用的工作区中仅发送 `video` 作为唯一格式。 |
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="本地 CLI" icon="terminal" href="/zh/core/local-cli">
+    Android 和 iPhone 上 npx lusor-ai 的完整命令参考。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    将单个应用页面读取为 Markdown、JSON、截图或视频。
+  </Card>
+  <Card title="Crawl" icon="layer-group" href="/zh/core/crawl">
+    在本地或已启用的 Lusor Cloud 工作区中遍历列表行或爬取信息流视频。
+  </Card>
+  <Card title="录制与回放" icon="film" href="/zh/agents/recordings-and-replay">
+    配置本地 --record 的 iPhone 流端口和云端会话回放。
+  </Card>
+</CardGroup>

@@ -1,0 +1,162 @@
+---
+title: "Kits 与 App Skills"
+description: "为编码代理和真实 Android 与 iOS 工作流安装 Lusor App Skills 和可运行的 MIT Kits。"
+---
+
+Lusor 将 [`github.com/lusor-ai/lusor`](https://github.com/lusor-ai/lusor) 中的移动自动化知识拆分为两个 MIT 许可的层级：
+
+- **App Skills（`skills/`）。** 采用 [Agent Skills](https://agentskills.io) 格式的紧凑型单应用导航手册，教会代理控件位于何处、哪些路径有效，以及在一个应用中应避开哪些陷阱。
+- **Lusor Kits（`kits/`）。** 可运行、以结果为导向的任务，将可安装的 `SKILL.md` 与类型化的 `@lusor/sdk` 运行器（`run.ts`）、JSON Schema（`output.schema.json`）、声明的 `capabilities` 和暂停门控，以及经过验证的真实手机输出（`sample-output.json`）配对。
+
+## 安装到你的编码代理
+
+使用一条命令将所有 Lusor Kits 和 App Skills 安装到 Claude Code、Codex、Cursor、Gemini CLI、Cline、Windsurf、Kiro、Pi 或其他 Agent Skills 客户端：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+若要从独立的 [`lusor-ai/skills`](https://github.com/lusor-ai/skills) 目录中选择核心 MCP 与工作流技能、App Skills 和可运行的 Kits，请运行：
+
+```bash
+npx skills add lusor-ai/skills
+```
+
+在 [browseapps.sh](https://browseapps.sh/) 浏览经过验证的应用技能。
+
+Lusor 的手机代理会自动加载 `skills/` 中 `platform` front matter 与本次运行的手机（`android` 或 `ios`）匹配的维护技能。草稿和社区技能从 `skills-unverified/` 开始，在真实手机上经过审查和验证之前不会自动加载。
+
+## 已验证的韩国应用技能
+
+八个韩国本土应用技能位于 `skills/` 中，并列于 [browseapps.sh](https://browseapps.sh/) ：
+
+- **实时韩文 Hangul 搜索流程（6 个应用）。** `naver`、`naver-map`、`kakaomap`、`coupang`、`olive-young` 和 `catchtable`。真实手机 Android 检查验证了每个应用在未登录状态下的韩文 Hangul 搜索和结果读取。
+- **未登录设置与登录界面检查（2 个应用）。** `baemin`（通过阻塞性地址门控的访客引导）和 `kakaotalk`（首次运行的设备设置和登录选项，不进行登录）。这两个技能都会在输入个人信息、发送消息或下单之前停止。
+- **`skills-unverified/` 中的未验证草稿。** `korail` 保留在 `skills-unverified/korail/SKILL.md` 中，作为未验证的只读时刻表、路线、票价和座位可用性查询草稿，在真实手机上验证之前不会自动加载。
+
+从 [`lusor-ai/skills`](https://github.com/lusor-ai/skills) 安装任意单个已验证的韩国技能：
+
+```bash
+npx skills add lusor-ai/skills --skill naver
+npx skills add lusor-ai/skills --skill naver-map
+npx skills add lusor-ai/skills --skill kakaomap
+npx skills add lusor-ai/skills --skill coupang
+npx skills add lusor-ai/skills --skill olive-young
+npx skills add lusor-ai/skills --skill catchtable
+npx skills add lusor-ai/skills --skill baemin
+npx skills add lusor-ai/skills --skill kakaotalk
+```
+
+## 可用的 Kits
+
+| Kit | 能力 | 暂停门控 | 返回内容 |
+| --- | --- | --- | --- |
+| [`mobile-qa-checkout`](https://github.com/lusor-ai/lusor/tree/main/kits/mobile-qa-checkout) | `read`、`act` | 在 Checkout Overview 处停止，`finishTapped: false`，除非 `ALLOW_FINISH=true` | 行项目、商品小计、税费、订单总计、`finishVisible` 和 `finishTapped` |
+| [`amazon-price-compare`](https://github.com/lusor-ai/lusor/tree/main/kits/amazon-price-compare) | `read` | 只读购物流程；除非被要求，否则绝不加入购物车或下单（可选的 `LUSOR_EXIT_COUNTRY` 设置手机出口国家） | Buy Box 价格、标价、评分、评论数，以及排序后的全新和二手报价 |
+| [`airbnb-stay-finder`](https://github.com/lusor-ai/lusor/tree/main/kits/airbnb-stay-finder) | `read` | 只读；除非被要求，否则绝不预订、保存到心愿单或联系房东 | 低于 `MAX_NIGHTLY_USD` 的排序住宿，区分显示的多晚总价与每晚价格 |
+| [`tiktok-video-research`](https://github.com/lusor-ai/lusor/tree/main/kits/tiktok-video-research) | `read` | 只读；跳过赞助帖子、LIVE 和 Shop 卡片；除非被要求，否则绝不点赞、评论或关注 | 创作者显示名称、文案、互动计数、赞助标记和结构化要点 |
+| [`authenticated-purchase`](https://github.com/lusor-ai/lusor/tree/main/kits/authenticated-purchase) | `read`、`act`、`transact` | 在下单前提供提示引导的 `awaiting_human` 检查点。运行器要求一个严格的原始 JSON `checkout_approval` 对象（以 USD 计价，无重复键），根据 `MAX_TOTAL_USD` 检查 `totalUsd`，对识别出的格式错误或超出上限的结账尝试默认拒绝，仅在人类明确 `approve` 后批准（提示引导，并非硬性运行时保证），并对普通非结账问题提示人类，但不授予订单批准。Vault `secrets` 会以类型化方式写入手机，不会进入模型提示 | 收据摘要、商品价格、税费、总计、`approvalGatePassed`、`secretExposedToModel` 和录制引用 |
+
+## 运行 Kit
+
+### 前提条件
+
+- Node.js 18.17 或更高版本（Kits 面向 `@lusor/sdk` 2.1.0）。
+- 来自 [Lusor 应用](https://app.lusor.ai) 中 **API keys** 的 Lusor 工作区 API 密钥（`LUSOR_API_KEY`）。
+- 工作区中 **Phones** 下已连接的手机（你自己配对的 iPhone 或 Android，或 Lusor Cloud Phone）。当工作区有多部手机时，请导出 `LUSOR_DEVICE_ID`。
+- 对于 `authenticated-purchase`，请先在 Lusor **Vault** 中保存登录信息，并在 `VAULT_SECRETS` 中传入其 `<slug>.<field>` 引用。
+
+### 在手机上运行前先在本地验证
+
+克隆仓库，并在任意 Kit 文件夹中运行无害的 `typecheck` 检查，以验证依赖项和 TypeScript 类型，而无需调用 API 或接触手机：
+
+```bash
+git clone https://github.com/lusor-ai/lusor.git
+cd lusor/kits/mobile-qa-checkout
+npm install
+npm run typecheck
+```
+
+预期结果：`tsc --noEmit` 以 `0` 退出且无错误。
+
+### 执行 Kit
+
+从密钥管理器或未跟踪的 `.env` 文件将 `LUSOR_API_KEY` 加载到环境中（避免将字面密钥粘贴到 shell 命令或已提交的文件中），然后运行 Swag Labs 结账 QA Kit（它使用确定性的 `phone.snapshot()` 和 `{ ref, seq }` 点击，并带有 `StaleRefError` 恢复；如果出现意外界面，则回退到 AI 代理提示轮次）：
+
+```bash
+npm start
+```
+
+预期结果：运行器根据 `output.schema.json` 验证输出，并将 JSON 打印到 stdout，同时在点击 `FINISH` 之前停止：
+
+```json
+{
+  "status": "passed_to_overview",
+  "app": "com.swaglabsmobileapp",
+  "items": [
+    { "name": "Sauce Labs Backpack", "unitPriceUsd": 29.99, "quantity": 1 },
+    { "name": "Sauce Labs Bike Light", "unitPriceUsd": 9.99, "quantity": 1 }
+  ],
+  "itemTotalUsd": 39.98,
+  "taxUsd": 3.2,
+  "totalUsd": 43.18,
+  "finishVisible": true,
+  "finishTapped": false,
+  "fallbackUsed": false
+}
+```
+
+### 不使用 Lusor Cloud 在本地运行
+
+你还可以使用 `npx lusor-ai`，并在环境中加载 `OPENAI_API_KEY`（例如来自密钥管理器或未跟踪的 `.env` 文件），在你自己的 Android 手机（通过 Wi-Fi `adb connect`、USB `adb` 或 Android Emulator）或 iPhone（通过隔离隧道 WDA、USB `iproxy` 或 iOS Simulator）上运行移动视频研究：
+
+```bash
+npx lusor-ai crawl app://tiktok --formats video --limit 5 \
+  --prompt "Find startup marketing videos and extract creator display name, caption, engagement counts, and 4 structured takeaways."
+```
+
+参见 [本地 CLI](/zh/core/local-cli) 和 [视频抓取](/zh/core/video-scraping)。
+
+## App Skill 结构
+
+`skills/<app>/` 下的每个技能都遵循紧凑的布局：
+
+```text
+skills/<app>/
+├── SKILL.md            # Required instructions with YAML front matter
+├── verification.json   # Optional real-phone verification record
+└── references/         # Optional flat .md files for longer flows (no subfolders)
+```
+
+`SKILL.md` 在 YAML front matter 中声明 `name`、`description`、`keywords`、`platform`（`android`、`ios` 或 `[android, ios]`），以及 `app_package` 或 `bundle_id`。让技能专注于导航和合法的应用控件：
+
+- 通过可见标签和角色描述控件，而不是屏幕坐标。
+- 在购买、预订、下单、发消息、发布或删除之前保留先询问再操作的规则。
+- 不要包含个人数据、凭据、账户名称，或安全与 CAPTCHA 绕过方法。
+- 在技能 Markdown 中避免使用 em dash、en dash 和双连字符。
+
+## 常见故障与恢复
+
+| 症状或错误 | 原因 | 修复 |
+| --- | --- | --- |
+| `No connected phone found` | API 密钥的工作区中没有在线手机，或 `LUSOR_DEVICE_ID` 不匹配 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **Phones** 下连接手机，或运行 `npx lusor-ai devices --cloud` 复制准确的手机 id。 |
+| `authenticated-purchase` 上出现 `422 unknown_secret` | `VAULT_SECRETS` 中的某个 `<slug>.<field>` 条目未保存在工作区 Vault 中 | 在 Lusor 应用的 **Vault** 下保存该项，并使用 `GET /v1/workspaces/{workspaceId}/vault` 确认准确名称。 |
+| `authenticated-purchase` 自动拒绝结账 | 识别出的结账 `hitl_requested` 提示不是有效的原始 JSON `checkout_approval` 对象（以 USD 计价）（例如包含散文、markdown 围栏、重复、缺失或意外键，或非 USD 货币），或 `totalUsd` 超过 `MAX_TOTAL_USD` | 检查 stderr 原因，确认结账提示符合严格的原始 JSON `checkout_approval` 格式（以 USD 计价），如有需要调整 `MAX_TOTAL_USD`，然后重新运行。 |
+| `mobile-qa-checkout` 中出现 `StaleRefError` | 在 `phone.snapshot()` 和 `phone.tap()` 之间界面发生了变化 | 运行器会自动重新读取 `phone.snapshot()`，如果界面出现偏差，则在同一会话中回退到代理轮次。 |
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="安全与人工批准" icon="shield-halved" href="/zh/core/safety-and-human-approvals">
+    了解 Vault 密钥、支出上限和 awaiting_human 门控如何保护运行。
+  </Card>
+  <Card title="本地 CLI" icon="terminal" href="/zh/core/local-cli">
+    无需云账户，在你自己的手机上本地运行 Lusor。
+  </Card>
+  <Card title="基于 Pi 构建" icon="microchip" href="/zh/core/built-on-pi">
+    了解 Lusor 如何加载按平台筛选的技能并运行 phone.* 代码。
+  </Card>
+  <Card title="面向 AI 代理的文档" icon="robot" href="/zh/connect/for-agents">
+    让编码代理指向 llms.txt、OpenAPI 规范和 Lusor 技能。
+  </Card>
+</CardGroup>

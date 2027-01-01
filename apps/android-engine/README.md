@@ -61,12 +61,12 @@ The JSON smoke report includes the device serial, model, and visible screen labe
 | `display` | none | Prints logical display width and height, or returns `"ok": false` if unavailable |
 | `clock` | none | Prints device epoch time, local timestamp, timezone, and UTC offset |
 | `capture` | none | Captures the current structured accessibility UI tree as JSON, including interactive overlay and IME windows |
-| `tap` | `x y [hold_ms]` | Injects a tap or long press at non-negative coordinates (`hold_ms` integer `300` to `3000`) |
-| `swipe` | `x1 y1 x2 y2 [duration_ms]` | Injects a plain swipe (`duration_ms` integer `1` to `5000`, default `300`) |
+| `tap` | `[--humanize] x y [hold_ms]` | Injects a tap or long press at non-negative coordinates (`hold_ms` integer `300` to `3000`; `--humanize` uses jittered coordinates and natural hold timing and cannot combine with `hold_ms`) |
+| `swipe` | `[--humanize] x1 y1 x2 y2 [duration_ms]` | Injects a swipe (`duration_ms` integer `1` to `5000`, default `300`; `--humanize` follows a curved eased path) |
 | `swipe-catch` | `x1 y1 x2 y2 [duration_ms [after_ms [hold_ms [back_px]]]]` | Injects a guarded flick followed by a catch that stops list glide (`duration_ms` integer `1` to `5000`, default `300`) |
 | `held-drag` | `x1 y1 x2 y2 [duration_ms [hold_ms]]` | Injects a drag that holds stationary before lift (`duration_ms` integer `1` to `5000`, default `300`; `hold_ms` clamped to `150` to `500`) |
 | `key` | `code\|back\|home\|recents\|enter\|del` | Injects an Android key event (`code` integer `0` to `1000`) |
-| `type` | `text` | Types text into the focused field (max `4096` characters) |
+| `type` | `[--humanize] text` | Types text into the focused field (max `4096` characters, or `750` with `--humanize`) |
 | `clear` | none | Clears text in the focused field |
 | `serve-stdin` | none | Reads one JSON request per line (`{"op": "..."}`, max `65536` characters per line) and writes one JSON reply per line until EOF or `{"op": "quit"}` |
 | `serve`, `--serve` | `[--socket <name>\|--stdio] [--idle-secs <N>] [--client-timeout-ms <N>]` | Runs a warm resident daemon over an Android abstract Unix socket (`LocalServerSocket`, default `lusor-local-engine`) or stdio NDJSON (`--stdio`) |
@@ -105,10 +105,10 @@ Each line is a strict JSON object (at most `65536` characters) with optional `id
 {"id": "1", "op": "ping"}
 {"id": "2", "op": "version"}
 {"id": "3", "op": "snapshot", "args": {"ime_window": true}}
-{"id": "4", "op": "tap", "args": {"x": 540, "y": 1200}}
+{"id": "4", "op": "tap", "args": {"x": 540, "y": 1200, "humanize": false}}
 {"id": "5", "op": "longTap", "args": {"x": 540, "y": 1200, "duration_ms": 600}}
-{"id": "6", "op": "type", "args": {"text": "hello", "clear": false}}
-{"id": "7", "op": "swipe", "args": {"x1": 540, "y1": 1800, "x2": 540, "y2": 500, "duration_ms": 300}}
+{"id": "6", "op": "type", "args": {"text": "hello", "clear": false, "humanize": false}}
+{"id": "7", "op": "swipe", "args": {"x1": 540, "y1": 1800, "x2": 540, "y2": 500, "duration_ms": 300, "humanize": false}}
 {"id": "8", "op": "swipe_catch", "args": {"x1": 540, "y1": 1800, "x2": 540, "y2": 500}}
 {"id": "9", "op": "held_drag", "args": {"x1": 540, "y1": 1800, "x2": 540, "y2": 500, "hold_ms": 200}}
 {"id": "10", "op": "press", "args": {"key": "back"}}
@@ -147,7 +147,8 @@ Each request line must be a single strict JSON object with a string `op` field a
 
 Parameter bounds and reply details:
 
-- **Tap gestures.** `count` accepts integers `1` to `10`, `interval_ms` accepts integers `40` to `500` (default `120`), and `hold_ms` accepts integers `300` to `3000`. `hold_ms` cannot be combined with `count > 1`.
+- **Tap gestures.** `count` accepts integers `1` to `10`, `interval_ms` accepts integers `40` to `500` (default `120`), and `hold_ms` accepts integers `300` to `3000`. `hold_ms` cannot be combined with `count > 1`. Optional boolean `humanize` (default `false`) applies coordinate jitter and 45 to 110 ms hold timing, and cannot be combined with `count > 1` or `hold_ms`.
+- **Humanized motion (`humanize`).** `version` advertises `"humanize": true` and includes `"humanize"` in `capabilities`. `tap`, `swipe`, and `type` accept optional boolean `humanize` (default `false`) in daemon mode and `serve-stdin`, and `--humanize` on the CLI. Humanized swipes follow a curved eased path with variable touch contact. Humanized typing adds per-key timing within a 6000 ms budget and accepts up to `750` characters.
 - **Guarded flick-catch (`swipe_catch`).** Optional `catch_after_ms` clamps to `0` to `300` (default `150`), `catch_hold_ms` clamps to `100` to `300` (default `150`), and `catch_back_px` defaults to `0`. Replies include `skip_reason` (`null` when the catch ran, or a reason such as `end_on_toggle`, `end_on_control`, `end_on_overlay`, `end_outside_list`, `end_not_readable`, or `no_room` when the catch was skipped to avoid pressing a control or open keyboard).
 - **Text entry (`type`).** `text` must be a JSON string (at most `4096` characters). Android's virtual keyboard key map only injects characters that map directly to key events; supplementary characters (such as emoji) and unmappable characters are rejected before any key event is sent. If the input system rejects or fails an event mid-string, `type` stops injecting, releases any pressed keys, returns `"ok": false` with `injected` and `expected` counts, and never echoes the text.
 

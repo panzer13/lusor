@@ -1,0 +1,57 @@
+---
+title: "身份验证"
+description: "使用工作区 API 密钥对每个请求进行身份验证。"
+---
+
+除 `GET /v1/health` 外，每个 `/v1` 端点都需要 API 密钥。
+
+## 创建密钥
+
+1. 打开 [Lusor 应用](https://app.lusor.ai) ，前往 **Settings → API Keys**。
+2. 创建一个密钥，并为其指定一个便于日后识别的名称。
+3. 复制该密钥。它以 `lusor_` 开头，且**仅显示一次**。Lusor 不会以可再次显示的形式存储它。
+
+工作区管理员和成员登录 Lusor 应用后可以创建和撤销密钥。查看者可以看到密钥列表，但无法创建或撤销密钥。API 密钥本身无法创建或撤销密钥。
+
+## 发送密钥
+
+使用以下任一请求头均可，二者等效：
+
+<CodeGroup>
+
+```bash X-Api-Key
+curl https://api.lusor.ai/v1/devices \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```bash Authorization
+curl https://api.lusor.ai/v1/devices \
+  -H "Authorization: Bearer $LUSOR_API_KEY"
+```
+
+</CodeGroup>
+
+## 密钥归属于单个工作区
+
+每个密钥都绑定到其创建时所在的工作区：
+
+- 接受可选 `workspaceId`（查询参数或请求体）的端点，在省略该参数时使用密钥所属的工作区。
+- 路径中包含 `{workspaceId}` 的端点需要提供你的工作区 ID。可从任意 agent 的 `workspaceId` 字段读取（`GET /v1/agents`）。
+- 请求中指定其他工作区时返回 `404`，与资源不存在时的响应相同。
+
+## 妥善保管密钥
+
+- 从你的服务器调用 API，切勿从浏览器或你发布的移动应用中调用。任何持有该密钥的人都可以操作你工作区中的手机。
+- 将密钥存储在密钥管理器或环境变量中，不要提交到源代码管理。
+- 一旦密钥不再需要或可能已泄露，立即在 **Settings → API Keys** 中撤销它。
+
+## 错误
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `401` | `unauthenticated` | 未发送密钥。 |
+| `401` | `invalid_api_key` | 密钥错误、已撤销或未绑定到工作区。 |
+| `404` | `not_found` | 资源不存在或属于其他工作区。 |
+| `429` | `rate_limit_exceeded` | 请求过多。等待 `Retry-After` 响应头中指定的秒数后重试。参见[速率限制](/zh/billing/rate-limits)。 |
+
+其他所有错误码请参见[错误](/zh/billing/errors)。

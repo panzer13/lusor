@@ -1,0 +1,130 @@
+---
+title: "Lindy"
+description: "通过 Integrations 将 Lusor 的远程 Streamable HTTP MCP 服务器连接到 Lindy，以读取并操作真实的 iPhone 和 Android 应用。"
+---
+
+通过 Lindy 托管的 MCP 服务器流程，将 Lusor 连接到 `https://mcp.lusor.ai/mcp`，让 Lindy 的智能体和例程能够读取移动应用界面，并在真实的 iPhone、Android 手机或 Lusor Cloud Phone 上执行任务。
+
+```
+https://mcp.lusor.ai/mcp
+```
+
+Lindy 只能连接提供公开 HTTPS Streamable HTTP 端点的托管 MCP 服务器（不支持本地 MCP 服务器）。连接时，Lindy 会读取服务器的工具目录，为每个其 schema 支持的工具创建一个操作，并默认开启受支持的工具。连接后，你可以在 **Actions** 下查看并缩小已启用的操作范围。
+
+## 前提条件
+
+- **Lindy 工作区。** 需要访问 **Integrations** 以连接 MCP 服务器。
+- **Lusor 账户。** 在 [app.lusor.ai](https://app.lusor.ai) 免费注册（免费版包含每月额度，使用你自己的手机，超额默认关闭）。选择 OAuth 登录（Lusor 服务器上提供 20 个工具），或在 **API keys** 下创建工作区 API 密钥（Lusor 服务器上提供 27 个工具）。
+- **已连接的手机（首次检查时可省略）。** 即使未配对任何手机，你也可以验证连接并调用 `lusor_list_phones` 和 `lusor_check_connection`，且不会扣除任何 Lusor 额度（Lindy 额度由 Lindy 单独计费）。准备好运行应用工作流后，可通过 [Lusor Launcher](/zh/help/connect-your-android) 配对 Android 12 或更高版本的手机；通过 [Lusor AI](/zh/help/install-the-iphone-app) 在 Wi-Fi 下配对 iOS 27+ 的 iPhone（无需电脑）；通过 **Lusor AI** 加一次性的 Chrome 或 Edge USB 配对来配对 iOS 26（iOS 26.4+）的 iPhone（无需 Mac 或 Xcode）；通过 [Lusor for Mac](/zh/help/connect-your-iphone) 配对 iOS 17 至 25 的 iPhone；或添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)。
+
+## 在 Lindy 中连接 Lusor MCP
+
+按照 Lindy 的 [Connect an MCP server to Lindy](https://docs.lindy.ai/integrations/mcp) 流程操作：
+
+<Steps>
+  <Step title="在 Lindy 中打开 MCP 对话框">
+    前往 Lindy 的 **Integrations**，选择 **MCP server**（或点击 **+ Add** 并选择 **MCP**；**Integration** 用于内置连接器）。
+  </Step>
+  <Step title="输入 Lusor 的 MCP 链接和显示名称">
+    在 **Connect MCP server** 中，将 `https://mcp.lusor.ai/mcp` 粘贴到 **MCP link**（或 **Server URL**），并将 **Display name** 设为 `Lusor`。
+
+    ```text
+    https://mcp.lusor.ai/mcp
+    ```
+  </Step>
+  <Step title="选择 OAuth 或 Bearer API 密钥">
+    选择一种身份验证方式：
+
+    - **OAuth 登录（Lusor MCP 上 20 个工具）：** 将 **Advanced** 留空，选择 **Connect**，然后按照 Lusor 浏览器登录提示选择你的工作区。
+    - **API 密钥（Lusor MCP 上 27 个工具）：** 打开 **Advanced**，使用 **Send as** 选择 **Authorization bearer token**，并粘贴你在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 中获取的 Lusor 工作区 API 密钥。不要将 Lusor API 密钥作为查询参数传递。选择 **Connect**。
+
+    ```text Header format sent by Lindy's Authorization bearer token option
+    Authorization: Bearer <your-lusor-api-key>
+    ```
+  </Step>
+  <Step title="配置 Availability、Guardrails 和 Actions">
+    从 **Integrations** 打开 **Lusor**，查看三个设置卡片：
+
+    - **Availability：** 初始为 **Only you**。仅当团队成员和共享例程应使用同一个 Lusor 工作区连接时，才切换为 **Your workspace**。
+    - **Guardrails：** 按用户个人设置。如果希望 Lindy 在调用手机工具前先确认，选择 **Ask for approval**；对于无人值守的例程，选择 **Always allow**。
+    - **Actions：** Lindy 会列出它根据 Lusor 目录构建的工具，所有受支持的操作初始均为开启状态。点击 **Disable all**，然后只开启你的 Lindy 需要的操作（例如 `lusor_list_phones`、`lusor_check_connection`、`lusor_scrape`、`lusor_agent` 和 `lusor_agent_status`），以保持工具选择聚焦。
+  </Step>
+  <Step title="通过零额度的只读检查进行验证">
+    在打开任何应用之前，先向 Lindy 发送一条测试消息：
+
+    ```text Connection check prompt
+    Using Lusor, call lusor_list_phones and lusor_check_connection without opening any app, and list each phone's id, platform, online state, and status.
+    ```
+
+    **预期结果。** Lindy 会返回你工作区中的手机；如果尚未配对手机，则返回空列表并附上配对步骤，且不扣除任何 Lusor 额度。
+  </Step>
+</Steps>
+
+## 运行屏幕读取或有界的 Lindy 例程
+
+当工作区中有一台在线且空闲的手机就绪后，先验证单屏读取：
+
+```text Single-screen read prompt
+Using Lusor, call lusor_scrape on app://settings/general/about (an English-language iPhone Settings path; substitute the visible path on Android or other languages) with formats ["markdown"] on phone_id "<your-phone-id>".
+```
+
+对于多步骤例程，使用 `max_duration_seconds` 限制运行时长，并轮询同一个任务 `id`，而不是重新启动：
+
+```text Bounded Lindy routine instructions
+1. Call lusor_list_phones first. Use only the explicit online and idle phone_id you chose. Do not add or buy a phone.
+2. Call lusor_agent once with phone_id, prompt, optional JSON schema, and max_duration_seconds set to 120 (runtime limit only, not a credit cap; paid runs use Lusor credits).
+3. While status is active, call lusor_agent_status with the same task id and wait_seconds 50. Never call lusor_agent again for the same task.
+4. If status is awaiting_human, stop and notify the user to enter passwords or verification codes inside the Lusor app, never in Lindy chat or lusor_agent_reply.
+```
+
+## 工具访问与安全
+
+- **Lusor MCP 约定与 Lindy 可用操作。** Lusor 的 MCP 服务器在 OAuth 登录时发布 20 个工具，在 API 密钥身份验证时发布 27 个工具（即这 20 个工具加上另外 7 个用于 Cloud Phone 生命周期、目录应用安装和 `/v1` API 调用的工具）。Lindy 会同时显示 Lusor 报告的工具数量和 Lindy 支持其 schema 的工具数量；所有受支持的工具在 **Actions** 下初始均为启用状态，直到你将其关闭。
+- **按用户设置的 Guardrails 与工作区共享。** 只有连接所有者才能将 **Availability** 改为 **Your workspace** 或重新连接凭据。每个用户自行设置其 **Guardrails**（**Ask for approval** 或 **Always allow**）。
+- **运行时长上限与 Lusor 确认。** 远程 MCP 的 `lusor_agent` 接受 `max_duration_seconds`（而非 `maxCredits`）。`lusor_add_phone` 和 `lusor_remove_phone` 需要先确认报价，`lusor_wipe_phone` 需要手机的准确名称，且 Lusor 绝不会输入手机密码或 Face ID 提示。
+
+## 故障排查
+
+| 症状 | 可能原因 | 解决方法 |
+| --- | --- | --- |
+| Lindy 报告的可用工具数量少于 Lusor 服务器的工具数量 | Lindy 只激活其支持 schema 的工具 | 打开 **Integrations > Lusor > Actions**，查看 Lindy 导入了哪些工具，并确认工作流所需的工具已启用。 |
+| 可用工具为零或连接失败 | URL 拼写错误或不支持的查询参数身份验证 | 确认 **MCP link** 完全正确（`https://mcp.lusor.ai/mcp`）。对于 API 密钥，打开 **Advanced** 并以 **Authorization bearer token** 发送密钥，切勿作为查询参数发送。 |
+| 工具调用返回 `401 Unauthorized` | API 密钥被撤销或 OAuth 授权已过期 | 以连接所有者身份在 **Integrations > Lusor** 中重新连接凭据，或在 `app.lusor.ai` 的 **API keys** 下生成新的工作区密钥。 |
+| Lindy 在提示中选错了 Lusor 工具 | 智能体上下文中启用的操作过多 | 打开 **Integrations > Lusor > Actions**，点击 **Disable all**，然后只重新启用该例程所需的特定工具。 |
+
+## 常见问题
+
+### Lindy 是否同时支持 Lusor MCP 的 OAuth 和 API 密钥？
+
+支持。在 **Connect MCP server** 中将 **Advanced** 留空即可使用 Lusor OAuth 登录（Lusor 服务器上 20 个工具），或打开 **Advanced** 并选择 **Authorization bearer token** 并使用你的 Lusor 工作区 API 密钥（Lusor 服务器上 27 个工具）。
+
+### 为什么连接后 Lindy 会显示两个工具数量？
+
+Lindy 会同时显示 `https://mcp.lusor.ai/mcp` 报告的工具数量（OAuth 下 20 个，API 密钥下 27 个）以及 Lindy 能将其 schema 转换为操作的工具数量。受支持的工具在 **Actions** 下初始为启用状态，你可以在那里关闭 Lindy 不需要的任何工具。
+
+### Lindy 能否连接我机器上的 Lusor Local？
+
+不能。Lindy 只能连接可通过公开 HTTPS Streamable HTTP 访问的托管 MCP 服务器。请将 Lindy 指向 `https://mcp.lusor.ai/mcp`，它会驱动你已配对的 iPhone、已配对的 Android 手机或 Lusor Cloud Phone。
+
+### 远程 MCP 的 `lusor_agent` 是否接受 `maxCredits`？
+
+不接受。远程 MCP 的 `lusor_agent` 接受 `max_duration_seconds`，仅用于限制运行时长。额度上限（`maxCredits`）可在直接 REST `POST /v1/agent` 和 SDK 调用中使用。
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 20 个 OAuth 工具、全部 27 个 API 密钥工具以及工作区边界。
+  </Card>
+  <Card title="Agent" icon="robot" href="/zh/core/agent">
+    向 Lusor Agent 传递提示、JSON schema 和运行选项。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在打开的应用界面上运行多轮提示、代码或直接操作。
+  </Card>
+  <Card title="安全与人工审批" icon="shield-check" href="/zh/core/safety-and-human-approvals">
+    查看工作区控制、Vault 密钥和实时视图接管。
+  </Card>
+</CardGroup>
+
+最后更新：2026-12-22

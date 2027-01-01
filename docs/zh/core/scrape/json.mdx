@@ -1,0 +1,85 @@
+---
+title: "将字段提取为 JSON"
+sidebarTitle: "JSON 字段"
+description: "在抓取时发送 JSON Schema，返回其中指定的字段，每个字段都会对照页面进行校验。"
+---
+
+在抓取中添加 `json` 格式，`json` 中就会包含你的 schema 指定的字段，这些字段从页面中读取。模型读取这些值，Lusor 在返回之前会对照页面自身的文本逐一校验。
+
+## 发送 schema
+
+发送一个 JSON Schema，其顶层属性为简单值：`string`、`number`、`integer` 或 `boolean`。
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/scrape \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings/general/about",
+    "formats": [
+      "markdown",
+      {
+        "type": "json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "version": { "type": "string" },
+            "model": { "type": "string" }
+          }
+        }
+      },
+      "screenshot"
+    ]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: [
+    "markdown",
+    {
+      type: "json",
+      schema: {
+        type: "object",
+        properties: {
+          version: { type: "string" },
+          model: { type: "string" },
+        },
+      },
+    },
+    "screenshot",
+  ],
+});
+console.log(doc.json?.version, doc.screenshot);
+```
+
+</CodeGroup>
+
+```json
+{
+  "status": "completed",
+  "markdown": "# About\n- **Name**: iPhone\n…",
+  "json": { "version": "26.1", "model": "iPhone 13 Pro Max" },
+  "screenshot": "https://…",
+  "metadata": { "scrapeId": "3f6c1e0a-…", "url": "app://settings/general/about", "…": "…" },
+  "error": null
+}
+```
+
+## 值的校验方式
+
+每个文本值和数值都会对照页面自身的文本进行校验。页面未显示的值会返回为 `null`，该字段会列在 `metadata.unverified` 中：缺失的值比错误的值更安全。模型无法读取的字段同样为 `null`。布尔值描述的是屏幕状态而非屏幕上的文字，因此不进行校验。
+
+## Schema 限制
+
+schema 的每个叶子节点都是 string、number、integer 或 boolean，位于顶层或嵌套对象和数组内部。数组的项对应页面的行，按顺序每行一项，最多到数组的 `maxItems`（最多 20），每一项都会对照其所在行进行校验。数组的项不能再包含数组。对象和数组在顶层属性之下最多嵌套 4 层，一个 schema 最多请求 100 个值，数组项 schema 中的每个标量字段计一次。超出这些限制、叶子节点为其他类型或没有 `properties` 的 schema 会被拒绝，返回 `400 unsupported_schema`。未通过校验的叶子节点会按其路径列在 `metadata.unverified` 中，例如 `rows[1].value`。
+
+在单屏页面上，字段从文本和截图中读取。当读取多个屏幕时，只使用文本，因此仅以图片形式显示的值无法找到。
+
+对于需要判断的结果，请使用带 schema 的 [Agent](/zh/core/agent)。[结构化输出](/zh/agents/structured-output) 介绍了如何编写 schema。

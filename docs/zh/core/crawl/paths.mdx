@@ -1,0 +1,65 @@
+---
+title: "选择要打开的行"
+description: "爬取能走多远，以及会打开哪些行和标签页：limit、maxDiscoveryDepth、includePaths 和 excludePaths。"
+---
+
+爬取会从起始页开始，一次打开一个行或标签页。以下选项决定它能走多远，以及会打开哪些行。
+
+## 爬取能走多远
+
+| 选项 | 默认值 | 含义 |
+| --- | --- | --- |
+| `limit` | `10` | 最多返回的页面数，包含起始页。可以是 `1` 及以上的任意整数。 |
+| `maxDiscoveryDepth` | `2` | 从起始页出发打开页面的步数，取值为 `0` 到 `2`。一个行或一个标签页算一步。 |
+
+当 `maxDiscoveryDepth: 1` 时，爬取会读取起始页，以及其行和标签页打开的页面。当取值为 `2` 时，还会读取每个标签页的行所打开的页面。行的页面不会再被遍历以查找它自己的行，因此深度 2 只能通过标签页到达。取值为 `0` 时只读取起始页。
+
+在应用自身的地址上，标签页会优先处理，因此较小的 `limit` 仍能返回应用的主要界面。爬取会依次点击每个标签页并读取其页面，然后打开起始页的行，接着在深度 2 时打开每个标签页的行。起始页当前所在的标签页不会被重复读取。
+
+爬取只跟随行和标签页，不跟随其他按钮。
+
+## 使用 includePaths 和 excludePaths 选择行
+
+`includePaths` 和 `excludePaths` 是正则表达式列表。每个表达式都会与行或标签页将要获得的地址路径进行匹配：例如 `app://settings/general/shut-down` 对应的路径是 `/general/shut-down`。匹配可以从路径前 256 个字符中的任意位置开始。
+
+- 匹配 `excludePaths` 中任一模式的行或标签页不会被打开，也不会被返回。
+- 使用 `includePaths` 时，只有匹配其中任一模式的行或标签页才会被打开。
+- 起始页始终会被读取。被排除的标签页也不会再被遍历以查找其行。
+- 被排除的行既不算页面，也不算错误，但它的名称仍可能出现在起始页的 Markdown 中。
+
+<Warning>
+如果不设置 `includePaths` 或 `excludePaths`，爬取会打开每一行，包括点击后会执行操作的行：拨打电话的号码、Shut Down、Sign Out 或支付行。爬取不会根据行的文字来判断其作用。请自行排除这些行。
+</Warning>
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/crawl \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings",
+    "excludePaths": ["general/shut-down", "general/transfer-or-reset.*"]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+await lusor.crawl("app://settings", {
+  excludePaths: ["general/shut-down", "general/transfer-or-reset.*"],
+});
+```
+
+</CodeGroup>
+
+这些模式使用 RE2 语法，不支持环视和反向引用，因此任何模式都不会让爬取卡住。在选定手机之前，如果出现以下情况，请求会以 `400 bad_request` 被拒绝：
+
+- 某个条目不是 RE2 接受的正则表达式；
+- 单个模式超过 256 个字符；
+- 两个列表合计超过 1,024 个字符；
+- 两个列表合计编译后超过 1,000 条 RE2 指令，或其重复次数可能将其扩展到约 64,000 条以上。
+
+同一页面上两个同名的行会获得相同的地址，因此模式会同时排除两者，或都不排除。

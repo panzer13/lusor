@@ -1,0 +1,227 @@
+---
+title: "n8n"
+description: "在自托管 n8n 上安装 n8n-nodes-lusor（操作节点与 Lusor Trigger webhook），或通过 HTTP Request 或基于 Streamable HTTP 的 MCP Client 连接 n8n Cloud。"
+---
+
+通过三种方式将 n8n 工作流和 AI Agent 连接到 Lusor：
+
+- **自托管 n8n**：安装 [`n8n-nodes-lusor`](https://www.npmjs.com/package/n8n-nodes-lusor) （npm 上为 `0.2.0`；零运行时依赖，SLSA v1 来源证明），获得 **Lusor** 操作节点（`usableAsTool: true`，可用于 AI Agent，内置轮询，可选 `callbackUrl`）以及原生 **Lusor Trigger** 签名 webhook 节点。
+- **n8n Cloud 与零安装方案**：使用 n8n 内置的 **HTTP Request** 节点调用 Lusor REST API（`https://api.lusor.ai/v1`）（有界轮询或[签名 webhook](/zh/core/webhooks)），或通过 HTTP Streamable 从 n8n 内置的 **MCP Client** 节点调用 Lusor 的 27 个远程 MCP 工具。
+
+三种方式均使用存储在 n8n 加密凭据库中的工作区 API 密钥进行认证。请勿将 API 密钥写入工作流 JSON、静态请求头字段或表达式字符串中。
+
+## 前置条件
+
+- **自托管 n8n**（用于 `n8n-nodes-lusor` 或内置节点）或 **n8n Cloud**（用于内置的 **HTTP Request**、**Wait**、**If** 和 **MCP Client** 节点）。
+- **Lusor 工作区 API 密钥。** 在 [Lusor 应用](https://app.lusor.ai) 的 **Settings** 下进入 **API Keys** 创建密钥。密钥以 `lusor_` 开头，且仅显示一次。参见[认证](/zh/authentication)。
+- **一台已连接的手机。** 在 **Phones** 下配对您自己的 iPhone 或 Android 手机，或添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)（Cloud Android 或 Cloud iPhone）。单手机工作区在省略 `device` 时会使用其唯一的手机。如果工作区有多台手机，请从 `GET /v1/devices`、Lusor 节点的 **Device: List** 操作或 `lusor_list_phones` 读取手机 id，并在每个任务请求中包含 `device`。
+
+## 方案 1：社区节点（`n8n-nodes-lusor`，自托管 n8n）
+
+<Note>
+`n8n-nodes-lusor`（npm 上为 `0.2.0`，源码位于 [`github.com/lusor-ai/lusor`](https://github.com/lusor-ai/lusor/tree/main/integrations/n8n) ）作为社区节点发布，面向**自托管 n8n**，尚未在 n8n Cloud 中列为 Verified Community Node。在 **n8n Cloud** 或零安装方案中，请使用[方案 2（HTTP Request）](#方案-2-内置-http-request-节点-n8n-cloud-与零安装)配合 [Webhooks](/zh/core/webhooks)，或[方案 3（MCP Client）](#方案-3-内置-mcp-client-节点-http-streamable)。
+</Note>
+
+### 1. 安装 `n8n-nodes-lusor`
+
+1. 在自托管 n8n 实例中，打开 **Settings**，进入 **Community Nodes**，然后选择 **Install**。
+2. 输入 npm 包名：
+
+```text
+n8n-nodes-lusor
+```
+
+3. 确认社区节点提示并选择 **Install**。
+
+`n8n-nodes-lusor` 不包含任何运行时依赖，并使用 n8n 的认证 HTTP 辅助工具。
+
+### 2. 创建 Lusor API 凭据
+
+1. 在 n8n 中打开 **Credentials**，选择 **Add credential**，然后选择 **Lusor API**（`lusorApi`）。
+2. 填写凭据字段：
+   - **API Key**：您在 [app.lusor.ai](https://app.lusor.ai) 的 **Settings** 下进入 **API Keys** 获取的 `lusor_...` 工作区 API 密钥。请求会通过 `X-Api-Key` 请求头发送该密钥。
+   - **Base URL**：默认为 `https://api.lusor.ai`。必须使用 HTTPS，或本地测试时使用回环 HTTP（`http://127.0.0.1` 或 `http://localhost`）。
+3. 保存凭据。n8n 会通过 `GET /v1/me` 测试该凭据。
+
+### 3. 资源与 AI Agent 工具模式
+
+Lusor 节点提供七种资源，异步操作内置 **Wait for Completion** 轮询（禁用 **Wait for Completion** 可立即返回已接受任务的 `id`）：
+
+| 资源 | 操作 | 说明 |
+| --- | --- | --- |
+| **Scrape** | Scrape Page、Get Status | 打开 `app://` 路径（例如英文 iPhone 上的 `app://settings/general/about`）、`app://clipboard`、`app://notifications`，或 Android HTTPS URL，并返回 Markdown、JSON Schema 字段、截图或视频。在 **Additional Fields** 下支持可选的 HTTPS **Callback URL**（`callbackUrl`）。仅当您希望跳过轮询并立即返回已接受任务的 `id` 时，才禁用 **Wait for Completion**。 |
+| **Search** | Search Videos、Get Status | 在已启用的工作区中，于真实移动应用内搜索 TikTok、Instagram 或 YouTube，并返回视频摘要、字幕和转录文本。在 **Additional Fields** 下支持可选的 HTTPS **Callback URL**（`callbackUrl`）。仅当您希望跳过轮询并立即返回已接受任务的 `id` 时，才禁用 **Wait for Completion**。 |
+| **Crawl** | Crawl App、Get Status、Get Errors | 使用深度限制、路径包含/排除过滤器和 `continueFrom` 续传句柄遍历多个屏幕。在 **Additional Fields** 下支持可选的 HTTPS **Callback URL**（`callbackUrl`）。仅当您希望跳过轮询并立即返回已接受任务的 `id` 时，才禁用 **Wait for Completion**。 |
+| **Map** | Map App Screens | 同步列出已知的 `app://` 屏幕地址，无需接触手机。 |
+| **Interact** | Start Turn、Continue Turn、Get State、Stop | 运行 `prompt`、`code` 或 `direct` 轮次，仅支持从 0 开始的寻址方式：快照引用（`e0..eN`，可选 `seq`）、从 0 开始的声明式选择器（`text`、`desc`、`id` 或 `res`，可选 `index`）、视觉描述（扁平 `phone.*` `code` 模式下的 `{ describe }`）以及 `{ x, y }` 坐标。不支持旧版从 1 开始的裸 `index`。**Interact** 不接受 `callbackUrl`，也不会发出运行 webhook。 |
+| **Agent** | Run、Get Status、Stop | 在真实 iPhone 或 Android 手机上运行自主任务，支持可选的 JSON Schema 输出和 `maxCredits` 花费上限。在 **Additional Fields** 下支持可选的 HTTPS **Callback URL**（`callbackUrl`）。仅当您希望跳过轮询并立即返回已接受任务的 `id` 时，才禁用 **Wait for Completion**。 |
+| **Device** | List、Get | 列出工作区手机，或按设备 ID 获取单台手机。 |
+
+由于该节点设置了 `usableAsTool: true`，您可以将 Lusor 直接附加到 n8n **AI Agent** 节点：打开 **AI Agent** 节点，选择 **Add Tool**，选择 **Lusor**，然后附加一个或多个操作（例如 **Scrape**、**Interact** 和 **Agent**）。
+
+### 4. Lusor Trigger（原生签名 webhook 节点）
+
+`n8n-nodes-lusor`（`0.2.0`）包含原生 **Lusor Trigger**（`lusorTrigger`）webhook 节点，在自托管 n8n 工作流激活或停用时自动管理 `/v1/webhooks` 订阅：
+
+- **自动订阅生命周期**：工作流激活时，针对所选 **Run Kinds**（`agent`、`crawl`、`scrape`、`search`）订阅 **Events**（`run.completed`、`run.failed`）；设置变更时刷新或重建订阅；工作流停用时删除订阅。
+- **公网 HTTPS 要求**：您的 n8n 实例必须暴露公网 `https://` 的 `WEBHOOK_URL`。Lusor 会拒绝非 HTTPS 的 webhook 目标。
+- **强制签名验证（不可关闭）**：**Lusor Trigger** 在 JSON 解析前读取原始请求体，并使用 HMAC-SHA256 对 `${timestamp}.${rawBody}` 验证 `lusor-signature`（`v1=<hex>`，在 24 小时密钥轮换重叠期内包含逗号分隔的多个签名）和 `lusor-timestamp`（300 秒内）。缺少原始请求体、缺少签名密钥、签名无效或时间戳过期时，均以 HTTP `401` 失败关闭。签名验证通过后 JSON 格式错误则返回 HTTP `400`。普通的工作流停用会删除 `/v1/webhooks` 订阅并清除缓存的 `seenEventIds`，因此停用再重新激活工作流会创建带有全新签名密钥的新订阅，并重置去重历史。仅当 **Lusor Trigger** 复用已激活的匹配订阅（相同 URL、事件和类型，例如其缓存的签名密钥缺失时）时，才会通过 `POST /v1/webhooks/{id}/rotate-secret` 就地轮换签名密钥（24 小时重叠期），同时保留 `seenEventIds`。
+- **签名请求体去重**：**Lusor Trigger** 严格使用已验证 JSON 请求体的顶层 `id`（`$json.id`）对重试进行去重，绝不使用未签名的 `lusor-event-id` 请求头（`lusor-event-id` 不在 HMAC 输入范围内，HMAC 仅对 `lusor-timestamp` 和原始请求体签名）。已完成的重复投递返回 HTTP `200`（`{ "ok": true, "duplicate": true }`），不会重新触发工作流。在单个 n8n webhook 进程内，同一事件 ID 的重叠进行中投递会返回可重试的 HTTP `503`，以便 Lusor 安全重试。此进行中重叠保护仅存在于进程内存中，在队列模式下无法为多个负载均衡的 n8n webhook 处理器提供跨进程去重。如果首次尝试在记录 `$json.id` 之前失败（例如获取完整结果时抛出异常），节点会清除进行中标记而不记录该 ID，以便 Lusor 的下一次重试能正常处理该事件。去重会在工作流静态数据中为每种触发模式保留一个有界的最近 ID 窗口，最多 `500` 个 ID。
+- **选项（`additionalOptions`）**：
+  - **Fetch Full Result**（`fetchFullResult`）：当 `run.truncated` 为 `true`（负载超过 256 KB）时，使用已验证且在白名单内的 `run.kind`（`agent`、`crawl`、`scrape` 或 `search`）和编码后的 `run.id`，从固定的 `/v1/{kind}/{id}` 路由获取完整状态记录，并将其附加到 `fullResult`（`$json.fullResult`）下。
+  - **Include Test Events**（`includeTestEvents`）：在手动 **Listen for Test Event** 运行期间，合成的 `webhook.test` 投递始终会触发该节点。在已激活的工作流中，除非启用 **Include Test Events**，否则 `webhook.test` 事件会以 HTTP `200`（`{ "ok": true, "ignored": true }`）确认并被忽略。
+  - **Workspace ID**（`workspaceId`）：可选的工作区 UUID，用于可访问多个工作区的 API 密钥。
+
+有关每次运行的 `callbackUrl` 用法、工作区签名密钥初始化（`POST /v1/webhooks/signing-secret/rotate`）、负载截断规则以及通用 HTTP 接收端验证，请参见 [Webhooks](/zh/core/webhooks)。在 **n8n Cloud** 上（无法使用 `Lusor Trigger`），请通过一个验证型 HTTPS 接收端转发 Lusor 回调，该接收端在转发到标准 n8n **Webhook** 节点之前，使用 HMAC-SHA256 针对精确的原始请求体验证 `lusor-timestamp` 和 `lusor-signature`。标准 n8n **Webhook** 节点默认使用 **Authentication: None**，这会使 URL 暴露于未经校验的直接调用，因此请使用仅由您的验证接收端持有的独立凭据来认证下游 **Webhook** 节点（例如使用专用共享密钥的 n8n **Header Auth**），切勿将 **Authentication** 保留为 **None**。
+
+### 5. 入门工作流模板
+
+在 [`github.com/lusor-ai/lusor/tree/main/integrations/n8n/templates`](https://github.com/lusor-ai/lusor/tree/main/integrations/n8n/templates) 提供六个可导入的 JSON 工作流模板：
+
+1. `01-tiktok-instagram-research-to-sheets.json`：搜索 TikTok 和 Instagram 视频，并将规范化后的行追加到 Google Sheets。
+2. `02-mobile-app-price-monitor-to-slack.json`：按小时计划抓取移动端商品页面，使用 JSON Schema 提取数据，并在价格下降时向 Slack 发送告警。
+3. `03-firecrawl-lusor-mobile-enrichment.json`：将 Firecrawl 网页抓取与 Lusor 移动应用抓取及截图相结合。
+4. `04-ai-agent-with-lusor-phone-tools.json`：为 n8n AI Agent 配置 Lusor Scrape、Agent 和 Interact 工具。
+5. `05-multi-screen-app-crawl-to-webhook.json`：映射已知应用屏幕，抓取多个页面，汇总为 Markdown 摘要，并发送到 webhook。
+6. `06-lusor-webhook-trigger-to-slack.json`：通过 **Lusor Trigger** 在签名的 Lusor `run.completed` 和 `run.failed` webhook 上触发，并将完成摘要或失败告警路由到 Slack。
+
+下载模板文件，在自托管 n8n 工作流菜单中选择 **Import from File**，然后指定您已保存的 **Lusor API** 凭据。
+
+## 方案 2：内置 HTTP Request 节点（n8n Cloud 与零安装）
+
+已接受的异步任务启动请求（`POST /v1/scrape`、`POST /v1/search`、`POST /v1/agent`、`POST /v1/crawl` 和 `POST /v1/interact`）会返回 HTTP `202` 及任务 `id`（同步路由如 `POST /v1/map` 和 `POST /v1/interact/{id}/stop` 返回 HTTP `200`，被拒绝的启动请求返回 `4xx`）。保留该 `id`，等待一段有上限的时间间隔，然后读取对应的 `GET` 状态路由，直到 `status` 离开运行中状态。
+
+每部手机一次只运行一个任务，并按手机将额外的 `scrape`、`search`、`agent`、`crawl` 以及地址启动型 `interact` 任务排队，最长 15 分钟（状态为 `processing`，crawl 为 `scraping`），超时后以 `queue_expired` 过期且不计费。已暂停的手机不排队，并返回 `409 device_paused`。
+
+### 1. 保存 Header Auth 凭据
+
+在 n8n 中创建一个可复用的凭据，使你的密钥保持加密，且不会在节点参数中重复出现：
+
+1. 打开一个 **HTTP Request** 节点（或前往 **Credentials**，然后点击 **Add credential**）。
+2. 将 **Authentication** 设为 **Generic Credential Type**，然后将 **Generic Auth Type** 设为 **Header Auth**。
+3. 创建一个新的 **Header Auth** 凭据：
+   - **Name**：`X-Api-Key`
+   - **Value**：你的 `lusor_...` 工作区 API 密钥
+4. 保存该凭据（例如命名为 `Lusor API Key`），并在启动（`POST`）和状态（`GET`）两个 HTTP Request 节点上都选择它。
+
+### 2. 只启动一次任务（`POST`）
+
+每次只对单个条目运行此循环。如果前面的节点输出多个条目，请每个循环只处理一个条目（例如为每个任务使用一个子工作流），以便 `$('Start Scrape').first().json.id` 和轮询节点的 `$runIndex` 跟踪同一个任务。
+
+添加一个名为 `Start Scrape` 的 **HTTP Request** 节点：
+
+- **Method**：`POST`
+- **URL**：`https://api.lusor.ai/v1/scrape`
+- **Authentication**：**Generic Credential Type**，然后 **Header Auth**，然后 `Lusor API Key`
+- **Send Body**：启用，**Body Content Type**：`JSON`，**Specify Body**：`Using JSON`
+
+下面的示例路径 `app://settings/general/about` 会在英文版 iPhone 上打开「设置」。字面量 `app://` 路径与该手机平台和语言下可见的屏幕标题相匹配，因此在 Android 或其他语言环境下，请替换为你手机上可见的路径（例如 Android 设置显示「About phone」时使用 `app://settings/about-phone`）。
+
+```json
+{
+  "url": "app://settings/general/about",
+  "formats": ["markdown"]
+}
+```
+
+当你的工作区有多部手机时，请包含 `"device": "<phone-id>"`。可选：发送 `Idempotency-Key` 请求头（最多 256 个字符），以帮助在保留窗口内对意外的重复 `POST` 启动请求去重。不要假定其具备永久幂等性，也绝不要在轮询期间依赖 `Idempotency-Key` 重新 `POST`。
+
+被接受的 `POST /v1/scrape` 会返回 HTTP `202` 及任务 `id`（在录制且可用时还会返回 `liveViewUrl`）：
+
+```json
+{
+  "id": "3f6c1e0a-...",
+  "liveViewUrl": "https://..."
+}
+```
+
+### 3. 添加有上限的 Wait、GET 和专用 If 循环
+
+每个 `GET` 状态响应都会替换当前条目上的 `$json`，因此不要在 `$json` 上存储循环计数器。相反，将 `Start Scrape` 接入一个单条目循环，从 `Start Scrape` 读取 `id`，并使用专用 **If** 节点的从零开始的 [`$runIndex`](https://docs.n8n.io/code/builtin/n8n-metadata/) 限制重试次数：
+
+1. **Wait 节点**：将 **Resume** 设为 **After Time Interval**，**Amount** 设为 `5`，**Unit** 设为 `Seconds`。
+2. **HTTP Request 节点（`Get Scrape Status`）**：
+   - **Method**：`GET`
+   - **URL**（表达式模式）：`{{ "https://api.lusor.ai/v1/scrape/" + $('Start Scrape').first().json.id }}`
+   - **Authentication**：**Generic Credential Type**，然后 **Header Auth**，然后 `Lusor API Key`
+   - 使用与启动端点匹配的状态路径：
+
+| 启动请求 | 对应的状态路由 | 运行中状态 | 完成后的输出字段 |
+| --- | --- | --- | --- |
+| `POST /v1/scrape` | `GET /v1/scrape/{id}` | `processing` | `markdown`、`json`、`screenshot`、`screenshots`、`metadata` |
+| `POST /v1/search`（视频搜索，已启用的工作区） | `GET /v1/search/{id}` | `processing` | `videos`、`recordingUrl`、`warning`、`metadata` |
+| `POST /v1/agent` | `GET /v1/agent/{id}` | `processing`（可能暂停于 `awaiting_human`） | `data`、`recordingUrl`、`creditsUsed`、`metadata` |
+| `POST /v1/crawl` | `GET /v1/crawl/{id}` | `scraping` | `data`、`completed`、`total`、`creditsUsed` |
+| `POST /v1/interact`（带 `prompt`、`code` 或 `direct`） | `GET /v1/interact/{id}` | `processing`（可能暂停于 `awaiting_human`） | `output`、`data`（带 `formats`）、`recordingUrl`、`error` |
+
+3. **专用 If 节点（`Should Keep Polling`）**：
+   - 仅将此 **If** 节点用于此轮询循环。在表达式模式下检查：
+     - 对于 `/v1/scrape/{id}`、`/v1/search/{id}`、`/v1/agent/{id}` 或 `/v1/interact/{id}`：`{{ $json.status === 'processing' && $runIndex < 23 }}`
+     - 对于 `/v1/crawl/{id}`：`{{ $json.status === 'scraping' && $runIndex < 23 }}`
+   - 由于 `$runIndex` 从 `0` 开始，**true** 分支在第 `0` 到 `22` 次运行时循环回 **Wait**，并在第 `23` 次运行时退出（最多 **24 次状态调用**，并非严格的 2 分钟实际耗时超时，因为请求延迟和手机排队会增加时间）。
+   - **True 分支**：只连接回 **Wait** 节点，绝不连接回 `Start Scrape`。
+   - **False 分支**：连接到基于 `{{ $json.status }}` 的 **Switch** 节点，分别处理 `completed`、`failed`、`cancelled`、`awaiting_human`（针对 `/v1/agent/{id}` 和 `/v1/interact/{id}`）以及轮询耗尽（第 `23` 次运行仍返回 `processing` 或 `scraping`）。
+
+当 `status` 为 `completed` 时，第一个 `completed` 响应携带完整文档（`markdown`、`json`、`screenshot`、`videos` 或 `data`）。当 `status` 为 `failed` 时，读取 `error`（按 `:` 拆分以获取机器码，例如 `step_failed`、`app_not_installed` 或 `queue_expired`），并路由到你的告警或错误分支，不要自动重新运行 `POST`。轮询耗尽时，保留 `$('Start Scrape').first().json.id` 以便后续通过 `GET` 检查，绝不要重新 `POST` 来轮询。
+
+<Note>
+如果 `GET /v1/scrape/{id}`、`GET /v1/search/{id}` 或 `GET /v1/agent/{id}` 返回 HTTP `503` 及 `result_unavailable`，请将其视为该次运行的终止性读取错误，并在启动新任务前检查日志。
+</Note>
+
+## 方案 3：内置 MCP Client 节点（HTTP Streamable）
+
+使用 n8n 内置的 **MCP Client** 节点（`n8n-nodes-langchain.mcpclient`），通过 **HTTP Streamable** 将 Lusor 工具作为工作流步骤调用。
+
+1. 向工作流添加一个 **MCP Client** 节点。
+2. 将 **Server Transport** 设为 **HTTP Streamable**。
+3. 将 **MCP Endpoint URL** 设为：
+
+```text
+https://mcp.lusor.ai/mcp
+```
+
+4. 将 **Authentication** 设为 **Bearer Auth**，并创建一个已保存的 **Bearer Auth** 凭据，将 **Bearer Token** 设为你的 `lusor_...` 工作区 API 密钥。n8n 会发送 `Authorization: Bearer <token>`，从而暴露全部 27 个工作区 API 密钥工具。
+5. 将 **Tool** 设为 `lusor_list_phones`，作为只读的首次检查。
+6. 保持 **Input Mode** 为 **Manual** 且不带参数（或切换到 **JSON** 并传入 `{}`）。
+7. 在 **Options** 下，调高 **Timeout**（以毫秒为单位），然后再调用 `lusor_scrape` 或 `lusor_agent` 等耗时较长的工具。
+
+### 预期的首次检查结果
+
+使用 `{}` 运行 `lusor_list_phones` 会返回结构化的 `phones` 列表（包含每部手机的 id、名称和在线状态）以及一个 `hint` 字段。它不执行任何手机操作，不打开任何应用，也不消耗任何 Lusor 积分。
+
+远程 MCP 工具输入与 REST `/v1` JSON schema 不同：例如，`lusor_agent` 接受 `phone_id`、`prompt`、`schema`、`wait_seconds` 和 `max_duration_seconds`（仅为运行时上限，而非 REST 的 `maxCredits`），而 `lusor_agent_status` 用于检查进度和 `awaiting_human` 问题。在配置参数前，请先在 n8n 中查看每个所选工具的 schema。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 无法在 n8n Cloud 上安装 `n8n-nodes-lusor` | `n8n-nodes-lusor` 发布在 npm 上供自托管 n8n 使用，尚未成为 n8n Cloud 中的 Verified Community Node | 在 n8n Cloud 上使用方案 2（内置 **HTTP Request**）或方案 3（内置 **MCP Client**），或在自托管 n8n 上安装 `n8n-nodes-lusor`。 |
+| **Lusor API** 凭据测试失败（`GET /v1/me`） | API 密钥无效或已撤销，或 Base URL 为非 HTTPS 且不在回环地址上 | 在 **Settings** 下的 **API Keys** 中验证你的 `lusor_...` 密钥，并将 **Base URL** 保持为 `https://api.lusor.ai`（本地测试可使用 `http://127.0.0.1` / `http://localhost`）。 |
+| `401 unauthenticated` 或 `invalid_api_key` | 凭据请求头缺失、已撤销或名称错误 | 验证你的 **Lusor API** 或 **Header Auth** 凭据使用 `X-Api-Key`，或你的 **Bearer Auth** 凭据持有有效的 `lusor_...` 工作区密钥。 |
+| `400 device_required`、`no_device` 或 `unknown_device` | 工作区有多部手机但未提供 `device`、工作区没有手机，或收到了无效的手机 id | 先调用 `GET /v1/devices` 或 `lusor_list_phones`，并在 `"device"` 中传入有效的手机 id。 |
+| `409 device_paused` | 目标手机已暂停且不排队任务 | 在启动任务前，在 Lusor 应用中恢复该手机，或通过 `PATCH /v1/devices/{deviceId}` 传入 `{"paused": false}` 恢复。 |
+| `/v1/search` 返回 `400 unsupported_format` | 此工作区未启用视频搜索，或 `format` 不是 `video` | 确认你的工作区已启用托管视频搜索，并发送 `"format": "video"`，同时将 `app` 设为 `tiktok`、`instagram` 或 `youtube`。 |
+| 重复运行或额外消耗积分 | 轮询循环重新触发了 `Start Scrape`，或在轮询耗尽后重新 `POST` | 将 **If** 的 true 分支仅连接到 **Wait**，用 `$runIndex < 23` 限制状态检查次数，并在耗尽时保留 `$('Start Scrape').first().json.id` 而不是重新 `POST`。 |
+| **Lusor Trigger** 激活失败或返回 HTTP `401` | 非 HTTPS 的 `WEBHOOK_URL`（导致激活失败），或缺少原始请求体、缺少缓存的签名密钥、`lusor-timestamp` 过期（超出 300 秒），或 `lusor-signature` 无效（返回 HTTP `401`） | 确认 n8n 暴露了公开的 `https://` `WEBHOOK_URL`，在任何反向代理中保持原始请求体不被修改，并停用后重新激活工作流，以创建带有新签名密钥的新订阅。停用会清除缓存的 `seenEventIds`。通过 `POST /v1/webhooks/{id}/rotate-secret` 原地轮换密钥并保留 `seenEventIds`，仅在 **Lusor Trigger** 复用已激活的匹配订阅时才会执行。 |
+| **Lusor Trigger** 在投递时返回 HTTP `503` | 重叠的重试在首次投递仍在进行时到达同一个 n8n webhook 进程，且针对同一个已验证的事件 ID（`$json.id`）（例如在获取完整结果期间） | 无需操作。HTTP `503` 可重试，用于防止单个 n8n webhook 进程内的重叠投递（进程本地，而非队列模式下多个负载均衡 webhook 处理器之间的跨进程去重）。如果首次尝试完成并将 `$json.id` 记录为已见，Lusor 的下一次重试会得到 HTTP `200`（`{ "ok": true, "duplicate": true }`），而不会重新触发工作流。如果首次尝试在记录 `$json.id` 之前失败（例如获取完整结果时抛出异常），节点会清除进行中标记而不记录该 ID，以便 Lusor 的下一次重试能正常处理该事件。 |
+| MCP Client 连接失败 | 传输方式或端点 URL 错误 | 将 **Server Transport** 设为 **HTTP Streamable**，URL 设为 `https://mcp.lusor.ai/mcp`，**Authentication** 设为 **Bearer Auth**。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="身份验证" icon="key" href="/zh/authentication">
+    创建工作区 API 密钥，并查看请求头与工作区作用域规则。
+  </Card>
+  <Card title="Webhooks" icon="webhook" href="/zh/core/webhooks">
+    配置带签名的单次运行 callbackUrl 投递、/v1/webhooks 订阅以及密钥轮换。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    将应用界面读取为 Markdown、经过页面校验的 JSON 字段以及截图。
+  </Card>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具，以及 OAuth 与 API 密钥的权限差异。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    查看手机安全边界、人工审批以及 REST 支出上限。
+  </Card>
+</CardGroup>

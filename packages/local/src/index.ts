@@ -66,6 +66,17 @@ export {
   type DeviceSavedFileCheck,
 } from "./file-confinement.js";
 export {
+  appMapKey,
+  CHROME_FINGERPRINT_VERSION,
+  EMPTY_CHROME_LAYOUT,
+  ridTail,
+  sanitizeScreenTitle,
+  stableChromeFingerprint,
+  type FingerprintElement,
+  type FingerprintInput,
+  type StableChromeFingerprint,
+} from "./screen-fingerprint.js";
+export {
   createInteractEngine,
   INTERACT_A11Y_KEY_CODES,
   INTERACT_A11Y_PRESS_KEYS,

@@ -1,0 +1,76 @@
+---
+title: "结果"
+description: "代理任务返回的内容：以文本或自定义 JSON 结构呈现的答案、录制内容，以及消耗的成本。"
+---
+
+使用 `GET /v1/agent/{id}` 或 SDK 的 `getAgentStatus(id)` 读取代理任务。首次读到 `completed` 时包含 `data`，首次读到 `failed` 时包含 `error`。
+
+## 响应
+
+```json
+{
+  "success": true,
+  "status": "completed",
+  "data": { "version": "26.1", "model": "iPhone 13 Pro Max" },
+  "expiresAt": "2026-12-24T14:20:00.000Z",
+  "recordingUrl": "https://api.lusor.ai/v1/sessions/8b2d4f71-…/recording",
+  "error": null,
+  "creditsUsed": 42
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `success` | 任务失败或被取消后为 `false`。 |
+| `status` | 任务当前所处状态。参见[启动与状态](/zh/core/agent#启动与状态)。 |
+| `data` | 任务完成时的答案：即你的 `schema` 所描述的对象；未提供 schema 时，为文本形式的答案。 |
+| `expiresAt` | 答案离开你所在套餐的历史记录窗口的时间。套餐不限制历史记录时，该字段为 `null`。 |
+| `recordingUrl` | 本次运行的录制内容。使用同一 API 密钥获取，可得到带签名的视频分段。参见[录制与回放](/zh/agents/recordings-and-replay)。 |
+| `liveViewUrl` | 运行期间指向手机的只读观看链接。参见[观看运行过程](/zh/core/agent#观看运行过程)。 |
+| `error` | 任务失败时的失败原因。 |
+| `stopReason` | 运行因达到 `maxCredits` 而停止时为 `credit_limit_reached`。仅在这种情况下出现。 |
+| `creditsUsed` | 该任务到目前为止已扣除的积分。参见[消费上限](/zh/core/agent#支出上限)。 |
+| `metadata` | 任务等待手机时出现。参见[手机繁忙时任务会排队](/zh/core/agent#手机繁忙时任务会排队)。 |
+
+## 获取自定义结构的答案
+
+发送 `schema`（一个 JSON Schema），`data` 就是它所描述的对象。不发送时，`data` 是代理以文本形式给出的答案。
+
+在 `prompt` 中描述任务，在 `schema` 中描述结果的结构。将始终需要的字段标记为 `required`，并用 `description` 说明字段含义。[结构化输出](/zh/agents/structured-output)中有更多关于编写 schema 的内容。
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const task = await lusor.agent({
+  prompt: "In Settings, open Battery and read the battery level and whether Low Power Mode is on.",
+  schema: {
+    type: "object",
+    properties: {
+      level: { type: "integer", description: "Battery level, in percent" },
+      lowPowerMode: { type: "boolean" },
+    },
+    required: ["level", "lowPowerMode"],
+  },
+});
+console.log(task.data);
+```
+
+## 跟踪运行
+
+任务 id 同时也是其会话的 id。`lusor.session(id)` 是同一运行的句柄，因此你可以读取它的事件和录制内容：
+
+```ts
+const { id } = await lusor.startAgent({ prompt: "Open Settings and tap About" });
+const run = lusor.session(id);
+const { data: events } = await run.events();
+console.log(events.length);
+```
+
+参见[跟踪会话](/zh/agents/follow-a-session)和[录制与回放](/zh/agents/recordings-and-replay)。
+
+## 已知限制
+
+- **`data` 仅在任务完成时填充。** 失败或被停止的任务不会返回部分答案。
+- **答案会随历史记录一起过期。** 超过 `expiresAt` 后，任务的答案不再保留。

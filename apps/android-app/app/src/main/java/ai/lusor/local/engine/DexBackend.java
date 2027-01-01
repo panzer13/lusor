@@ -567,22 +567,31 @@ public final class DexBackend {
      * clear and type.
      */
     public JSONObject replaceText(String text, boolean secret) throws IOException {
-        return replaceText(text, secret, null);
+        return replaceText(text, secret, false, null);
     }
 
     public JSONObject replaceText(
             String text, boolean secret, EngineController.MutationAdmission admission)
+            throws IOException {
+        return replaceText(text, secret, false, admission);
+    }
+
+    public JSONObject replaceText(
+            String text, boolean secret, boolean humanize, EngineController.MutationAdmission admission)
             throws IOException {
         checkRequestAdmitted(admission);
         String clearLine;
         String typeLine;
         try {
             clearLine = new JSONObject().put("op", "clear").toString();
-            typeLine = new JSONObject()
+            JSONObject typeReq = new JSONObject()
                     .put("op", "type")
                     .put("text", text)
-                    .put("secret", secret)
-                    .toString();
+                    .put("secret", secret);
+            if (humanize) {
+                typeReq.put("humanize", true);
+            }
+            typeLine = typeReq.toString();
         } catch (Exception e) {
             throw new IOException("replace_encode_failed", e);
         }

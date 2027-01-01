@@ -1,0 +1,94 @@
+---
+title: "套餐与积分"
+description: "各 Lusor 套餐包含的内容、积分可用于支付的项目、Lusor Phone 分钟数、Lusor Internet、超额用量与积分包。"
+---
+
+每个工作区都归属于某个套餐。套餐决定了你的每月积分、可连接的手机数量，以及每月包含的 Lusor Phone 分钟数和 Lusor Internet 流量。完整对比请参见 [lusor.ai/pricing](https://lusor.ai/pricing) 。
+
+## 套餐
+
+| | Free | Hobby | Pro | Power | Scale | Business |
+| --- | --- | --- | --- | --- | --- | --- |
+| 每月价格 | $0 | $20 | $100 | $200 | $475 | $940 |
+| 每月积分 | 1,000 | 20,000 | 100,000 | 200,000 | 500,000 | 1,000,000 |
+| 手机槽位 | 1 | 5 | 25 | 100 | 250 | 500 |
+| 每月 Lusor Phone 分钟数 | 60 | 750 | 4,500 | 9,000 | 24,000 | 48,000 |
+| 每月 Lusor Internet | 1 GB | 3 GB | 10 GB | 20 GB | 50 GB | 100 GB |
+| 用户席位 | 1 | 1 | 1 | 1 | 3 | 10 |
+| 聊天记录 | 7 天 | 无限 | 无限 | 无限 | 无限 | 无限 |
+
+也提供可自定义条款的企业套餐。请通过 [lusor.ai/pricing](https://lusor.ai/pricing) 联系销售。
+
+要查看或更改套餐，请打开侧边栏底部的账户菜单，选择 **Billing**，然后选择 **Explore plans**。你也可以打开 **Settings** → **Plans**。
+
+## 积分可用于支付的项目
+
+积分是你每月用于 AI 用量、按量付费 Cloud Android 开机时长（每开机一分钟 20 积分），以及开启 **Overages** 后超出套餐包含额度部分的余额。
+
+未使用的每月积分可结转到下个月，最多结转套餐每月额度的一半。购买的积分包积分永不过期，可用于所有 Lusor 资源，并在每月套餐积分之后扣除。
+
+## 手机槽位
+
+手机槽位限制一个工作区可连接的手机数量，你自己的手机和 Lusor Phone 合并计算。Lusor Phone 与套餐分开计费。参见 [Lusor Phones](/zh/help/lusor-phones)。
+
+## Lusor Phone 分钟数
+
+Lusor Phone 分钟数是你每月和年度 Lusor Phone 订阅的时长。Agent 运行、interact 任务以及使用 API 密钥通过 API 直接控制都会消耗这些分钟数，且每一项都可能进入超额用量。它们每月发放，并在工作区内所有订阅的 Lusor Phone 之间共享。订阅的 Cloud Android 或 Cloud iPhone 上的一分钟只对同一份分钟数计一次。按量付费 Cloud Android 则直接从你的积分中按每开机一分钟 20 积分计费，不消耗每月 Lusor Phone 分钟数。你自己的 iPhone 或 Android 手机上的时长不使用这些分钟数。
+
+## Lusor Internet
+
+Lusor Internet 是你的 Lusor Phone 使用的流量。它统计这些手机通过 Lusor 连接发送和接收的所有数据，即使没有 agent 在运行。每月 Lusor Internet GB 池在你的计费账户（组织）内共享，而不是按工作区单独划分。
+
+每次完成的 Cloud iPhone 应用安装，会先按所下载应用的磁盘 IPA 字节大小，从该计费账户的每月 Lusor Internet GB 池中扣除，然后按你套餐的额外 GB 费率扣除积分（Free 为 $5.00/GB，Business 低至 $4.40/GB，遵循你的 **Overages** 设置）。这适用于目录应用安装（从 Dashboard、REST API、SDK 或 API 密钥 MCP 的 `lusor_install_app`，一次一个应用）以及手机内原生 App Store 安装（在手机上的 App Store 应用中点击 Install，或由 agent 驱动的 App Store 安装），包括已缓存的应用。安装失败从不收费。
+
+通过你自己的代理的流量不使用你的 Lusor Internet 流量，也不产生额外费用。你的代理服务商可能会向你收费。
+
+## 超额用量
+
+**Overages** 决定当你超出套餐包含的 Lusor Phone 分钟数或 Lusor Internet 流量时会发生什么。
+
+- **Overages 开启：** 超出额度的用量从你的积分中支付，按每 1 美元 1,000 积分计算。
+- **Overages 关闭：** Lusor 不会对超出额度的用量收费。Agent 无法使用超出额度的 Lusor Phone 分钟数。一旦计量器发现你的额度已用完，直接 API 控制就会停止。当你的 API 密钥控制手机时，计量器大约每 5 分钟检查一次，因此在该检查之前发送的命令仍可到达手机，且不收费。你的 Lusor Phone 的网络可能会暂停，直到你添加积分或开启 Overages。
+
+在开始 Cloud iPhone 应用安装（目录或手机内原生 App Store）之前，Lusor 会根据应用标称大小（未提供时按 100 MB 下限）加上正在进行的安装，检查你计费账户剩余的每月 Lusor Internet GB 池和积分余额。如果 **Overages** 关闭时预计字节数超出包含的池（即使池尚未降到 0），Lusor 会以 `402 internet_overages_disabled` 拒绝请求。如果 **Overages** 开启但你的积分无法覆盖预计的超额用量，Lusor 会以 `402 credits_exhausted` 拒绝。完成的 Cloud iPhone 目录安装会在安装记录中返回 `ipaBytes` 和 `creditsUsed`。
+
+Free 套餐默认关闭 Overages。工作区管理员可以通过 **Billing** 中的 **Overages** 开关开启或关闭它。
+
+超额费率取决于你的套餐：
+
+| | Free | Hobby | Pro | Power | Scale | Business |
+| --- | --- | --- | --- | --- | --- | --- |
+| 额外 Cloud Android 分钟 | ~$0.05 | ~$0.02 | ~$0.02 | ~$0.02 | ~$0.02 | ~$0.02 |
+| 额外 Cloud iPhone 分钟 | ~$0.05 | ~$0.04 | ~$0.04 | ~$0.04 | ~$0.04 | ~$0.04 |
+| 额外 1 GB Lusor Internet | $5 | $4.90 | $4.80 | $4.70 | $4.60 | $4.40 |
+
+## 积分包
+
+当积分不足时，或为了在 Free 套餐上解锁按量付费 Cloud Android，你可以购买额外积分而无需更改套餐。积分包有 2,500、10,000、50,000、100,000 和 500,000 积分几种规格。它们是一次性购买，永不过期，可用于所有 Lusor 资源。
+
+| | Free | Hobby | Pro | Power | Scale | Business |
+| --- | --- | --- | --- | --- | --- | --- |
+| 每 1,000 积分价格 | $2.00 | $1.75 | $1.50 | $1.50 | $1.25 | $1.25 |
+| 2,500 积分入门包 | $5.00 | $4.38 | $3.75 | $3.75 | $3.13 | $3.13 |
+
+按量付费 Cloud Android 按每开机一分钟 20 积分计费，在 Free 套餐上需要一次性充值至少 $5（按 Free 的每 1,000 积分 $2.00 费率即 2,500 积分，约 2 小时开机时长，实际约 $0.04/分钟）。付费套餐自动解锁按量付费（从包含的每月积分中按每 $1 折合 1,000 积分计，即 $0.02/分钟；附加积分包遵循你套餐上方的每 1,000 积分费率）。暂停按量付费手机可免费保留 7 天，从第 5 天起会收到警告，暂停 7 天后自动删除。参见 [Lusor Phones](/zh/help/lusor-phones)。
+
+要购买积分包，请打开 **Billing**，然后在 **Credits** 卡片上选择 **Add credits**。工作区管理员可以购买积分。
+
+## 奖励与合作伙伴计划
+
+付费积分包与可选奖励、已批准的创作者积分以及现金推荐是分开的：
+
+- **可选 Social Credit Pack 奖励积分。** 在 Lusor 应用的 **Getting Started** 下，通过 5 个自愿参与的任务最多可领取总计 650 可选奖励积分，其中包括最多 325 即时积分（不是 650 加 325；之前的领取会减少剩余额度）：GitHub star（总计 250，即时 125）、X 关注（总计 100，即时 50）、LinkedIn 关注（总计 100，即时 50）、在 Lusor 置顶帖上点赞 LinkedIn（总计 100，即时 50，与关注 LinkedIn 页面分开计算），以及 YouTube 订阅（总计 100，即时 50）。余额为零时，请先领取符合条件的即时任务，因为手机验证需要正积分余额。所有社交任务均为严格自愿参与，绝不会在设置过程中自动运行。
+- **Ambassadors。** 已批准的创作者每 30 天发布一次符合条件的公开贡献，即可获得每月 Lusor 积分，而非现金。参见 [Ambassadors and Affiliates](/zh/ambassadors-and-affiliates)。
+- **Affiliates。** 对每位推荐客户在 12 个月内的付款赚取 15% 的循环现金佣金，而非积分奖励。参见 [Ambassadors and Affiliates](/zh/ambassadors-and-affiliates)。
+
+## 积分用完时
+
+当你的工作区没有剩余积分时，agent 会停止接受新任务，应用会显示 "This workspace is out of credits."。已经在运行的任务如果其费用达到任务开始时的余额，也会停止。请升级套餐或购买积分包，然后重新发送你的消息。参见 [Troubleshooting](/zh/help/troubleshooting#运行失败或积分不足)。
+
+## 查看用量
+
+打开 **Settings** → **Usage** 查看你的积分去向。**Billing** 显示你本月各项额度的已用比例。
+
+关于 API 如何报告积分和分钟数，请参见 Developers 标签页中的 [Credits and minutes](/zh/billing/credits-and-minutes)。

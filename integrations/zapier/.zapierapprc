@@ -1,0 +1,9 @@
+{
+  "id": 254555,
+  "key": "App254555",
+  "includeInBuild": [
+    "node_modules/async-function/",
+    "node_modules/async-generator-function/",
+    "node_modules/generator-function/"
+  ]
+}

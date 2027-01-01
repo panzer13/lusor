@@ -1,0 +1,165 @@
+---
+title: "Flowise"
+description: "通过 Streamable HTTP 上的 Custom MCP（使用 https://mcp.lusor.ai/mcp 与 {{$vars.lusorApiKey}}），或通过 Agentflow V2 HTTP 和 Custom Tools，将 Flowise Agentflows 和 Chatflows 接入 Lusor。"
+---
+
+无需安装任何自定义节点包，即可让自托管的 Flowise Agentflows 和 Chatflows 立即获得对真实 iPhone 和 Android 应用的控制能力。使用 Flowise 变量（`{{$vars.lusorApiKey}}`），通过 **Streamable HTTP** 将 Flowise 内置的 **Custom MCP** 工具连接到 `https://mcp.lusor.ai/mcp`，或者直接从 **Agentflow V2 HTTP** 节点和 JavaScript **Custom Tools** 调用 `https://api.lusor.ai/v1/*`。
+
+<Note>
+上游 [FlowiseAI/Flowise 仓库已归档为只读](https://github.com/FlowiseAI/Flowise/discussions/6727) 。自托管的 Flowise 实例（例如 Flowise 3.1.4 和活跃的社区分支）目前仍可通过 Flowise 内置的 **Custom MCP**、**Agentflow V2 HTTP** 和 **Custom Tool** 节点直接连接 Lusor，无需安装自定义节点包。
+</Note>
+
+## 前提条件
+
+- 一个**自托管的 Flowise** 实例（例如 Flowise 3.1.4 或活跃的社区分支，支持 **Agentflow V2** 或 **Chatflows**）。
+- **Lusor 工作区 API 密钥。** 在 [Lusor 应用](https://app.lusor.ai) 的 **Settings** 下进入 **API Keys** 创建密钥。密钥以 `lusor_` 开头，且仅显示一次。参见 [身份验证](/zh/authentication)。
+- **一台已连接的手机。** 配对您自己的 iPhone 或 Android 手机，或在 **Phones** 下添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)。单手机工作区在省略 `device` 时会使用其唯一的手机。当工作区有多台手机时，请调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入 `phone_id`（MCP）或 `device`（REST）。
+
+## 方案 1：内置 Custom MCP 工具（Streamable HTTP）
+
+Flowise 的 **Custom MCP** 工具可连接远程 Streamable HTTP MCP 服务器，无需本地子进程或 `stdio` 允许列表配置，并会在运行时解析 `{{$vars.<name>}}` 变量，因此您的 API 密钥不会出现在导出的流程 JSON 中。
+
+### 1. 创建 Flowise 变量
+
+1. 在 Flowise 中，打开左侧导航中的 **Variables**。
+2. 点击 **Add Variable**，创建一个名为 `lusorApiKey` 的变量。
+3. 将您的 `lusor_...` 工作区 API 密钥粘贴为值并保存。
+
+### 2. 将 Custom MCP 添加到 Agent 或确定性 Tool 节点
+
+- **Agentflow V2（Agent 节点）**：添加一个 **Agent** 节点，点击 **Add Tools**，选择 **Custom MCP**，然后展开 **Custom MCP Parameters**。
+- **Agentflow V2（确定性 Tool 节点）**：当您希望 Flowise 执行某个确切的 Lusor MCP 工具、使用显式的 **Tool Input Arguments** 且不由 LLM 选择工具时，添加一个 **Tool** 节点并选择 **Custom MCP**。
+- **Chatflows**：添加一个 **Custom MCP** 节点，并将其连接到 **Tool Agent** 节点的 **Tools** 输入。
+
+将此 Streamable HTTP 配置粘贴到 **MCP Server Config** 中：
+
+```json
+{
+  "url": "https://mcp.lusor.ai/mcp",
+  "headers": {
+    "Authorization": "Bearer {{$vars.lusorApiKey}}"
+  }
+}
+```
+
+### 3. 刷新可用操作并验证
+
+1. 点击 **Available Actions** 上的刷新图标。Flowise 会使用您的 API 密钥连接到 `https://mcp.lusor.ai/mcp`，并加载全部 **27 个工具**（远程 MCP 上的 OAuth 连接会暴露 **20 个工具**）。
+2. 仅选择您的流程所需的 `lusor_*` 操作。在 Agentflow V2 的 **Agent** 节点上，如果希望执行前获得批准，请为任何会改变状态的工具启用 **Require Human Input**。
+3. 先在聊天中运行一次零积分的只读测试：
+
+```text
+Call lusor_list_phones and lusor_check_connection without opening any app.
+```
+
+当您的手机显示 `ready` 后，在 `app://settings/general/about` 上测试 `lusor_scrape`（这是英文 iPhone 设置中的路径；在 Android 或其他语言环境下请替换为可见路径，例如 `app://settings/about-phone`）。
+
+<Note>
+远程 MCP 的 `lusor_agent` 接受 `max_duration_seconds`，但仅用于限制运行时长，不支持 REST 的 `maxCredits`。如需设置 `maxCredits` 支出上限，请使用方案 2 并调用 `POST https://api.lusor.ai/v1/agent`。Cloud Phone 的购买（`lusor_add_phone`）和移除（`lusor_remove_phone`）需要预览确认，而擦除（`lusor_wipe_phone`）需要输入确切的手机名称。
+</Note>
+
+## 方案 2：Agentflow V2 HTTP 节点或 JavaScript Custom Tool
+
+当您需要确定性的 `/v1` REST 编排、在 `POST /v1/agent` 上设置 `maxCredits` 支出上限，或在单次工具调用内进行有界轮询时，请使用 **Agentflow V2 HTTP** 节点或 JavaScript **Custom Tool**。
+
+### Agentflow V2 HTTP 节点
+
+1. 在 Agentflow V2 画布中添加一个 **HTTP** 节点。
+2. 将 **Method** 设置为 `POST`，将 **URL** 设置为 `https://api.lusor.ai/v1/scrape`（或使用 `GET https://api.lusor.ai/v1/devices` / `POST https://api.lusor.ai/v1/map` 获取同步的 HTTP `200` 响应）。
+3. 添加 **Request Headers**：
+   - `X-Api-Key`：`{{$vars.lusorApiKey}}`
+   - `Content-Type`：`application/json`
+4. 将 **Body Type** 设置为 `json`。下面的示例路径 `app://settings/general/about` 会在英文 iPhone 上打开设置；在 Android 或其他语言环境下请替换为可见路径：
+
+```json
+{
+  "url": "app://settings/general/about",
+  "formats": ["markdown"]
+}
+```
+
+被接受的异步启动会返回 HTTP `202` 和 `{ "id": "..." }`。通过 **Update Flow State** 将 `id` 存入 `$flow.state`，并在后续的 **HTTP** 节点中读取对应的 `GET` 状态路由，直到 `status` 离开 `processing`（crawl 为 `scraping`），无需重新运行 `POST`：
+
+| 启动请求 | 对应的状态路由 | 运行中状态 | 完成后的输出字段 |
+| --- | --- | --- | --- |
+| `POST /v1/scrape` | `GET /v1/scrape/{id}` | `processing` | `markdown`、`json`、`screenshot`、`screenshots`、`metadata` |
+| `POST /v1/search`（已启用的工作区） | `GET /v1/search/{id}` | `processing` | `videos`、`recordingUrl`、`warning`、`metadata` |
+| `POST /v1/agent` | `GET /v1/agent/{id}` | `processing`（可能暂停于 `awaiting_human`） | `data`、`recordingUrl`、`creditsUsed`、`metadata` |
+| `POST /v1/crawl` | `GET /v1/crawl/{id}` | `scraping` | `data`、`completed`、`total`、`creditsUsed` |
+| `POST /v1/interact` | `GET /v1/interact/{id}` | `processing`（可能暂停于 `awaiting_human`） | `output`、`data`（带 `formats`）、`recordingUrl`、`error` |
+
+### 带有限轮询的 JavaScript Custom Tool
+
+Flowise **Custom Tools** 可以直接读取 `$vars.lusorApiKey`，并且必须返回字符串：
+
+```javascript
+const apiKey = $vars.lusorApiKey;
+const headers = {
+  "X-Api-Key": apiKey,
+  "Content-Type": "application/json",
+};
+
+const startRes = await fetch("https://api.lusor.ai/v1/scrape", {
+  method: "POST",
+  headers,
+  redirect: "manual",
+  body: JSON.stringify({
+    // English-language iPhone Settings path; substitute visible path on Android or other languages
+    url: $url || "app://settings/general/about",
+    formats: ["markdown"],
+  }),
+});
+
+if (!startRes.ok) {
+  return JSON.stringify({ error: `HTTP ${startRes.status}` });
+}
+
+const { id } = await startRes.json();
+for (let i = 0; i < 20; i++) {
+  await new Promise((r) => setTimeout(r, 3000));
+  const pollRes = await fetch(`https://api.lusor.ai/v1/scrape/${encodeURIComponent(id)}`, {
+    method: "GET",
+    headers: { "X-Api-Key": apiKey },
+    redirect: "manual",
+  });
+  if (pollRes.status === 503) {
+    return JSON.stringify({ id, status: "result_unavailable" });
+  }
+  const doc = await pollRes.json();
+  if (doc.status !== "processing") {
+    return JSON.stringify({ id, status: doc.status, markdown: doc.markdown ?? null, error: doc.error ?? null });
+  }
+}
+
+return JSON.stringify({ id, status: "processing" });
+```
+
+请始终保留 `redirect: "manual"`，以确保 `X-Api-Key` 不会跟随跨源重定向。对于 `POST /v1/interact` 的 `direct` 操作，仅使用从 0 开始的寻址方式：快照引用（`{"type": "tap", "ref": "e0", "seq": 1}`）、从 0 开始的选择器（`{"type": "tap", "text": "Search", "index": 0}`）或 `{ x, y }` 坐标。不支持旧版从 1 开始的裸 `index` 定位方式。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| Custom MCP 中的 Available Actions 为空 | 缺少 `lusorApiKey` 变量、JSON 语法错误，或未选择任何操作 | 确认 **Variables** 中存在 `lusorApiKey`，验证 `"Authorization": "Bearer {{$vars.lusorApiKey}}"`，点击 **Available Actions** 上的刷新，并勾选您要启用的工具。 |
+| 在 Flowise 中找不到内置的 Lusor 节点 | Flowise 未内置 Lusor 节点，且上游 FlowiseAI/Flowise 已归档为只读 | 在您的自托管实例上使用 Flowise 内置的 **Custom MCP** 工具、**Agentflow V2 HTTP** 节点或 JavaScript **Custom Tool**。 |
+| `401 unauthenticated` 或 `invalid_api_key` | REST 与 MCP 使用了错误的请求头，或密钥已被撤销 | 在 Custom MCP（`https://mcp.lusor.ai/mcp`）中使用 `Authorization: Bearer {{$vars.lusorApiKey}}`，在 HTTP/Custom Tool 调用（`https://api.lusor.ai/v1/*`）中使用 `X-Api-Key: {{$vars.lusorApiKey}}`。 |
+| `400 device_required` 或 `unknown_device` | 工作区有多台手机，但未提供 `phone_id` / `device` | 调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入确切的手机 id。 |
+| `409 device_paused` | 目标手机已暂停，且不会将任务排队 | 在 Lusor 应用中恢复该手机，或通过 `PATCH /v1/devices/{deviceId}` 并传入 `{"paused": false}` 恢复。 |
+| `/v1/search` 上出现 `400 unsupported_format` | 此工作区未启用托管视频搜索 | 确认已启用托管视频搜索，并发送 `"format": "video"`，同时将 `app` 设置为 `tiktok`、`instagram` 或 `youtube`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看 Lusor MCP 服务器上的全部 20 个 OAuth 工具和 27 个 API 密钥工具。
+  </Card>
+  <Card title="身份验证" icon="key" href="/zh/authentication">
+    创建工作区 API 密钥，并查看请求头和工作区作用域规则。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在真实手机上运行多轮提示词、代码或从 0 开始的直接操作。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    查看手机安全边界、人工审批和 REST 支出上限。
+  </Card>
+</CardGroup>

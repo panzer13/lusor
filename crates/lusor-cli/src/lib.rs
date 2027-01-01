@@ -8,6 +8,7 @@ pub mod skills;
 
 use std::ffi::OsString;
 use std::io::Write;
+use std::net::{IpAddr, Ipv6Addr};
 use std::process::Command;
 
 use serde::Serialize;
@@ -275,15 +276,18 @@ pub fn run(args: &[String]) -> u8 {
 }
 
 pub(crate) fn is_loopback_host(host: &str) -> bool {
-    let lower = host.trim().to_ascii_lowercase();
-    let unbracketed = lower
-        .strip_prefix('[')
-        .and_then(|s| s.strip_suffix(']'))
-        .unwrap_or(&lower);
-    unbracketed == "localhost"
-        || unbracketed == "127.0.0.1"
-        || unbracketed == "::1"
-        || unbracketed.starts_with("127.")
+    let trimmed = host.trim();
+    if trimmed.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    if let Some(ipv6) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        return ipv6
+            .parse::<Ipv6Addr>()
+            .is_ok_and(|addr| IpAddr::V6(addr).is_loopback());
+    }
+    trimmed
+        .parse::<IpAddr>()
+        .is_ok_and(|addr| addr.is_loopback())
 }
 
 pub(crate) fn find_executable_on_path(binary: &str) -> Option<std::path::PathBuf> {
@@ -329,8 +333,8 @@ mod tests {
     }
 
     #[test]
-    fn version_is_0_2_11() {
-        assert_eq!(VERSION, "0.2.11");
+    fn version_is_0_2_12() {
+        assert_eq!(VERSION, "0.2.12");
         assert_eq!(run(&["--version".to_string()]), EXIT_OK);
         assert_eq!(run(&["-V".to_string()]), EXIT_OK);
     }
@@ -364,5 +368,61 @@ mod tests {
         let mut idx = 0;
         let err = take_flag_value(&args, &mut idx, "--target").expect_err("must reject flag value");
         assert_eq!(err.exit_code, EXIT_BAD_REQUEST);
+    }
+
+    #[test]
+    fn loopback_host_accepts_exact_localhost_and_loopback_ips() {
+        for host in [
+            "localhost",
+            "LOCALHOST",
+            " LocalHost ",
+            "127.0.0.1",
+            "127.0.0.2",
+            "127.255.255.254",
+            " 127.0.0.1 ",
+            "::1",
+            "[::1]",
+            "0:0:0:0:0:0:0:1",
+            "[0:0:0:0:0:0:0:1]",
+            " [::1] ",
+        ] {
+            assert!(is_loopback_host(host), "expected loopback host: {host:?}");
+        }
+    }
+
+    #[test]
+    fn loopback_host_rejects_lookalikes_bracketed_non_ipv6_and_non_loopback_ips() {
+        for host in [
+            "127.evil.com",
+            "127.0.0.1.nip.io",
+            "127.0.0.1.example.com",
+            "localhost.evil.com",
+            "localhost.",
+            "evil-localhost",
+            "sub.localhost",
+            "[localhost]",
+            "[127.0.0.1]",
+            "[127.0.0.2]",
+            "[::1",
+            "::1]",
+            "[ ::1 ]",
+            "[::1%25lo0]",
+            "127.0.0.999",
+            "127.1",
+            "",
+            "   ",
+            "0.0.0.0",
+            "192.168.1.1",
+            "10.0.0.1",
+            "::",
+            "[::]",
+            "::ffff:127.0.0.1",
+            "[::ffff:127.0.0.1]",
+        ] {
+            assert!(
+                !is_loopback_host(host),
+                "expected non-loopback host to be rejected: {host:?}"
+            );
+        }
     }
 }

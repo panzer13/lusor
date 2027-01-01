@@ -1,0 +1,195 @@
+---
+title: "连接你的 iPhone"
+description: "在 iOS 27+（Wi-Fi，无需电脑）、iOS 26.4+（浏览器 WebUSB，无需 Mac）以及 iOS 17 至 26.3（Lusor for Mac + Xcode）上，为 Lusor 设置你自己的 iPhone。"
+---
+
+完成这些步骤后，你的 iPhone 会在 **Phones** 页面显示为你自己的手机，工作区中的智能体即可使用它。
+
+iPhone 的连接方式取决于其 iOS 版本：
+
+- **iOS 27+（Wi-Fi）：** 在 [Lusor AI](/zh/help/install-the-iphone-app) iPhone 应用（TestFlight）中通过 Wi-Fi 配对，并开启 **Workspace VPN**。无需数据线或电脑。可选的 **Lusor Link** 可增加移动数据支持，**Lusor for Mac** 也可在无需 Xcode 的情况下使用。
+- **iOS 26.4+（Wi-Fi，无需 Mac 或 Xcode）：** 安装 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight），登录，在 Wi-Fi 下开启 **Workspace VPN**，并在 **Chrome 或 Edge**（浏览器 WebUSB）中配合 **Lusor Link** 完成一次有线 USB 配对（也可选用 **Lusor for Mac** 作为备选方案）。iOS 26.4+ 目前尚不支持蜂窝网络和关闭 Wi-Fi 的情况（暂时仅支持 Wi-Fi）。
+- **iOS 17 至 26.3（包括 iOS 26.0 至 26.3）：** 在装有完整 Xcode 的 Apple 芯片 Mac 上，通过 **Lusor Mac 应用**（**Lusor for Mac**）配对（初始设置使用 USB 数据线，之后使用 Wi-Fi）。**Lusor AI** 仍可安装在 iOS 17+ 上，用于与工作区智能体聊天。
+
+<Note>
+此前要求所有 iOS 26 版本都使用 Lusor for Mac 和完整 Xcode 的指引，对 iOS 26.4+ 已过时。iOS 26.4+ 现在支持在 Chrome 或 Edge 中通过浏览器 WebUSB 进行 Wi-Fi 配对，无需 Mac。iOS 26.0 至 26.3 仍需使用 Lusor for Mac 和完整 Xcode。
+</Note>
+
+## 在 iOS 26.4+ 上通过 Wi-Fi 配对（无需 Mac）
+
+在 iOS 26.4+ 上，可直接在 **Chrome 或 Edge** 中配对，无需 Mac 或 Xcode：
+
+1. 从 TestFlight 安装 **Lusor AI**，登录，将 iPhone 连接到 Wi-Fi，并开启 **Workspace VPN**。参见[安装 Lusor iPhone 应用](/zh/help/install-the-iphone-app)。
+2. 使用 USB 数据线将 iPhone 插入电脑，并在 **Chrome 或 Edge** 中打开 [app.lusor.ai](https://app.lusor.ai) 。
+3. 在 Web 应用的以下任一位置，使用 **Lusor Link** 启动一次性的浏览器 WebUSB 配对：
+   - **引导流程（Add phone，然后 iPhone）：** 在第一个界面选择 **TestFlight App** 选项（带有 `Recommended` 和 `iOS 26+` 标记）。选择后会打开下一个 **TestFlight App** 界面，其中包含 **TestFlight**、**QR Code** 和 **Pair iOS 26 over USB**；请选择 **Pair iOS 26 over USB**。
+   - **Connect iPhone（`/devices/connect-iphone`）：** 打开 **Pair iOS 26 for Wi-Fi**（`One-time USB`）卡片，选择 **Pair iPhone for Wi-Fi**。如果出现不支持版本的提示，它会提供 **Pair for iOS 26 Wi-Fi** 以及 **Download Lusor for Mac**。
+   - **Devices 设置：** 打开 **Devices**，选择你的 iPhone，打开 **Settings** 和 **Enhancements**，找到 **Wi-Fi pairing (iOS 26)** 及 **Pair over USB** 按钮（完成后会更新为 **Paired** 标记），旁边还有 **Persist over mobile**（**Lusor Link** 和 Apple ID 登录）。
+4. 保持 iPhone 解锁直到配对完成，然后拔掉数据线。让 iPhone 保持连接 Wi-Fi 并开启 **Workspace VPN**（iOS 26.4+ 目前尚不支持蜂窝网络和关闭 Wi-Fi 的情况）。
+
+在 iOS 26.4+ 或 iOS 27+ 上，你也可以使用下方的 **Lusor for Mac** 作为备选方案。
+
+## 使用 Lusor for Mac 设置（iOS 17 至 26.3 必需，iOS 26.4+ 可选）
+
+在 iOS 17 至 26.3（包括 iOS 26.0 至 26.3）上，Mac 应用会在 iPhone 上安装一个小型驱动，称为 Lusor Link，让智能体能够查看屏幕并进行点按、输入和滑动。该设置需要几分钟，大部分时间用于安装驱动。在 iOS 27+ 上，Mac 应用会跳过 Xcode、签名和驱动构建，开启开发者模式后即可连接。
+
+## 要求
+
+- **一台 Apple 芯片 Mac。** Lusor Mac 应用无法在 Intel Mac 上运行。
+- **能够运行 Mac App Store 中当前版本 Xcode 的 macOS。** 仅在 iOS 17 至 26.3 上需要。
+- **完整 Xcode，而非仅 Command Line Tools。** 仅在 iOS 17 至 26.3 上需要。从 Mac App Store 安装 Xcode（约 15 GB），打开一次并接受许可协议。Lusor 使用 Xcode 对其驱动进行签名和安装。Xcode 还需要其 iOS 组件。如果缺失，Lusor 会在设置期间提示安装。在 iOS 27+ 上可跳过 Xcode（在 iOS 26.4+ 上通过 Chrome 或 Edge WebUSB 配对时也可跳过）。
+- **在 Xcode 中登录的 Apple ID。** 仅在 iOS 17 至 26.3 上需要。以下任一方式均可：
+  - 免费的个人 Apple ID。签名有效期为 7 天，因此每周需要重新签名。
+  - 付费的 Apple Developer 账户。签名有效期为一年，无需每周提醒。
+
+  你的 Apple ID 保留在 Xcode 中，绝不会发送给 Lusor。在 iOS 27+ 上可跳过此项。
+- **一根支持数据传输的 USB 数据线**，用于首次连接。之后 iPhone 可通过 Wi-Fi 连接。
+- **一台运行 iOS 17 或更高版本且已开启开发者模式的 iPhone**，以及其锁屏密码。Apple 在 iOS 16 中引入了开发者模式，但 Lusor Mac 配对要求 iOS 17 或更高版本。
+- **你的套餐中有一个空闲的手机名额。** 你的 iPhone 会占用一个名额。参见[套餐与额度](/zh/help/plans-and-credits)。
+
+## 安装 Mac 应用并登录
+
+1. [安装 Lusor Mac 应用](/zh/help/install-the-mac-app)并打开它。
+2. 在 **Sign in to Lusor** 界面，选择 **Continue in browser**，然后在浏览器中登录或创建账户。
+3. 如果 Lusor 询问 **Which organization?**，选择这台 iPhone 所属的组织。
+4. 在 **Which workspace?** 界面，选择 iPhone 应加入的工作区，然后选择 **Continue**。
+5. 在 **Now pair your iPhone** 界面，选择 **Pair my iPhone**。
+
+## 插入你的 iPhone
+
+1. 解锁 iPhone，并使用 USB 数据线将其连接到 Mac。
+2. 在 **Connect your iPhone** 界面，选择 **Next**。
+
+保持 iPhone 解锁直到设置完成。只连接你要设置的 iPhone。之后如需添加更多 iPhone，参见[添加另一台 iPhone](#添加另一台-iphone)。
+
+## 信任此电脑
+
+1. iPhone 上会出现 **Trust This Computer?** 提示。点按 **Trust**。
+2. 输入 iPhone 锁屏密码。
+3. 在 Mac 上选择 **Detect my iPhone**。
+
+如果提示未出现，请拔掉 iPhone，重新插入并解锁。
+
+## 开启开发者模式
+
+1. 在 iPhone 上打开 **Settings** → **Privacy & Security** → **Developer Mode**。
+2. 开启 **Developer Mode**。
+3. iOS 会要求你重新启动。点按 **Restart**。
+4. iPhone 重启后，将其解锁。iOS 会询问是否开启开发者模式。点按 **Turn On**，然后输入锁屏密码。
+5. 保持 iPhone 解锁并连接。在 Mac 上选择 **Check my settings**。
+
+<Tip>
+如果 **Privacy & Security** 中没有 **Developer Mode**，请保持 iPhone 与 Mac 连接并已信任，然后重新打开 Settings。
+</Tip>
+
+## 选择驱动签名方式
+
+**iOS 17 至 26.3（以及使用 Xcode 的 Mac 备选安装）。** 在 iOS 27+ 上，Lusor 会跳过签名和驱动安装。请继续前往[完成并查看其在线状态](#完成并查看其在线状态)。
+
+在 **Choose signing method** 界面，选择你在 Xcode 中使用的 Apple ID 类型：
+
+- **Personal Apple ID**：免费，每 7 天重新签名。
+- **Apple Developer account**：年度签名，无需每周提醒。
+
+如果 Xcode 登录了多个 Apple 开发团队，Lusor 会要求你 **Choose the Apple team for Lusor**。
+
+## 安装驱动
+
+**iOS 17 至 26.3（以及使用 Xcode 的 Mac 备选安装）。** 在 iOS 27+ 上，Lusor 会跳过构建和安装 Lusor Link。请继续前往[完成并查看其在线状态](#完成并查看其在线状态)。
+
+1. 在 **Install the iPhone driver** 界面，选择 **Build and Install**。
+2. 等待 Lusor 在 iPhone 上签名并安装 Lusor Link。保持 iPhone 解锁。
+
+如果 Lusor 显示 **Install iOS support for Xcode**，选择 **Install iOS support** 并等待下载完成。该下载体积较大。完成后选择 **Try again**。
+
+## 完成并查看其在线状态
+
+1. Lusor 会连接到 iPhone（在 iOS 17 至 26.3 上会启动驱动），并将其添加到你的工作区。此过程中你会看到 **Adding to your workspace**。
+2. 当你看到 **Connected to** *your workspace* 时，设置即完成。选择 **Explore Lusor**。
+
+现在你可以拔掉数据线。只要 iPhone 与 Mac 处于同一网络，它就会继续通过 Wi-Fi 工作。
+
+## 让 iPhone 为长时间会话保持就绪
+
+- **保持 Mac 开机并联网，且 Lusor 处于打开状态。** 智能体通过 Mac 应用访问你的 iPhone。
+- **保持 iPhone 解锁。** iPhone 锁定时，自动化会暂停，Lusor 会显示 **Unlock your iPhone**。解锁并输入锁屏密码后，选择 **Reconnect**。
+- **保持 iPhone 与 Mac 连接同一 Wi-Fi 网络**，或使用数据线连接。
+- **暂停而不是拔掉。** 如需暂时阻止智能体使用 iPhone，请在 Lusor 菜单栏菜单中选择 **Pause iPhone**。
+
+## 检查是否正常工作
+
+1. 打开 [app.lusor.ai](https://app.lusor.ai) 的 **Phones** 页面。你的 iPhone 会列在其中，其屏幕下方显示 **No agent on this phone**，而不是 **Offline**。
+2. 在 Lusor 菜单栏菜单中，状态显示 **Connected iPhones: 1**，后面是 iPhone 的名称。
+3. 在 iPhone 上开始聊天并发送一个简短任务。参见[你的第一个任务](/zh/help/your-first-task)。
+
+## 故障排查
+
+<AccordionGroup>
+  <Accordion title="未检测到 iPhone">
+    使用 USB 数据线连接已解锁的 iPhone，在 iPhone 上点按 **信任**，并在 Lusor 检测期间保持解锁状态。然后选择 **重试**。
+
+    如果 Lusor 提示 **未连接 iPhone**，说明它记住了之前设置过的某台 iPhone，但现在无法访问。请使用 USB 数据线连接你要设置的 iPhone，解锁后选择 **重试**。
+  </Accordion>
+  <Accordion title="信任此 Mac">
+    iPhone 尚未信任此 Mac。解锁 iPhone，在询问是否信任此电脑时点按 **信任**，然后输入密码。如果未出现提示，请拔下并重新连接 iPhone，然后选择 **再次检查**。
+  </Accordion>
+  <Accordion title="开启开发者模式，或无法验证开发者模式">
+    在 iPhone 上打开 **设置** → **隐私与安全性** → **开发者模式** 并将其开启。重启 iPhone，重启后确认开发者模式，然后在 iPhone 已解锁并连接的状态下选择 **再次检查**。
+  </Accordion>
+  <Accordion title="Xcode 尚未就绪，或需要完整版 Xcode">
+    仅安装 Command Line Tools 不够，其中不包含 Lusor 所需的 iOS SDK。选择 **获取 Xcode** 在 Mac App Store 中打开 Xcode。安装后打开一次并接受许可协议，然后选择 **重试**。
+  </Accordion>
+  <Accordion title="创建新的 Apple Development 证书">
+    你的 Apple 账户已有适用于此 Mac 的开发证书，但其私钥不在本机上。这种情况常见于新 Mac、重装系统或清理过的 Mac。
+
+    1. 选择 **打开 Xcode**。
+    2. 在 Xcode 中打开 **设置** → **账户**，选择你的 Apple ID，然后选择 **管理证书**。
+    3. 添加一个 **Apple Development** 证书。如果 Xcode 询问，请接受 **撤销**。
+    4. 回到 Lusor，选择 **重试**。
+  </Accordion>
+  <Accordion title="刷新描述文件">
+    Xcode 正在使用一个已不存在的描述文件。打开 Xcode → **设置** → **账户**，选择你的 Apple ID 和团队，选择 **下载手动描述文件**，然后在 Lusor 中选择 **重试**。
+  </Accordion>
+  <Accordion title="将 Apple ID 添加到 Xcode，或 Apple ID 签名需要处理">
+    Xcode 中没有可用于为驱动签名的 Apple ID。选择 **打开 Xcode**，前往 **设置** → **账户**，使用你的 Apple ID 登录并确认开发团队。然后选择 **重试**。
+
+    如果 Lusor 提示 **在 Xcode 中选择一个 Apple ID**，说明 Xcode 登录了多个开发团队。在 Xcode 中打开 **设置** → **账户**，只保留你希望 Lusor 使用的 Apple ID，然后选择 **重试**。如果 Lusor 改为显示 **为 Lusor 选择 Apple 团队** 并列出多个团队，请在那里选择团队。
+  </Accordion>
+  <Accordion title="构建或安装失败">
+    Lusor 未能完成驱动安装。保持 iPhone 解锁并连接，然后再次选择 **构建并安装**。如果问题反复出现，请打开 **诊断**，复制技术详情并发送至 support@lusor.ai。
+  </Accordion>
+  <Accordion title="驱动未连接">
+    驱动已启动，但 Lusor 在两分钟内未建立可用连接。保持 iPhone 解锁并与 Mac 处于同一网络，然后选择 **重新连接**。
+  </Accordion>
+  <Accordion title="由其他用户添加，或已注册到其他工作区">
+    **由其他用户添加** 表示你工作区中的其他人添加了这台 iPhone。当该用户在此 Mac 上登录 Lusor 时，它会重新连接。
+
+    **已注册到其他工作区** 表示这台 iPhone 属于与你当前登录工作区不同的另一个工作区。没有任何内容被移动。请切换到该 iPhone 所在的工作区，或使用 **将此 iPhone 移动到当前工作区** 进行移动。
+  </Accordion>
+  <Accordion title="无法将其添加到你的工作区">
+    iPhone 已在 Mac 上完成设置，但 Lusor 无法将其添加到你的工作区。选择 **尝试重新连接**。不会撤销任何操作，也无需重新安装驱动。
+
+    如果 iPhone 显示 **未添加 · 超出套餐限制**，说明你的套餐没有空闲的手机名额。请升级套餐或移除另一台手机，然后重试。
+  </Accordion>
+  <Accordion title="重新开始设置">
+    **重新开始设置** 会将 iPhone 与 Lusor 断开连接并重新运行设置。iPhone 仍与 Mac 保持配对，你也会保持登录状态。重新运行设置需要几分钟。
+
+    如果这台 iPhone 是由其他 Lusor 用户或账户设置的，Lusor 不会做任何更改。请先以该用户身份登录，或将 iPhone 移动到你的工作区。当 Mac 上设置了多台 iPhone 时，此按钮称为 **移除此 iPhone**。
+  </Accordion>
+</AccordionGroup>
+
+## 添加另一台 iPhone
+
+1. 在 Lusor 菜单栏菜单中选择 **查找 iPhone…**。
+2. 连接并解锁新的 iPhone。
+3. 在其旁边选择 **设置**，然后按照 [信任此电脑](#信任此电脑) 中的相同步骤操作。
+
+## 已知限制
+
+- **免费 Apple ID 签名在 iOS 17 至 26.3 上有效期为 7 天。** Lusor 会在到期前约 48 小时提醒你。到期后，驱动会停止启动，直到你打开 Lusor 并重新签名。付费 Apple Developer 账户可避免每周续期。iOS 27+ 不使用 Xcode 签名，iOS 26.4+ 通过 Chrome 或 Edge WebUSB 配对，无需 Xcode。
+- **你的 Mac 必须保持开机。** Mac 休眠、离线或 Lusor 关闭时，Agent 无法访问 iPhone。
+- **iPhone 必须保持解锁**，自动化才能运行。
+- **互联网和位置设置不适用。** 你的 iPhone 使用自己的连接。这些设置适用于 [Lusor Phone](/zh/help/lusor-phones)。
+- **它不消耗 Lusor Phone 分钟数。** 在你自己的 iPhone 上使用 Agent 时，AI 工作会消耗积分，但不消耗 Lusor Phone 分钟数。
+
+要从 Lusor 中移除你的 iPhone，请参阅 [移除手机](/zh/help/lusor-phones#移除手机)。

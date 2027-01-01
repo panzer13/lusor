@@ -8,7 +8,7 @@ import { interruptionLook, type InterruptionFrame, type InterruptionSeen } from 
 import { deviceNamespace, type DeviceElement } from "../device-tools.js";
 import {
   createChromeWebViewRecovery, createScreenReader, safeIconName, sendCheckTree, type Captured,
-  type ScreenReader, type ScreenView,
+  type ScreenElement, type ScreenReader, type ScreenView,
 } from "../../screen-reader.js";
 import {
   BYOK_SCREEN_UNREAD, BYOK_SNAPSHOT_SCREEN_DESCRIPTION, BYOK_SNAPSHOT_SCREEN_SNIPPET,
@@ -22,7 +22,9 @@ import { fastScreen } from "@lusor/local/tap-pick";
 import { TREE_READS_NO_PICTURE } from "@lusor/local/read-gate";
 import { androidDeviceScreen, androidDeviceScreenNodes, type DeviceScreen } from "../../device-screen.js";
 import { androidTitleOf } from "@lusor/local/element-ids";
-import { iosScreenApp } from "@lusor/local/app-map";
+import {
+  iosScreenApp, sanitizeScreenTitle, stableChromeFingerprint, type FingerprintElement,
+} from "@lusor/local/app-map";
 import { normalizeReadProjection, parseReadProjection } from "@lusor/local/interact-engine";
 import type { DeviceDetails, ScreenshotReply } from "@lusor/local/device-driver";
 import {
@@ -254,6 +256,38 @@ interface ScreenReads {
 }
 
 const ANDROID_NULL_ROOT_RE = /null root/i;
+
+function screenElementToFingerprint(e: ScreenElement): FingerprintElement {
+  const cls = e.type === "key"
+    ? "Key"
+    : e.type === "row"
+      ? "row"
+      : e.cls || (e.type === "back" ? "BackButton" : e.type);
+  return {
+    cls,
+    id: e.ident || null,
+    text: e.label,
+    desc: e.desc || null,
+    frame: e.frame,
+    interactive: e.type !== "text" && e.type !== "row",
+    password: /SecureTextField/i.test(e.cls),
+  };
+}
+
+export function screenViewFingerprint(
+  v: Pick<ScreenView, "els" | "size" | "title">,
+  app: string,
+): { heading: string; layout: string } {
+  const fp = stableChromeFingerprint({
+    app,
+    size: v.size,
+    elements: v.els.map(screenElementToFingerprint),
+  });
+  return {
+    heading: sanitizeScreenTitle(v.title) || fp.title,
+    layout: fp.layout,
+  };
+}
 
 export async function isAndroidOcrScreenBlocked(opts: {
   ownAndroid: boolean;
@@ -684,11 +718,9 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
     noteRepeatScreenRead(mobile.lastReadTree);
     mobile.lastReadAtMs = v.at;
     mobile.sendTreeFresh = v.covered && !v.pending && v.els.every((e) => e.type !== "icon" || safeIconName(e.desc));
-    const kinds = new Map<string, number>();
-    for (const e of v.els) kinds.set(e.cls, (kinds.get(e.cls) ?? 0) + 1);
     const app = v.app || freshKnownApp();
-    mobile.currentScreen = { app, platform: config.platform === "ios" ? "ios" : "android", heading: v.title,
-      layout: JSON.stringify([app, [...kinds].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)), 0]) };
+    const { heading, layout } = screenViewFingerprint(v, app);
+    mobile.currentScreen = { app, platform: config.platform === "ios" ? "ios" : "android", heading, layout };
     mobile.screenReadSeq++;
     mobile.committedReadSeq = mobile.deviceMutationSeq;
     mobile.latestReadIsTree = false;

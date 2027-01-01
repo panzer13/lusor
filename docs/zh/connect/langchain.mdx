@@ -1,0 +1,139 @@
+---
+title: "LangChain"
+description: "使用 MCPAdapter 在 TypeScript 或 Python 中将 Lusor 的 MCP 工具加载到 LangChain 或 LangGraph 智能体中。"
+---
+
+LangChain 的 `MCPAdapter` 可将 Lusor 的远程 MCP 服务器（`https://mcp.lusor.ai/mcp`）转换为 LangChain 工具，供 `createAgent` / `create_agent` 和自定义 LangGraph 图使用。
+
+服务端 LangChain 部署使用保存在服务器 `LUSOR_API_KEY` 中的工作区 API 密钥进行身份验证（可获得全部 27 个 MCP 工具）。在本地工作站的 Python 环境中，FastMCP 还支持交互式浏览器 OAuth（`auth="oauth"`，可获得 20 个登录工具）。
+
+## 前提条件
+
+- **TypeScript：** Node.js 20.10 或更高版本、`@langchain/mcp-adapters@^2.0.0`、`langchain`、`@langchain/core` 和 `@langchain/langgraph`，以及用于智能体调用的模型提供商 LangChain 包和 API 密钥。
+- **Python：** Python 3.11 或更高版本和 `langchain[mcp]>=1.4.0`（基于 FastMCP 构建的 beta 版 `langchain.mcp` 命名空间），以及用于智能体调用的模型提供商 LangChain 包和 API 密钥。
+- **Lusor 账户和密钥：** 在 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 下创建工作区 API 密钥，并从密钥管理器或未纳入版本控制的服务器环境加载到 `LUSOR_API_KEY`（不要将密钥写入 shell 历史记录、仓库配置或静态请求头）。在 **Phones** 下配对手机或添加 Lusor Phone。
+
+## TypeScript
+
+安装这些包：
+
+```bash
+npm install langchain @langchain/mcp-adapters@^2.0.0 @langchain/core @langchain/langgraph
+```
+
+在服务器环境中加载 `LUSOR_API_KEY`。对于可选的 `createAgent` 步骤，还需安装模型提供商的 LangChain 包（例如 `@langchain/openai`），加载其 API 密钥，并设置 `LANGCHAIN_MODEL`（例如 `openai:gpt-4o-mini`）。
+
+下面的脚本首先执行确定性的首次读取（`adapter.listTools()` 并直接调用 `lusor_list_phones`，不产生模型费用或 Lusor 额度费用）。设置 `LANGCHAIN_MODEL` 后，`createAgent` 仅接收 `[listPhones]`，因此模型只有列表权限，无法调用会修改状态或产生费用的手机工具。未设置 `LANGCHAIN_MODEL` 时，脚本不发起模型调用，也不需要模型提供商密钥：
+
+```ts agent.ts
+import { MCPAdapter } from "@langchain/mcp-adapters";
+import { createAgent } from "langchain";
+
+const apiKey = process.env.LUSOR_API_KEY;
+if (!apiKey) throw new Error("Set LUSOR_API_KEY in your environment.");
+
+const adapter = new MCPAdapter({
+  prefixToolNameWithServerName: false,
+  servers: {
+    lusor: {
+      url: "https://mcp.lusor.ai/mcp",
+      headers: { Authorization: `Bearer ${apiKey}` },
+    },
+  },
+});
+
+try {
+  // Deterministic first read with no model or Lusor credit charge
+  const tools = await adapter.listTools();
+  console.log("Loaded Lusor MCP tools:", tools.length);
+  const listPhones = tools.find((tool) => tool.name === "lusor_list_phones");
+  if (!listPhones) throw new Error("lusor_list_phones tool was not returned.");
+  console.log("Phones:", await listPhones.invoke({}));
+
+  // Optional model-driven check when LANGCHAIN_MODEL and provider key are configured
+  const model = process.env.LANGCHAIN_MODEL;
+  if (model) {
+    const agent = createAgent({ model, tools: [listPhones] });
+    const result = await agent.invoke({
+      messages: [{ role: "user", content: "List my Lusor phones without opening any app." }],
+    });
+    console.log(result.messages.at(-1)?.text);
+  }
+} finally {
+  await adapter.close();
+}
+```
+
+`@langchain/mcp-adapters` 2.0 默认使用服务器键作为工具名称前缀（`lusor_lusor_list_phones`）；传入 `prefixToolNameWithServerName: false` 可保留服务器返回的 Lusor `lusor_*` 工具名称。务必在 `finally` 块中调用 `await adapter.close()`，以释放打开的连接。
+
+## Python
+
+安装带 `mcp` 扩展的 LangChain（`langchain[mcp]>=1.4.0`）：
+
+```bash
+pip install "langchain[mcp]"
+```
+
+在环境中加载 `LUSOR_API_KEY`。对于可选的 `create_agent` 步骤，设置 `LANGCHAIN_MODEL` 并加载模型提供商的密钥和包。脚本首先执行确定性的只读检查。设置 `LANGCHAIN_MODEL` 后，`create_agent` 仅接收 `[list_phones]`，因此模型只有列表权限，无法调用会修改状态或产生费用的手机工具。未设置 `LANGCHAIN_MODEL` 时，脚本不发起模型调用，也不需要模型提供商密钥：
+
+```python agent.py
+import asyncio
+import os
+
+from fastmcp.client import Client
+from langchain.agents import create_agent
+from langchain.mcp import MCPAdapter
+
+
+async def main() -> None:
+    api_key = os.environ["LUSOR_API_KEY"]
+    client = Client("https://mcp.lusor.ai/mcp", auth=api_key)
+    async with MCPAdapter(client) as adapter:
+        # Deterministic first read with no model or Lusor credit charge
+        tools = await adapter.list_tools()
+        print("Loaded Lusor MCP tools:", len(tools))
+        list_phones = next((tool for tool in tools if tool.name == "lusor_list_phones"), None)
+        if list_phones is None:
+            raise RuntimeError("lusor_list_phones tool was not returned.")
+        print("Phones:", await list_phones.ainvoke({}))
+
+        # Optional model-driven check when LANGCHAIN_MODEL and provider key are configured
+        model = os.environ.get("LANGCHAIN_MODEL")
+        if model:
+            agent = create_agent(model, [list_phones])
+            result = await agent.ainvoke(
+                {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": "List my Lusor phones without opening any app.",
+                        }
+                    ]
+                }
+            )
+            print(result["messages"][-1].text)
+
+
+asyncio.run(main())
+```
+
+在本地计算机上，可向 `Client("https://mcp.lusor.ai/mcp", auth="oauth")` 传入 `auth="oauth"`，在浏览器中使用 Lusor 账户登录，而无需设置 `LUSOR_API_KEY`。
+
+## 预期结果
+
+使用 API 密钥时，`listTools()` / `list_tools()` 会报告 `27` 个工具（Python OAuth 为 `20` 个）；调用 `lusor_list_phones` 会打印 Lusor 工作区中的手机及其 id 和在线状态，不会打开应用或扣除额度。配置 `LANGCHAIN_MODEL` 后，智能体只能调用 `lusor_list_phones`，并返回相同的手机摘要。仅当你明确允许模型打开应用或执行付费任务时，才从 `tools` 中传入其他工具。
+
+## 直接调用 Lusor API
+
+如果你更倾向于使用一组更精简的自定义 LangChain 工具，而不是加载全部 MCP 工具，可在 TypeScript 中封装 [`@lusor/sdk`](/zh/sdks/typescript)，或在 Python 中封装 [`lusor` Python SDK](/zh/sdks/python)，以便由代码控制 `maxCredits` 和 `device` 等参数。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| `401 Unauthorized` | `LUSOR_API_KEY` 缺失、已撤销，或未通过 `Authorization: Bearer ...` 发送 | 通过密钥管理器或运行时环境在 `LUSOR_API_KEY` 中设置有效的工作区密钥，然后重启进程。 |
+| Python 中 `langchain.mcp` 出现 `ImportError` | 安装了较旧的 LangChain 或 Python 3.10 | 升级到 Python 3.11+ 并运行 `pip install -U "langchain[mcp]>=1.4.0"`。 |
+| `agent.invoke()` 后 Node 进程挂起 | `MCPAdapter` 连接未关闭 | 将 `await adapter.close()` 保留在 `finally` 块中。 |
+| 运行手机任务时出现 `device_required` | 工作区中有多部手机 | 让智能体先列出手机，或在提示中指定目标手机 id。 |
+
+有关 MCP 工具边界，请参阅[连接 AI 应用](/zh/connect)；有关支出上限和 Vault 密钥，请参阅[安全与人工审批](/zh/core/safety-and-human-approvals)。

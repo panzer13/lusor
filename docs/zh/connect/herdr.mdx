@@ -1,0 +1,82 @@
+---
+title: "Herdr"
+description: "在 Herdr 中查看并操控本地 Android 手机、iPhone、模拟器、仿真器和 Lusor Cloud Phone。"
+---
+
+Lusor 在 [`lusor-ai/lusor`](https://github.com/lusor-ai/lusor) 中为 [Herdr](https://herdr.dev) 提供了两个扩展：
+
+- **Lusor Phones**，位于 `integrations/herdr/lusor-phones`。这是一个 Herdr Mod，可在任意布局中把手机列表和交互式屏幕面板拆分到代码旁边。
+- **Lusor**，位于 `integrations/herdr/lusor-layout`。这是一个基于 `main` 的 Herdr Layout，将手机列表和实时屏幕停靠在可切换的右侧栏中。
+
+两个扩展都会显示 Lusor 能在你的电脑和 Lusor 工作区中操控的所有手机，在新标签页中启动 `npx lusor-ai` 命令，并允许你在屏幕上点击、滑动和输入。
+
+## 在 Herdr 中安装
+
+从 [Herdr Gallery](https://herdr.dev/gallery/) 安装任一扩展，或者从 [`github.com/lusor-ai/lusor`](https://github.com/lusor-ai/lusor) 的 `integrations/herdr/` 下复制其文件夹。
+
+<Steps>
+  <Step title="检查 Node 和 ffmpeg">
+    安装 Node 22.19 或更高版本。本地屏幕流辅助程序、Lusor API 辅助程序和 `npx lusor-ai` 都需要 Node 22.19+。如需实时 iPhone 屏幕和 iPhone 录制，还要将 `ffmpeg` 加入你的 `PATH`。
+  </Step>
+  <Step title="安装三个 mod 文件夹">
+    将 `mods/lusor-phones`、`mods/lusor-phones-screen` 和 `mods/lusor-phones-frames` 复制到你的 Herdr mods 目录。如需停靠布局，还要将 `layouts/lusor.json` 和 `layouts/lusor.svg` 复制到你的 layouts 目录。如需键盘快捷键，请合并 `keys.json`。
+  </Step>
+  <Step title="验证安装">
+    运行 `herdr-app check` 验证三个 mod 文件夹。打开命令面板并选择 **Lusor Phones** 以拆分面板，或切换到 **Lusor** 布局。
+  </Step>
+</Steps>
+
+<Note>
+请将三个 mod 文件夹一起安装。`mods/lusor-phones-frames` 保存 12 帧环形缓冲区，这样写入帧时不会重新加载屏幕 mod。
+</Note>
+
+## 连接你的手机
+
+Lusor Phones 在窗口可见时每 4 秒扫描一次本机，并在启动时、每 60 秒以及点击 Refresh 时扫描你的 Lusor 工作区。所有本地和云端连接方式均受支持：
+
+| 手机与连接方式 | Lusor 如何检测 | 你需要做什么 |
+| --- | --- | --- |
+| 通过 USB 连接的 Android | `adb devices -l` | 启用 USB 调试并安装 Android platform-tools，使 `adb` 位于你的 `PATH`、`ANDROID_HOME` 或 `ANDROID_SDK_ROOT` 中。 |
+| 通过 Wi-Fi 连接的 Android | `adb devices -l`，带有主机和端口或 `_adb-tls-` 名称 | 通过无线调试配对手机，或运行 `adb connect <host>:<port>`。 |
+| Android Emulator | `adb devices -l`，带有 `emulator-<port>` 序列号 | 启动 Android Emulator。屏幕通过其 gRPC 截图流以 720px 宽度传输。 |
+| 通过 USB 连接的 iPhone | 位于 `http://127.0.0.1:8100` 的 Runner `/status` | 启动 Lusor iPhone runner，并用 `iproxy 8100 8100` 转发端口 8100。如需实时视频，还要运行 `iproxy 9302 9302`。当 ReplayKit Broadcast 运行时，还要转发 `iproxy 9300 9300`，并在 `--record` 运行时转发 `iproxy 9301 9301` 以获取其音频。 |
+| 通过 Wi-Fi 或隧道连接的 iPhone | 位于 `LUSOR_WDA_URL` 的 Runner `/status` | 端口 8100、9300、9301 和 9302 没有查看器身份验证，因此 runner 拒绝绑定共享 Wi-Fi LAN 地址。请通过隔离或经过身份验证的隧道访问 iPhone。使用 Apple 的加密 CoreDevice 隧道并将其 `utun*` 地址传给 `USE_IP`，或从另一台主机用 `ssh -L` 将端口转发到 `127.0.0.1`。然后在登录 shell 中导出 `LUSOR_WDA_URL` 为该地址，例如 `http://127.0.0.1:8100` 或 `http://[<tunnel-ipv6>]:8100`。 |
+| iOS Simulator | 报告 `simulatorVersion` 的 Runner `/status` | 在 iOS Simulator 中启动 Lusor iPhone runner。 |
+| Lusor Cloud Phone 和已配对手机 | 使用 `LUSOR_API_KEY` 调用 `GET /v1/devices` | 从 [app.lusor.ai/settings/api-keys](https://app.lusor.ai/settings/api-keys?utm_source=herdr&utm_medium=gallery&utm_campaign=lusor-phones) 导出 `LUSOR_API_KEY`。列出你的 Cloud Android 手机、Cloud iPhone 和已配对的远程手机。 |
+
+实时屏幕和 `--record` 从 runner 所在主机读取 iPhone 的视频：端口 9300 上的 ReplayKit Broadcast 视频、端口 9301 上的应用音频，以及端口 9302 上的 runner 截图流。iOS Simulator 中的 runner 直接在 `127.0.0.1` 的这些端口上响应。通过加密 CoreDevice 隧道连接的实体 iPhone 直接在其 `utun*` 隧道地址上响应。通过 USB 或 SSH 隧道连接时，请按表格所示用 `iproxy` 或 `ssh -L` 将所需端口转发到 `127.0.0.1`。
+
+需要托管手机？请在 [app.lusor.ai/phones](https://app.lusor.ai/phones?utm_source=herdr&utm_medium=gallery&utm_campaign=lusor-phones) 添加一台。
+
+## 运行任务并操控屏幕
+
+在列表中选择任意手机以打开其操作卡片。该选择在 Herdr 中的所有 Lusor Phones 面板和屏幕之间共享。
+
+- **Run。** 打开一个 `Lusor run` 标签页，针对所选手机执行 `npx --yes lusor-ai run "<task>"`。在任务框中按 Enter 会触发 `Run`。
+- **Scrape 和 Crawl。** 传入 `app://` 地址（例如 `app://settings`），打开一个运行 `npx --yes lusor-ai scrape` 或 `npx --yes lusor-ai crawl` 的标签页。
+- **Browser。** 在 Android 手机上，打开一个运行 `npx --yes lusor-ai browser` 的标签页，它会为 Playwright 等独立客户端打印 Chrome DevTools Protocol 端点。在 Lusor Cloud Phone 或已配对的 Android 手机上，它会打印端点 URL 和所需的 `Authorization: Bearer $LUSOR_API_KEY` 请求头，但不会自行打开连接。
+- **Record video。** 适用于本机上的手机，可用于 `Run`、`Scrape` 和 `Crawl`。添加 `--record`，将 `steps.json` 和 `recording.mp4` 保存到 `./lusor-artifacts` 下，不上传任何内容。Android 手机使用 `adb screenrecord` 录制，仅视频。本地 iPhone 录制 runner 的 H.264 流，由 `PATH` 中的 `ffmpeg` 写入 `recording.mp4`。只有当 ReplayKit Broadcast 在应用播放声音时捕获到音频，录制才会包含应用的 48 kHz AAC 音频，因此 Broadcast 录制仍可能只有视频。当 Broadcast 未启动时，iPhone 录制端口 9302 上的 runner 截图流，仅视频。当没有流启动时，iPhone 保存截图，并由 `ffmpeg` 将其合成为无声视频。没有 `ffmpeg` 时，截图会保留在文件夹中。
+
+每个标签页都会收到 Android 的 `--device <serial>`、iPhone 的 `--wda-url <url>`，或云端及已配对手机的 `--cloud --device <id>`。
+
+### 交互式屏幕面板
+
+在手机卡片上点击 **Screen** 以在右侧打开 `lusor-phones-screen`，或使用 **Lusor** 布局中的停靠屏幕。
+
+- **本机上的手机。** 以最高每秒 30 帧传输。Android Emulator 通过其 gRPC 截图流以 720px 宽度传输，Android 手机通过 `adb` 重复执行 `adb exec-out screencap`。点击以轻触，按住 500 ms 或更长时间以长按，拖动以滑动，滚动以垂直滑动，点击屏幕后输入以发送文本和按键。Back、Home 和 Recent apps 按钮位于标题栏中。当 Herdr 窗口、手机列或屏幕区块隐藏时，流传输会暂停。
+- **本机上的 iPhone。** 传输 runner 的 H.264 视频，由 `ffmpeg` 解码为最高 720px 宽的帧。当 ReplayKit Broadcast 已在运行时，屏幕只读取端口 9300 上的视频，不会干扰 Broadcast。否则它会加入端口 9302 上的 runner 无声截图流，或以每秒 15 帧启动一个流，并在关闭时只停止它自己启动的流。没有 `ffmpeg`、没有可达的视频端口、5 秒内没有首帧，或视频停滞时，屏幕会改为重复请求 runner 的 `/vision/screenshot`。
+- **Lusor Cloud Phone 和已配对手机。** 选中时显示截图，并在每次点击、滑动、文本输入或按键后刷新，不进行后台轮询。点击 **Refresh** 获取新截图，或点击 **Live View** 打开实时浏览器会话。
+
+## 快捷键和环境变量
+
+- **Linux 和 Windows 上的 `Ctrl+Shift+Y`，Mac 上的 `Cmd+Shift+Y`。** 在 **Lusor** 布局中切换右侧手机列。在其他布局中，用 **Lusor Phones** 拆分当前聚焦的面板。
+- **`LUSOR_API_KEY`。** 由 Node API 辅助程序从你的登录 shell 读取，因此密钥不会进入 Herdr 状态。请求会发送 `User-Agent: lusor-herdr/0.1.0`。
+- **`LUSOR_API_URL`。** 可选的 API 源覆盖。默认为 `https://api.lusor.ai`。必须是 `https://` 源或本机上的本地 `http://` 地址。
+- **`LUSOR_WDA_URL`。** 可选的 iPhone runner URL，用于通过回环或隔离隧道访问的 runner，例如加密 CoreDevice 隧道或到 `127.0.0.1` 的 SSH 端口转发，例如 `http://127.0.0.1:8100`。不要将 runner 绑定到共享 Wi-Fi LAN 地址，也不要让 `LUSOR_WDA_URL` 指向该地址。
+- **`LUSOR_WDA_VIDEO_PORT`。** 可选的 runner 主机上 ReplayKit Broadcast 视频端口。默认为 `9300`。由实时屏幕和 `--record` 读取。
+- **`LUSOR_WDA_AUDIO_PORT`。** 可选的 runner 主机上 ReplayKit Broadcast 应用音频端口。默认为 `9301`。由 `--record` 读取。
+- **`LUSOR_WDA_SCREENSHOT_VIDEO_PORT`。** 可选的 runner 主机上截图流端口。默认为 `9302`。由实时屏幕和 `--record` 读取。
+
+## 将 Herdr 与你的编码代理配对
+
+你可以在 Herdr 终端中与 Lusor Phones 一起运行任意 AI 编码代理。要让该代理直接调用 Lusor 工具，请通过 [MCP](/zh/connect) 连接，或安装 [`@lusor/pi-phone-use`](/zh/connect/pi)。

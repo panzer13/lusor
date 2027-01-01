@@ -1,0 +1,158 @@
+---
+title: "Make"
+description: "使用 Make 内置的 MCP Client、带签名的出站 Webhook（callbackUrl 或 /v1/webhooks），或 HTTP > Make a request 配合 Sleep 与 GET 轮询，将 Make 场景连接到 Lusor。"
+---
+
+通过三种方式将 Make 场景连接到真实的 iPhone、Android 手机以及托管的 Lusor Cloud Phone：
+
+- **Make MCP Client（内置）**：通过 Streamable HTTP 将 Make 内置的 **MCP Client** 应用连接到 `https://mcp.lusor.ai/mcp`，用于固定工具调用（`Call a tool`）或由 AI 路由的调用（`Execute an action with AI`）。
+- **HTTP > Make a request + Tools > Sleep**：直接调用同步的 Lusor `/v1` 路由，或启动异步任务（`HTTP 202`），用 **Tools > Sleep** 暂停，再按任务 `id` 轮询对应的 `GET` 状态路由，无需重复 POST。
+- **带签名的出站 Webhook（Webhooks > Custom webhook）**：在 `POST /v1/agent`、`POST /v1/crawl`、`POST /v1/scrape` 或 `POST /v1/search`（已启用的工作区）的 `callbackUrl` 中传入一个可验证的 HTTPS 接收端 URL（或一个配置了 **Get request headers** 和 **JSON pass-through**、并在处理任何负载前执行签名校验步骤的 Make **Webhooks > Custom webhook**），或通过 `/v1/webhooks` 一次性注册，这样 Lusor 会在运行结束时触发你的场景。
+
+<Note>
+Lusor 支持实时带签名的出站 HTTP 回调（`POST /v1/agent`、`/v1/crawl`、`/v1/scrape` 以及已启用工作区的 `/v1/search` 上的 `callbackUrl`，或持久的 `/v1/webhooks` 订阅），会推送到可验证的 HTTPS 接收端 URL，或推送到配置了 **Get request headers**、**JSON pass-through** 并在处理任何负载前执行签名校验步骤的 Make **Webhooks > Custom webhook**。这些是通用的带签名 HTTP Webhook，而不是 Lusor 原生的 Make 触发器应用。`/v1/interact` 不会发出运行 Webhook；对 `/v1/interact` 请使用同步步骤或 `GET /v1/interact/{id}` 轮询。参见 [Webhooks](/zh/core/webhooks)。
+</Note>
+
+## 前提条件
+
+- **Make 账户**，可访问内置的 **MCP Client**、**HTTP** 和 **Tools** 应用。
+- **Lusor 工作区 API 密钥**（用于全部 27 个 API 密钥 MCP 工具和所有 `/v1` REST 路由）或 Lusor 账户（用于包含 20 个工具的 OAuth MCP）。在 [Lusor 应用](https://app.lusor.ai) 的 **Settings** > **API Keys** 中创建 API 密钥。密钥以 `lusor_` 开头，且只显示一次。参见 [身份验证](/zh/authentication)。
+- **一台已连接的手机。** 配对你自己的 iPhone 或 Android 手机，或在 **Phones** 下添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)。单手机工作区在省略 `device` 时会使用其唯一的手机。当工作区有多台手机时，从 `GET /v1/devices` 或 `lusor_list_phones` 读取其 id，并在 REST 中包含 `device`，或在 MCP 中包含 `phone_id`。
+
+## 方案 1：Make 内置的 MCP Client（Streamable HTTP）
+
+Make 的 **MCP Client** 应用可将场景连接到远程 MCP 服务器，无需手动拼装原始 HTTP 头或 JSON 请求体。目前需通过 URL 手动添加 Lusor。
+
+### 1. 创建 Lusor MCP 连接
+
+1. 在 Make 场景中添加一个 **MCP Client** 模块，然后点击 **Create a connection**。
+2. 在 **MCP Server** 中选择 **+ New MCP Server**。
+3. 输入 **URL**：
+
+```text
+https://mcp.lusor.ai/mcp
+```
+
+4. 选择身份验证方式：
+   - **API key（27 个工具）**：将你的 `lusor_...` 工作区密钥粘贴到 **API Key / Access token**。这会授予全部 27 个工作区 API 密钥工具（20 个核心工具，加上 7 个 Cloud Phone 管理、目录应用安装和 `/v1` API 工具）。
+   - **OAuth（20 个工具）**：如果 Make 提示进行 OAuth 登录，请将令牌字段留空，点击 **Save**，然后在浏览器中授权你的 Lusor 工作区。Make 的 MCP OAuth 重定向 URI 为 `https://www.make.com/oauth/cb/mcp`。OAuth 提供 20 个工具，并拒绝 7 个仅限 API 密钥的工具。
+
+### 2. 在 AI 路由前用 `Call a tool` 验证
+
+1. 添加 **MCP Client > Call a tool**，并选择你的 Lusor 连接。
+2. 选择 **Tool Name**：`lusor_list_phones`，参数留空（`{}`），然后运行 **Run once**。
+3. 可选地调用 `lusor_check_connection`，确认每台手机均为 `ready`（而非 `busy`、`offline` 或 `paused`）。这两项检查严格只读，不消耗任何 Lusor 积分。
+4. 验证通过后，对确定性步骤使用 **Call a tool**，或使用 **Execute an action with AI**，并在 **Tools** 中仅选择任务所需的特定 `lusor_*` 工具。
+
+<Note>
+远程 MCP 的 `lusor_agent` 接受 `max_duration_seconds`，仅用于限制运行时长，而非 REST 的 `maxCredits`。若要对 agent 运行强制执行 `maxCredits` 花费上限，请使用方案 2 并调用 `POST https://api.lusor.ai/v1/agent`。Cloud Phone 的购买（`lusor_add_phone`）和移除（`lusor_remove_phone`）需要预览确认，擦除（`lusor_wipe_phone`）需要输入准确的手机名称。
+</Note>
+
+## 方案 2：HTTP > Make a request 配合 Sleep 与 GET 轮询
+
+当你需要确定性的 JSON 负载、`/v1/agent` 上的 REST `maxCredits` 上限，或基于 0 的 `/v1/interact` 直接操作时，使用 Make 内置的 **HTTP** 应用。
+
+### 1. 在 Make HTTP keychain 中保存 `X-Api-Key`
+
+将工作区 API 密钥保存在 Make 的加密凭据存储中，而不是明文请求头字段或场景备注中：
+
+1. 添加一个 **HTTP > Make a request** 模块。
+2. 将 **Authentication type** 设为 **API key** 并创建一个 keychain：
+   - **Key**：你的 `lusor_...` 工作区 API 密钥
+   - **API key placement**：`Header`
+   - **API key parameter name**：`X-Api-Key`
+3. 将 **Allow redirects** 设为 **No**，这样 Make 绝不会跨源转发 `X-Api-Key`。
+4. 在启动（`POST`）和状态（`GET`）两个 HTTP 模块中复用同一个 keychain。
+
+### 2. 运行同步路由或启动一次异步任务
+
+`GET /v1/devices` 和 `POST /v1/map` 会立即返回 HTTP `200`。异步任务启动（`POST /v1/scrape`、已启用工作区的 `POST /v1/search`、`POST /v1/agent`、`POST /v1/crawl` 和 `POST /v1/interact`）会立即返回 HTTP `202` 以及任务 `id`。
+
+配置 **模块 1（`HTTP > Make a request`）**：
+
+- **URL**：`https://api.lusor.ai/v1/scrape`
+- **Method**：`POST`
+- **Body type**：`Raw`，**Content type**：`JSON (application/json)`
+- **Timeout**：`40` 秒（Make 允许 `1` 到 `300` 秒；默认为 `40` 秒）
+- **Parse response**：`Yes`
+
+下面的示例路径 `app://settings/general/about` 会在英文界面的 iPhone 上打开 Settings。字面量 `app://` 路径与该手机平台和语言下可见的屏幕标题相匹配，因此在 Android 或其他语言环境下请替换为实际可见的路径（例如 Android Settings 显示 "About phone" 时使用 `app://settings/about-phone`）。
+
+```json
+{
+  "url": "app://settings/general/about",
+  "formats": ["markdown"]
+}
+```
+
+当工作区有多台手机时，请包含 `"device": "<phone-id>"`。对于 `POST /v1/interact` 的 `direct` 操作，仅使用基于 0 的定位方式：快照引用（`{"type": "tap", "ref": "e0", "seq": 1}`）、基于 0 的选择器（`{"type": "tap", "text": "Search", "index": 0}`）或 `{ x, y }` 坐标。不支持旧式的基于 1 的裸 `index` 定位。
+
+### 3. 用 `Tools > Sleep` 等待并轮询 `GET`，无需重复 POST
+
+Make 将单次场景执行限制为 **Free 计划 5 分钟**、**付费计划（Core、Pro、Teams、Enterprise）40 分钟**，且每个 **Tools > Sleep** 模块最多暂停 **300 秒**（5 分钟）。
+
+1. 在模块 1（`POST`）之后，用 **Tools > Set variable** 初始化完成标志（例如 `done = false`），或准备一个以 Lusor 任务 `id` 为键的 **Make Data Store**。
+2. 添加一个 **Flow Control > Repeater**（例如 `Initial value: 1`、`Repeats: 12`）来限制轮询次数。
+3. Make 的 **Repeater** 即使在下游过滤器通过后仍会发出所有已配置的 bundle（如果抓取在第 2 次尝试（共 12 次）时完成，剩余 10 个 bundle 仍会触发）。在 Repeater 之后紧接着放置 **Tools > Get variable**（读取 `done`），并设置过滤器 `done != true`，随后是 **Tools > Sleep**（例如 `10` 秒）和 **HTTP > Make a request**（`GET`），使用相同的 `X-Api-Key` keychain 以及与启动调用匹配的状态路由：
+   - **URL**：`https://api.lusor.ai/v1/scrape/{{1.data.id}}`
+   - **Method**：`GET`
+   - **Parse response**：`Yes`
+
+| 启动请求 | 匹配的状态路由 | 运行中状态 | 完成后的输出字段 |
+| --- | --- | --- | --- |
+| `POST /v1/scrape` | `GET /v1/scrape/{id}` | `processing` | `markdown`、`json`、`screenshot`、`screenshots`、`metadata` |
+| `POST /v1/search`（已启用工作区） | `GET /v1/search/{id}` | `processing` | `videos`、`recordingUrl`、`warning`、`metadata` |
+| `POST /v1/agent` | `GET /v1/agent/{id}` | `processing`（可能暂停于 `awaiting_human`） | `data`、`recordingUrl`、`creditsUsed`、`metadata` |
+| `POST /v1/crawl` | `GET /v1/crawl/{id}` | `scraping` | `data`、`completed`、`total`、`creditsUsed` |
+| `POST /v1/interact` | `GET /v1/interact/{id}` | `processing`（可能暂停于 `awaiting_human`） | `output`、`data`（含 `formats`）、`recordingUrl`、`error` |
+
+4. 在 `GET` 模块之后，添加一个过滤器检查 `status` 已离开 `processing`（crawl 为 `scraping`），立即用 **Tools > Set variable** 设置 `done = true`（或在 Make Data Store 中记录任务 `id`），然后将 `completed` 与 `failed`、`cancelled`、`awaiting_human` 分别路由到下游模块。这会抑制后续的 Repeater 迭代，使每个任务只投递一次。作为第二层保障，请将 Lusor 任务 `id` 作为目标系统中的 upsert 或去重键。轮询时切勿循环回到模块 1（`POST`），否则会启动重复的手机任务。
+
+每台手机一次只运行一个任务，额外的 `scrape`、`search`、`agent`、`crawl` 以及地址启动的 `interact` 任务会按手机排队，最长 15 分钟，超时后以 `queue_expired` 过期且不计费。已暂停的手机不排队，并返回 `409 device_paused`。如果 `GET /v1/scrape/{id}`、`GET /v1/search/{id}` 或 `GET /v1/agent/{id}` 返回 HTTP `503` `result_unavailable`，请将其视为终态读取错误，并在启动新运行前检查该任务。
+
+## 方案 3：签名出站 Webhook（Webhooks > Custom webhook）
+
+通过 Lusor 的签名 HTTPS 回调直接触发 Make 场景，避免为 `agent`、`crawl`、`scrape` 和 `search` 运行使用 Sleep 和 Repeater 循环。此方案使用 Lusor 的通用签名 HTTP Webhook，而不是原生的 Lusor Make 触发器应用。
+
+1. 为你的 Make 场景设置一个经过验证的 HTTPS 接收端：
+   - 在解析负载、检查 `event.type`、记录已验证 JSON 正文的顶层 `id`（`event.id`）用于去重、获取截断结果或向下游转发之前，必须针对精确的原始请求正文验证 `lusor-timestamp`（时间偏差检查）和 `lusor-signature`（对 `${lusor-timestamp}.${rawBody}` 计算 HMAC-SHA256）。
+   - 在 Make 中，**Webhooks > Custom webhook** 在 **Advanced settings** 下启用 **Get request headers** 时会暴露请求头，在启用 **JSON pass-through** 时会暴露原始 JSON 字符串。如果你的 Custom webhook 设置无法暴露用于 HMAC 验证的精确原始请求正文，请通过一个小型 HTTPS 验证端点（例如 Worker 或 Edge function）路由回调，在转发到你的 `https://hook....make.com/...` URL 之前检查 `lusor-timestamp` 和 `lusor-signature`。
+2. 通过以下两种方式之一将你的 HTTPS 接收端 URL 连接到 Lusor：
+   - **单次运行的 `callbackUrl`**：在 `POST /v1/agent`、`POST /v1/crawl`、`POST /v1/scrape` 或 `POST /v1/search`（已启用的工作区）请求正文中包含 `"callbackUrl": "https://..."`。使用 `POST /v1/webhooks/signing-secret/rotate` 一次性初始化工作区签名密钥。
+   - **工作区订阅**：通过 `POST /v1/webhooks` 一次性注册该 URL，设置 `"events": ["run.completed", "run.failed"]` 和可选的 `"kinds": ["agent", "crawl", "scrape", "search"]`，然后使用 `POST /v1/webhooks/{id}/test` 发送一次 0 积分的合成检查（每个工作区/调用方组合每分钟 5 次请求，超出时返回 HTTP `429`），以便 Make 了解负载结构。HTTP `200` 仅表示 Lusor 执行了测试尝试，因此请确认 `data.delivered === true`（失败时检查 `data.httpStatus` 和 `data.error`）。
+3. 处理 `webhook.test`、对重试去重，并仅在签名验证通过后获取截断负载：
+   - 首先检查 `event.type`。合成测试投递使用 `type: "webhook.test"`，并带有 `run.status: "completed"` 和 `run.deviceId: null`。在业务处理之前放置一个 Make 过滤器，或在 **Flow Control > Router** 之后的每条业务路由上放置过滤器，要求 `event.type` 为 `run.completed` 或 `run.failed`，并明确排除 `event.type = webhook.test`。如果你还在单独的 Router 分支上为 `webhook.test` 返回 HTTP `2xx` 的 **Webhooks > Webhook response**，仍要在每条业务路由上过滤 `event.type != webhook.test`，包括去重和截断结果获取，因为 Make 的 Router 会评估每个匹配的分支，而 Webhook Response 不会停止场景执行。
+   - 将**已验证 JSON 正文的顶层 `id`**（`event.id`，例如 `evt_...`）存储在 Make Data Store 中，以便在验证成功后对重试去重。切勿仅依赖未签名的 `lusor-event-id` 请求头，因为 `lusor-event-id` 不在 HMAC 输入范围内（HMAC 仅对 `lusor-timestamp` 和原始正文签名）。仅使用已验证 JSON 正文的顶层 `id`（`event.id`）进行去重。
+   - 如果序列化后的 Webhook 正文超过 **256 KB**，Lusor 会省略 `run.data` 并设置 `run.truncated: true`。添加一个 **Flow Control > Router** 分支，过滤条件为 `run.truncated = true` 且 `run.kind` 在白名单内（`agent`、`crawl`、`scrape` 或 `search`），该分支调用 **HTTP > Make a request**（对 `https://api.lusor.ai/v1/{{run.kind}}/{{encodeURL(run.id)}}` 发起 `GET`，使用已验证的 `run.kind` 和 `run.id`，绝不使用 `event.id`，使用你的 `X-Api-Key` keychain，并将 **Allow redirects** 设置为 **No**）。切勿盲目将你的 Lusor API 密钥发送到未验证的 `run.resultUrl` 字符串。该 `GET` 调用返回完整的状态响应（`agent` 和 `crawl` 返回 `data`，`scrape` 和 `search` 返回顶层的 `markdown`、`json`、`videos`、`warning`、`metadata` 和 `error`）。
+4. 对于 `/v1/interact`，继续使用方案 1 或方案 2；`/v1/interact` 不支持 `callbackUrl`，也不会发出运行 Webhook。
+
+有关验证代码示例、请求头详情、重试时机和自动禁用规则，请参阅 [Webhooks](/zh/core/webhooks)。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| Make 场景超时 | 总执行时间超过了 Make 免费版的 5 分钟限制或付费版的 40 分钟限制 | 缩短轮询间隔、限制 Repeater 迭代次数，或将任务 `id` 存储在 Make Data Store 中，并在定时后续场景中通过 `GET` 读取，而不要重新 `POST`。 |
+| `401 unauthenticated` 或 `invalid_api_key` | HTTP keychain 或 MCP 连接中缺少请求头或请求头名称错误 | 确认 HTTP keychain 在 Header placement 中发送 `X-Api-Key`，或确认 **MCP Client** 在 **API Key / Access token** 中使用有效的 `lusor_...` 密钥。 |
+| `400 device_required` 或 `unknown_device` | 工作区有多部手机但未指定 `device`，或手机 id 无效 | 先运行 `GET /v1/devices` 或 `lusor_list_phones`，并传入有效的手机 id。 |
+| `409 device_paused` | 目标手机已暂停 | 在 Lusor 应用中恢复该手机，或通过 `PATCH /v1/devices/{deviceId}` 发送 `{"paused": false}`。 |
+| `/v1/search` 上的 `400 unsupported_format` | 此工作区未启用托管视频搜索 | 确认已启用托管视频搜索，并发送 `"format": "video"`，同时将 `app` 设置为 `tiktok`、`instagram` 或 `youtube`。 |
+| 重复运行或额外消耗积分 | 场景在轮询时重新运行了 `POST` 模块 | 仅将完成标志检查、**Tools > Sleep** 和 `GET` 状态模块放在 Repeater 内；将 `POST` 保留在外部。 |
+| 下游操作对同一任务运行多次 | 即使过滤器通过，Make 的 **Repeater** 仍会发出所有已配置的 bundle | 使用 `done` 变量（`Tools > Set variable` / `Get variable`）或以任务 `id` 为键的 Make Data Store 保护 Repeater 分支，并按任务 `id` 对下游执行 upsert。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="Webhooks" icon="bolt" href="/zh/core/webhooks">
+    设置 callbackUrl 或 /v1/webhooks 订阅，验证 HMAC-SHA256 签名，并获取截断结果。
+  </Card>
+  <Card title="身份验证" icon="key" href="/zh/authentication">
+    创建工作区 API 密钥，并查看请求头和工作区作用域规则。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在真实手机上运行多轮提示词、代码或从 0 开始的直接操作。
+  </Card>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看 Lusor MCP 服务器上的全部 20 个 OAuth 工具和 27 个 API 密钥工具。
+  </Card>
+</CardGroup>

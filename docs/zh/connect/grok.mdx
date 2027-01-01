@@ -1,0 +1,93 @@
+---
+title: "Grok"
+description: "通过 Lusor 的远程 MCP 服务器，将网页版 Grok、Grok Business 或 Grok Build 连接到你的真实 iPhone、Android 手机、Cloud iPhone（iOS 27）或 Cloud Android Lusor Phone，或在 Grok Build Cloud Agent 虚拟机中运行 npx lusor-ai。"
+---
+
+要让网页版 Grok、Grok Business 和 Enterprise 或 Grok Build 控制你的真实 iPhone、Android 手机、Cloud iPhone（iOS 27）或 Cloud Android Lusor Phone，请将 `https://mcp.lusor.ai/mcp` 添加为自定义连接器，或运行 `grok mcp add --transport http lusor https://mcp.lusor.ai/mcp`。使用 Lusor OAuth 登录以选择工作区，并授予 Grok 20 个手机工具，磁盘上无需保存工作区 API 密钥。
+
+所有 Grok 套餐（包括 Free）均可使用自定义连接器。在 Business 和 Enterprise 中，需先由管理员为团队添加连接器。
+
+## 个人套餐
+
+<Steps>
+  <Step title="添加连接器">
+    前往 [grok.com/connectors](https://grok.com/connectors) ，选择 **New Connector**，然后选择 **Custom**。
+  </Step>
+  <Step title="输入 URL">
+    输入：
+
+    ```
+    https://mcp.lusor.ai/mcp
+    ```
+  </Step>
+  <Step title="登录">
+    当 Grok 提示时登录 Lusor 并选择你的工作区。随后 Grok 会列出 Lusor 的工具。
+  </Step>
+  <Step title="试用">
+    向 Grok 提问：*"列出我的 Lusor 手机。"*
+  </Step>
+</Steps>
+
+## Business 和 Enterprise
+
+拥有 Team Read-Write 权限的管理员登录 [console.x.ai](https://console.x.ai) ，选择团队，打开 **Grok Business → Connectors**，选择 **+ Add Connector**，选择 **Other** 并输入 `https://mcp.lusor.ai/mcp`。之后，成员可在 Grok 的 **Connectors** 中连接各自的 Lusor 账户。
+
+## Grok Build（终端）
+
+```bash
+grok mcp add --transport http lusor https://mcp.lusor.ai/mcp
+```
+
+Grok Build 首次连接时会打开 Lusor 登录页面。如果没有打开，请在会话中运行 `/mcps`，选择 `lusor` 并完成身份验证。必须使用 `--transport http`：否则该 URL 会被当作本地命令处理。运行 `grok mcp list` 可查看连接状态。
+
+## Grok Build Cloud Agents（macOS 虚拟机和 Linux 嵌套虚拟化）
+
+Grok Build Cloud Agents 可运行带 Xcode 和 iOS Simulator 的 beta [macOS 虚拟机](https://docs.grok.com/build/agents-window/cloud-agent/macos#feature-support) ，以及 Linux 嵌套 KVM（`"virtualization": "nested"`、`/dev/kvm`）Android Emulator。根据任务目标是虚拟机内的模拟器还是虚拟机外的真实设备，可通过两种方式将 Grok Build Cloud Agents 与 Lusor 配合使用。
+
+### 通过 Lusor MCP 使用真实手机和 Cloud Phone
+
+当工作流需要模拟器和 beta macOS 虚拟机所不具备的能力时，添加 Lusor 的远程 MCP 服务器，让 Grok Build agent 能够驱动已配对的个人手机、Cloud iPhone（iOS 27）和 Cloud Android 手机：
+
+```bash
+grok mcp add --transport http lusor https://mcp.lusor.ai/mcp
+```
+
+- **Apple 服务和第三方应用。** iOS Simulator 没有 App Store、真实的 Apple Account 登录、iCloud、APNs 推送通知、App Attest 或第三方 App Store 应用。Cloud iPhone（iOS 27）和已配对的真实 iPhone 支持这些功能。
+- **超过 7 天的持久状态。** Grok Build macOS 虚拟机最长生命周期为 7 天，休眠会终止正在运行的进程和终端会话，且不支持快照和保留文件的 fork。Lusor Cloud Phone 和已配对的个人手机可在多次运行之间保留已安装的应用和已登录的会话。
+- **区域 IP 和工作区策略。** Grok Build macOS 虚拟机要求启用 "Allow all network access"，且不适用于使用 Privacy Mode、CMEK 或专用部署的团队。Lusor Cloud Android 和 Cloud iPhone 可从所选国家/地区出口，Cloud Android 还支持持久 IP 和你自己的代理。
+
+### 在 Grok Build 虚拟机内本地运行 `npx lusor-ai`
+
+如果你希望在 Grok Build 虚拟机内使用结构化无障碍树读取和确定性的 `phone.*` 操作，而不是原始截图点击，可直接针对虚拟机的模拟器运行开源 [Local CLI](/zh/core/local-cli)（`npx lusor-ai`），无需 Lusor 账户；树读取以及 `--direct` 和 `--code` 轮次也不需要模型 API 密钥：
+
+```bash
+# Linux Grok Build VM (nested KVM Android Emulator on adb)
+npx lusor-ai devices
+npx lusor-ai scrape app://settings --formats markdown
+npx lusor-ai interact app://settings --direct '{"type":"state"}'
+
+# macOS Grok Build VM (iOS Simulator with apps/ios-wda on port 8100)
+export LUSOR_WDA_URL="http://127.0.0.1:8100"
+npx lusor-ai devices --wda-url "$LUSOR_WDA_URL"
+npx lusor-ai scrape app://settings --wda-url "$LUSOR_WDA_URL" --formats markdown
+npx lusor-ai interact app://settings --wda-url "$LUSOR_WDA_URL" \
+  --code 'await phone.tap({ text: "General" })' --formats markdown
+```
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)；有关 Cloud iPhone 和 Cloud Android 的详细信息，请参阅[自己的手机与 Lusor Cloud Phone 对比](/zh/phones/personal-vs-cloud)。
+
+## 常见问题
+
+### Grok 添加 Lusor 需要付费套餐吗？
+
+不需要。所有个人 Grok 套餐（包括 Free）均可使用自定义连接器。在 Business 和 Enterprise 中，拥有 Team Read-Write 权限的管理员只需在 [console.x.ai](https://console.x.ai) 中添加一次 `https://mcp.lusor.ai/mcp`，之后成员即可连接各自的 Lusor 账户。
+
+### Grok 通过 Lusor 可以控制哪些手机？
+
+Grok 可驱动已连接工作区中的任何手机：通过 [Lusor Launcher](/zh/help/connect-your-android) 配对的 Android 12 或更高版本手机；在 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight beta）中通过 Wi-Fi 配对、无需电脑的 iOS 27+ iPhone（需要 Lusor 账户）；使用 **Lusor AI** 通过 Wi-Fi 配对、并使用 **Lusor Link** 通过 Chrome 或 Edge 完成一次性 USB 配对的 iOS 26（iOS 26.4+）iPhone（无需 Mac 或 Xcode；目前仅支持 Wi-Fi）；在配备完整 Xcode 的 Apple silicon Mac 上通过 [Lusor for Mac](/zh/help/connect-your-iphone) 配对的 iOS 17 至 25 iPhone；Cloud Android Lusor Phone（按月计费 $40/月，或按年计费 $32/月，即 $384/年，无需硬件）；或运行 iOS 27 的 Cloud iPhone（按月计费 $80/月，或按年计费 $65/月，即 $780/年，适用于新购买的 Cloud iPhone，首次付费购买 Cloud iPhone 可获一次性 10,000 永不过期的额度奖励，无需本地硬件）。
+
+### 为什么 Grok Build 中必须使用 `--transport http`？
+
+如果不加 `--transport http`，Grok Build 会将 `https://mcp.lusor.ai/mcp` 解释为本地命令，而不是远程 HTTP MCP 服务器。运行 `grok mcp list` 可验证服务器条目，或在会话中运行 `/mcps` 手动启动 OAuth 登录。
+
+最后更新：2026-12-19

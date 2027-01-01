@@ -1,0 +1,139 @@
+---
+title: "通过 CDP 在 Android 上使用 Playwright"
+sidebarTitle: "通过 CDP 使用 Chrome"
+description: "通过 Chrome DevTools Protocol 将 Playwright 或 Puppeteer 连接到真实 Android 手机上的 Chrome。使用手机自身的 Chrome 配置文件、Cookie 和已打开的标签页。"
+---
+
+工作区中的每部 Android 手机都有一个 Chrome DevTools Protocol (CDP) 端点。Playwright、Puppeteer 以及任何其他 CDP 客户端都可以连接到该端点，并驱动手机上运行的 Chrome。如需使用扁平的 `phone.*` 动词为原生 iPhone 和 Android 应用编写脚本，请参阅 [Code turns](/zh/interact/code)。
+
+```
+wss://device.lusor.ai/v1/devices/{deviceId}/browser/cdp
+```
+
+`deviceId` 是手机在 `GET /v1/devices` 中的 `id`。请参阅 [列出手机](/zh/phones/overview#列出手机)。
+
+## 连接
+
+在 `Authorization` 请求头中以 `Bearer <key>` 的形式发送 API 密钥。该端点仅从该请求头读取密钥。放在 URL 或 `X-Api-Key` 请求头中的密钥会被拒绝。
+
+<CodeGroup>
+
+```typescript Playwright (TypeScript)
+import { chromium } from "playwright";
+
+const browser = await chromium.connectOverCDP(
+  `wss://device.lusor.ai/v1/devices/${process.env.DEVICE}/browser/cdp`,
+  { headers: { Authorization: `Bearer ${process.env.LUSOR_API_KEY}` } },
+);
+
+const context = browser.contexts()[0];
+const page = await context.newPage();
+await page.goto("https://example.com");
+console.log(await page.title());
+
+await browser.close();
+```
+
+```python Playwright (Python)
+import asyncio, os
+from playwright.async_api import async_playwright
+
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(
+            f"wss://device.lusor.ai/v1/devices/{os.environ['DEVICE']}/browser/cdp",
+            headers={"Authorization": f"Bearer {os.environ['LUSOR_API_KEY']}"},
+        )
+        context = browser.contexts[0]
+        page = await context.new_page()
+        await page.goto("https://example.com")
+        print(await page.title())
+        await browser.close()
+
+asyncio.run(main())
+```
+
+```javascript Puppeteer
+import puppeteer from "puppeteer-core";
+
+const browser = await puppeteer.connect({
+  browserWSEndpoint: `wss://device.lusor.ai/v1/devices/${process.env.DEVICE}/browser/cdp`,
+  headers: { Authorization: `Bearer ${process.env.LUSOR_API_KEY}` },
+});
+
+const page = await browser.newPage();
+await page.goto("https://example.com");
+console.log(await page.title());
+
+await browser.disconnect();
+```
+
+</CodeGroup>
+
+该端点会将你连接到手机上已在运行的 Chrome。它不会启动新的浏览器。
+
+## 手机的 Chrome 配置文件
+
+`browser.contexts()[0]` 是手机自身的 Chrome 配置文件，包含其 Cookie、登录状态和已打开的标签页。在 Python 中，同一个上下文是 `browser.contexts[0]`。
+
+- `context.pages()` 列出手机上已打开的标签页。
+- `context.newPage()` 在该配置文件中打开一个新标签页。
+
+你在手机上的 Chrome 中已登录的网站，对你的脚本来说也处于已登录状态。
+
+## 支持的手机
+
+该端点适用于 Android 手机：
+
+- 云端的 Lusor Phone。
+- 你自己的 Android 手机，需运行 Lusor Launcher 0.1.18 或更高版本并开启完全访问权限，且运行随附 Chrome 桥接的设备端守护进程（dex-0.34.7 或更高版本）。Lusor Launcher 会安装该守护进程并保持其更新。请参阅 [完全访问](/zh/help/connect-your-android#完全访问权限-可选)。
+
+手机上必须正在运行 Chrome。手机必须已连接到 Lusor，且 `GET /v1/devices` 中的 `connected` 必须为 `true`。
+
+不支持 iPhone。如需在任何手机上驱动原生应用，请使用 [`interact`](/zh/interact/code) 或 [`scrape`](/zh/core/scrape)。
+
+## 授权
+
+API 密钥所属的工作区必须拥有该手机。该端点会在打开 WebSocket 之前检查密钥和手机。
+
+以下情况都会返回相同的 `401 Unauthorized`：
+
+- 没有 `Authorization` 请求头，或请求头不是 `Bearer <key>`。
+- API 密钥无效或已被撤销。
+- 手机属于其他工作区。
+- 手机 id 不存在。
+
+响应绝不会说明手机 id 是否存在。
+
+## 错误
+
+WebSocket 打开之前的错误会以升级请求的 HTTP 状态码返回。Lusor 会先检查容量再读取密钥，因此繁忙的中继即使在密钥缺失或无效时也可能返回 `503`。
+
+| 状态码 | 含义 |
+| --- | --- |
+| `401` | 密钥缺失或无效，或密钥所属的工作区不拥有该手机。 |
+| `404` | 该手机当前未连接到 Lusor。 |
+| `409` | 手机的 Lusor 软件版本过旧，不支持 CDP。请更新你自己手机上的 Lusor Launcher。 |
+| `503` | Lusor 当前无法验证密钥，或正在处理过多新连接。请等待几秒后重试。 |
+
+升级之后，Lusor 会要求手机打开 Chrome 的 DevTools 连接。如果手机在 15 秒内没有响应，或 Chrome 未运行，WebSocket 会以代码 `1011` 和简短原因关闭。
+
+请持续从 WebSocket 读取消息。如果发往你客户端的消息等待发送超过 10 秒，Lusor 会关闭 WebSocket。
+
+## 多个客户端
+
+多个 CDP 客户端可以同时连接到同一部手机。每个 WebSocket 都会获得自己独立的 Chrome DevTools 连接。关闭一个客户端不会影响其他客户端。
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="Code turns" icon="code" href="/zh/interact/code">
+    使用扁平的 phone.* 脚本驱动手机上的任何原生应用。
+  </Card>
+  <Card title="手机概览" icon="mobile" href="/zh/phones/overview">
+    列出工作区中的手机并查找手机的 id。
+  </Card>
+  <Card title="在 Android Chrome 上使用 Playwright" icon="code" href="/zh/playwright">
+    通过 CDP 将 Playwright 和 Puppeteer 连接到 Android 上 Chrome 的快速入门。
+  </Card>
+</CardGroup>

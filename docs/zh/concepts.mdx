@@ -1,0 +1,61 @@
+---
+title: "核心概念"
+description: "Lusor API 中的对象与层级：手机、代理、Web API（/v1/web/*）、Task、Turn、Run、Session、Agent、Routine 以及应用地图。"
+---
+
+| 概念 | 说明 |
+| --- | --- |
+| **Workspace** | 存放你的手机、Agent、会话、应用地图、电话号码、Agent Mail 地址和 API 密钥。每个 API 密钥只属于一个 workspace。 |
+| **API key** | 以 `lusor_` 开头的密钥，用于认证每个请求。参见[身份验证](/zh/authentication)。 |
+| **Phone** | 你 workspace 中的一台真实 iPhone 或 Android 手机。API 中称为 **device**（`/v1/devices`）。参见[手机](/zh/phones/overview)。 |
+| **Cloud iPhone 与 Cloud Android** | 托管的 Lusor Cloud Phone，具备真实设备指纹和持久登录的应用配置：隔离的 Cloud iPhone（iOS 27）、订阅制 Cloud Android 手机，以及按量付费的 Cloud Android 手机。参见[个人手机与云手机](/zh/phones/personal-vs-cloud)。 |
+| **你自己的手机** | 你拥有并连接到 workspace 的 iPhone 或 Android 手机。它不消耗 Lusor Phone 分钟数，也不消耗 Lusor Internet 流量。 |
+| **Lusor Internet（代理）** | 每台 Lusor Cloud Phone 内置的住宅和移动网络连接。可选择轮换住宅或移动 IP，在符合条件的 Cloud Android 套餐上保留 Persistent IP，或接入你自己的代理。参见 [Lusor Internet](/zh/phones/internet-and-static-ip)。 |
+| **电话号码与 Agent Mail** | workspace 电话号码（用于接收短信）以及在你的手机和 Agent 之间共享的 Agent Mail 收件箱。参见[电话号码与邮箱](/zh/phones/phone-numbers-and-email)。 |
+| **Web API（`/v1/web/*`）** | 覆盖 10 个数据源的同步公开查询（29 个端点，1 到 5 个积分，0 手机分钟），通过 `client.web.*` 暴露。返回结构化 JSON，包含 `webUrl` 和 `appUrl` 字段，用于交接给真实手机。参见 [Web API](/zh/core/web-api)。 |
+| **手机操作与读取** | 在真实手机上操作应用的调用：[Interact](/zh/interact)、[Agent](/zh/core/agent)、[Scrape](/zh/core/scrape) 和 [Crawl](/zh/core/crawl)。参见[选择调用方式](/zh/core/overview)。 |
+| **Map（`/v1/map`）** | 同步查询，从你的 workspace 地图和基础地图中列出已知的 `app://` 地址，无需打开应用或占用手机。参见 [Map](/zh/core/map)。 |
+| **Kits 与 App Skills** | MIT 许可的按应用导航指南（`skills/`）和可运行的 `@lusor/sdk` 工作流（`kits/`），包含 schema 和暂停门控。参见 [Kits 与 App Skills](/zh/core/kits-and-app-skills)。 |
+| **Address** | 一个 `app://` 字符串，用于命名应用的某个界面，例如 `app://settings/general/about`。参见[地址](/zh/core/scrape/addresses)。 |
+| **Task** | 你提出的请求，例如查找一条已保存的路线。在任务启动类 API（`Interact`、`Agent`、`Scrape`、`Crawl`）中，API 也将单次执行称为 task，其返回的 id 同时也是 session id。 |
+| **Turn** | 对话中的一条消息或一个步骤。`Interact` 可以在同一会话中进行多轮，发送给已保存 Agent 的每一轮都会创建一个 **session**。参见[发送一轮](/zh/agents/send-a-turn)。 |
+| **Run** | 一次执行尝试。从头重试算作另一次 run。 |
+| **Session** | 工作记录，包含状态、逐步事件、输出和回放。对于任务启动类 API，返回的 id 同时也是 session id。参见[跟踪会话](/zh/agents/follow-a-session)。 |
+| **Agent** | 已保存的助手，具有名称、模型、历史记录，最多绑定一台手机。与调用一次性的 `POST /v1/agent` 端点执行单个任务不同。参见[创建 Agent](/zh/agents/create-an-agent)。 |
+| **Routine** | 为已保存 Agent 设置的定时计划。每次定时执行都是一次 **run**。 |
+| **Follow-up message** | 发送到未使用已保存 Agent 启动的会话中的新消息，属于同一对话。参见[后续消息](/zh/agents/follow-up-messages)。 |
+| **Credits** | 模型使用、`/v1/web/*` 查询、`/v1/map` 读取以及按量付费 Cloud Android 运行时所消耗的积分。参见[积分与分钟数](/zh/billing/credits-and-minutes)。 |
+| **Lusor Phone minutes** | 你的套餐每月在订阅制 Lusor Cloud Phone 上的可用时长，由 Agent 运行、Interact 任务以及使用 API 密钥的直接控制消耗。 |
+
+## 不会启动任务的操作
+
+- **Web API（`/v1/web/*`）和 Map（`/v1/map`）** 在单个响应中直接返回结果，占用 0 手机分钟。Map 读取已有的界面索引，从不打开应用。
+- **没有公开的 Jobs API。** Lusor 没有公开的 `Jobs` 资源；请将 "job" 视为非正式说法，而不是另一种 API 对象。请使用 **Task**、**Turn**、**Run**、**Session**、**Agent** 和 **Routine**。
+
+## 应用地图如何增长
+
+托管的界面 [Crawl](/zh/core/crawl) 会返回它读取的页面，并将发现的界面和命名步骤记录到你的 workspace 地图中。[Scrape](/zh/core/scrape)、[Interact](/zh/interact) 和 [Agent](/zh/core/agent) 运行也会贡献它们经过的路径。
+
+例如，Crawl 可以在设置中发现 `Display -> Screen timeout`。之后 [Map](/zh/core/map) 无需打开设置即可列出该 `app://` 地址，[Scrape](/zh/core/scrape) 也可以直接再次读取它。
+
+本地爬取（`npx lusor-ai crawl`）和视频流爬取（`formats: ["video"]`）不会更新托管的 workspace 地图。在 `phone-cli` 中，单独的 [`phone walk`](/zh/core/phone-cli) 命令会在你的机器上构建本地 `app-map.json` 文件。
+
+## 它们如何协同工作
+
+1. 一个 **workspace** 存放你的**手机**（Cloud iPhone、Cloud Android 手机和已配对的个人手机）、**Lusor Internet** 代理路由、**电话号码与 Agent Mail**、已保存的 **Agent** 和 **Routine**，以及它们执行的 **task**、**run** 和 **session**。
+2. 如需在 10 个受支持数据源（包括 AI Search）中进行公开发现，请同步调用 **Web API**（`POST /v1/web/*`、`client.web.*`），占用 0 手机分钟，然后在工作流需要已登录应用或写入操作时，将 `appUrl` 或 `webUrl` 交给真实手机。
+3. 如需在真实手机上驱动或读取应用，请发送 **Interact**、**Agent**、**Scrape** 或 **Crawl**。每个调用都会在手机上启动一个 **task**，并返回一个同时也是其 **session** id 的 id。**Map** 会立即读取已知的 `app://` 地址，不占用手机。
+4. 如需保留一个带有自身历史记录的可复用助手，请创建已保存的 **agent**，绑定一台手机，并向它发送一个 **turn**（或附加一个 **routine** 以按计划运行）。每一轮或每次定时执行都会创建一个 **run** 和一个记录每个步骤的 **session**。
+5. 跟踪会话直到结束，在 Agent 提问时回答它，并读取其输出或回放。
+
+你还可以运行可重复的 **Kits**，在手机上启动一次性会话，使用 [`phone-cli`](/zh/core/phone-cli) 在本地驱动手机，或通过点击、滑动和输入[直接控制手机](/zh/interact/direct)。
+
+## 标识符
+
+| Id | 获取位置 | 使用位置 |
+| --- | --- | --- |
+| Device id | `GET /v1/devices` 中的 `id` | 将手机绑定到 Agent、直接轮次、一次性会话、Lusor Internet 设置 |
+| Agent id | `POST /v1/agents` 或 `GET /v1/agents` 的 `data.id` | `/v1/agents/{id}/...` |
+| Task id | `POST /v1/interact`、`/v1/scrape`、`/v1/crawl` 或 `/v1/agent` 的 `id` | 读取任务、`POST /v1/interact/{id}` 以及 `/v1/sessions/{id}/...` |
+| Session id | 轮次的 `sessionId`、一次性会话或任务的 `id` | `/v1/sessions/{id}/...` |
+| Workspace id | 任意 Agent 的 `workspaceId` 或 `/v1/me` | 路径中包含 `{workspaceId}` 的端点 |

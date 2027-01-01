@@ -1,0 +1,183 @@
+---
+title: "安全与人工审批"
+description: "Lusor 中的运行时防护、Vault 密钥隔离、消费上限以及由提示词引导的人工审批检查点。"
+---
+
+Lusor 将运行时强制执行的代码防护（Vault 密钥隔离、屏幕读取中断处理、锁屏与外部应用拒绝、shell 命令拒绝列表、代际快照引用以及 `maxCredits` 上限）与由提示词引导的人工审批暂停（`awaiting_human`）相结合。常规点击和滑动无需暂停即可执行，因此手机任务能快速完成；而作用范围内的运行时防护会在代码层面阻止受覆盖的操作，提示词引导的检查点则让智能体暂停并通过 `request_human` 请求人工答复。
+
+1. **运行时强制防护**：位于手机驱动、智能体运行器和 API 中，在代码层面阻止特定操作、过期点击、密钥泄露、超额消费或不允许的 API 调用。每项防护都有明确的作用范围限制，并非通用保证。
+2. **提示词引导的检查点（`awaiting_human`）**：当智能体调用 `request_human` 时触发，原因可能是需要澄清、遇到不支持的挑战，或遵循你的提示词、App Skill 或 Kit 运行器中的指令。提示词指令属于模型遵循的引导，而非硬性运行时阻断。
+
+## 运行时强制边界
+
+| 边界 | 代码中强制执行的内容 |
+| --- | --- |
+| **密码与生物识别中断** | 在屏幕读取路径上，设备密码、PIN、Face ID 和 Touch ID 提示被视为中断（`passcode_prompt`），而不是由智能体输入的凭据。在屏幕读取的 `crawl` 和 `interact` 轮次（`prompt`、`code` 或 `direct`）中，设置 `haltOnInterruption: true` 会在检测到第一个弹窗、警报、表单、密码或生物识别提示时停止，且不按下任何控件。托管的屏幕读取 `scrape` 不接受 `haltOnInterruption` 并会忽略它；默认情况下，屏幕读取 `scrape` 会尝试一次通过关闭控件或 Android 返回键关闭中断，若提示仍然存在则失败。托管的视频 scrape 和 feed 模式视频 crawl 使用视频运行器而非屏幕读取中断包装器，因此 `haltOnInterruption` 和默认的单次关闭弹窗处理不适用于这些视频路径。 |
+| **锁屏与外部应用防护** | 在个人 Android 手机上，当手机处于锁定状态或无法确认已解锁时，运行时会拒绝屏幕操作，并告知智能体调用 `request_human`。对于个人 Android 手机上的非机械式智能体运行，当意外应用切换到前台时，除 Home 或 Back 之外的点击、滑动、输入和按键也会被拒绝；连续 3 次拒绝后，拒绝信息会指示智能体停止操作并调用 `request_human`。 |
+| **发送与支付界面检查** | 当发送门控启用时，针对检测到的发送、发布、支付、购买或提交控件的点击、输入和 Enter 键会经过目标验证（拒绝时返回 `destination_unconfirmed`）。在本地 BYOK `screen` 模式下，检测到的类发送操作，或在无法读取 UI 树时的操作，会以 `destination_unconfirmed` 被拒绝。请将其视为纵深防御，而非覆盖所有应用 UI 的通用保证。 |
+| **Shell 命令拒绝列表** | `apps/shared-adb-lib/src/denylist.rs` 在执行前校验 shell 命令，阻止破坏性或特权命令类别（如文件删除、权限提升、设备重启或擦除以及嵌套 shell）、包、设置和内容变更前缀，以及未加引号的 shell 元字符。请查看 [`lusor-ai/lusor`](https://github.com/lusor-ai/lusor) 中的 `apps/shared-adb-lib/src/denylist.rs` 以了解当前规则。 |
+| **代际快照引用** | 在 `interact` 脚本和直接轮次中，元素引用（`{ ref, seq }`）会在点击或填充前检查当前快照代际是否仍然匹配。如果屏幕已发生变化，`StaleRefError` 或 `stale_ref` 会阻止该操作，而不是点击错误的控件（直接列表中的较早操作可能已经执行）。 |
+| **消费上限（`maxCredits`）** | 云端 `agent()` 运行会对 AI、Lusor Phone 分钟数和录制分钟数的合计费用设置上限（默认 `10,000` credits）。达到上限时运行会以 `stopReason: "credit_limit_reached"` 停止，超出上限的部分不会计费。每月 Internet 数据单独计费，不计入 `maxCredits`。 |
+
+常规的图片网格和复选框 CAPTCHA 在 Cloud Android 和 iPhone 上默认处理；其他任何挑战都会暂停会话并交由人工处理。参见[常规 CAPTCHA 检查](/zh/help/your-first-task#常规-captcha-验证)。
+
+## 使用 Vault 隔离密钥
+
+切勿将密码、卡号或登录验证码粘贴到提示词、工具参数、shell 命令或源文件中。
+
+- **工作区 Vault 与 1Password `secrets`。** 在 [Lusor 应用](https://app.lusor.ai) 的 **Vault** 中保存凭据（或关联 1Password 服务账号），创建会话时在 `secrets` 中仅传入其 `<slug>.<field>` 名称（例如 `secrets: ["portal.email", "portal.password"]`）。Lusor 会直接将值输入到手机上，因此它们不会出现在模型提示词或工具参数中。
+- **每次运行的最小权限。** 传入 `secrets: []` 可禁止该次运行使用任何已保存的密钥。省略 `secrets` 则允许该次运行使用工作区中保存的所有密钥。指定不存在的密钥会在运行开始前失败并返回 `422 unknown_secret`。
+- **API 上不传输明文密钥。** API 密钥会话不会暂停以通过 HTTP 收集原始密码或验证码：如果未附加所需密钥，运行会以 `secret_required:<name>` 失败。尝试使用 API 密钥回答仪表板的安全输入提示会返回 `403 secure_ask_dashboard_only`。
+- **截图与聊天文本保护。** 在安全输入待处理期间或刚输入凭据之后，截图会被临时拒绝（`screenshot_secret_exposure`），以降低密钥字符出现在模型图像中的风险。要求用户粘贴密码或验证码的纯文本回复会被过滤。
+
+有关 Vault 的完整详情，参见[密码与验证码](/zh/agents/answer-the-agent#密码和验证码)。
+
+## 提示词引导的人工审批（`awaiting_human`）
+
+当智能体调用 `request_human` 时，会话会暂停并进入 `awaiting_human` 状态，同时发出一个 `hitl_requested` 事件，其中包含 `correlation_id`、`question` 以及可选的 `options`。你的代码需要轮询，直到会话暂停或进入终态，检查该事件，通过 `session.answer()`（或 `POST /v1/sessions/{id}/hitl`）发送回复，并在提前退出时调用 `session.stop()`，确保手机上不会留下仍在运行的会话。
+
+提示词检查点和运行器检查并不能保证模型在每次操作前都会暂停。请将提示词检查点与最小权限的 `secrets`、`maxCredits` 或 `maxDurationSecs` 限制、录制或 Live View，以及测试敏感流程时使用的非生产账号配合使用。
+
+### 无害的非交易型审批演练
+
+在启动任何会话之前，你可以通过 `lusor.devices.list()` 或 `GET /v1/workspaces/{workspaceId}/vault`（该接口从不返回密钥值）以只读方式确认手机可用性和 Vault 密钥名称。
+
+下面的演练运行一个无害的只读设置任务，使用 `secrets: []`（不使用 Vault 凭据，不涉及购物或支付应用，也不修改设备），轮询直到进入终态，对每次 `hitl_requested` 暂停回复一次，并在脚本提前退出或超时未完成时于 `finally` 中停止会话：
+
+```ts
+import { randomUUID } from "node:crypto";
+import { LusorClient, type Lusor } from "@lusor/sdk";
+
+const apiKey = process.env.LUSOR_API_KEY;
+if (!apiKey) throw new Error("Set LUSOR_API_KEY in your environment.");
+
+const lusor = new LusorClient({ apiKey });
+const phones = await lusor.devices.list();
+const phone = phones.find((p) => p.connected);
+if (!phone) throw new Error("No connected phone found.");
+
+const created = await phone.sessions.create({
+  "Idempotency-Key": randomUUID(),
+  prompt:
+    "Open Settings, read the device model name, and pause to ask the human whether to also read the OS version. Do not change any setting.",
+  secrets: [],
+  maxDurationSecs: 120,
+});
+
+const session = lusor.session(created.id);
+const terminalStatuses = new Set<Lusor.SessionStatusV2>([
+  "completed",
+  "complete",
+  "failed",
+  "cancelled",
+]);
+const answeredCorrelations = new Set<string>();
+let finished = false;
+
+try {
+  for (let poll = 0; poll < 40; poll += 1) {
+    const current = await session.status();
+    if (terminalStatuses.has(current.status)) {
+      finished = true;
+      console.log("Final status:", current.status);
+      break;
+    }
+
+    if (current.status === "awaiting_human") {
+      const { data: events } = await session.events();
+      const hitl = [...events].reverse().find((e) => e.type === "hitl_requested");
+      const data = hitl?.data && typeof hitl.data === "object" ? hitl.data : null;
+      const correlationId =
+        data && "correlation_id" in data && typeof data.correlation_id === "string"
+          ? data.correlation_id
+          : null;
+      const question =
+        data && "question" in data && typeof data.question === "string"
+          ? data.question
+          : "";
+
+      if (correlationId && !answeredCorrelations.has(correlationId)) {
+        console.log("Agent paused with question:", question);
+        await session.answer({
+          correlation_id: correlationId,
+          response: "No, stop here and return only the device model name.",
+        });
+        answeredCorrelations.add(correlationId);
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+} finally {
+  if (!finished) {
+    await session.stop();
+  }
+}
+```
+
+### `authenticated-purchase` Kit 如何校验结账审批
+
+位于 `github.com/lusor-ai/lusor`（`main` 分支）上的 [`authenticated-purchase`](https://github.com/lusor-ai/lusor/tree/main/kits/authenticated-purchase) Kit 演示了一种运行器侧的结账审批回复校验模式：
+
+1. **提示词引导的暂停格式。** Kit 的提示词要求智能体在点击 **Place your order** 之前停止，并且只发送一个严格的原始 JSON 对象（以美元计价，例如 `{"type":"checkout_approval","currency":"USD","item":"...","itemPriceUsd":7.98,"taxUsd":0.70,"totalUsd":8.68}`），不得包含任何额外文字、Markdown 代码围栏或多余键。
+2. **严格的运行器校验。** Kit 的 `run.ts` 轮询 `session.status()`，从 `session.events()` 读取 `hitl_requested`，并将每个问题归类为可识别的结账审批尝试或普通的非结账问题。对于可识别的结账尝试，运行器会拒绝重复的 JSON 键、额外文字、Markdown 代码围栏、缺失或意外的键、非 `"checkout_approval"` 的 `type`、非 `"USD"` 的 `currency`、空的 `item`，以及 `itemPriceUsd`、`taxUsd` 和 `totalUsd` 的无效或负数美元金额，并检查 `totalUsd` 是否不超过 `MAX_TOTAL_USD`。
+3. **结账尝试的失败即拒绝与明确的人工确认。** 任何格式错误的可识别结账尝试（包括重复键、额外文字、Markdown 代码围栏、缺失或意外的键、无效字段或非美元货币）或超出上限的 `totalUsd` 都会按失败即拒绝处理。运行器会自动回复拒绝，指示智能体取消结账（`cancelled_by_human`）。校验通过时，运行器会显示已验证的商品、价格、税费和总额，并且只有在人工输入 `approve` 后才通过 `session.answer()` 发送批准。
+4. **普通的非结账问题。** 非结账的 `hitl_requested` 暂停（例如澄清商品选项或登录步骤）不会被自动拒绝。运行器会在终端中提示人工。空白回复或 `cancel` 会发送取消回复，而其他任何回复都会被转发，并附带明确提醒：该回复不是订单批准，智能体在最终结账界面仍必须暂停并只发送严格的原始 JSON 对象。
+
+运行器校验只控制你的代码发送给 `session.answer()` 的回复，并不会把提示词检查点变成手机上的硬性运行时拦截。对于任何交易流程，请始终查看实时屏幕或录制，并使用范围受限的 Vault 权限和消费限额。
+
+## MCP 与 API 权限边界
+
+当你通过远程 MCP 服务器（`https://mcp.lusor.ai/mcp`）连接 AI 应用时，权限取决于客户端的认证方式：
+
+- **使用 Lusor 登录（OAuth）。** 授予 19 个工具，绑定到你在登录时选择的工作区，且无需在磁盘上保存工作区 API 密钥。它无法购买、移除或擦除 Lusor Phone，也无法安装目录应用（这 7 个工具会拒绝执行且不会启动任何操作）。账单、API 密钥、成员、Vault、静态 IP 和工作区创建会返回 `403 forbidden_for_mcp_oauth`。
+- **工作区 API 密钥（`LUSOR_API_KEY` bearer token）。** 授予 26 个工具，绑定到该工作区。`lusor_add_phone` 和 `lusor_remove_phone` 会先返回报价，在你确认之前不会做任何更改，而 `lusor_wipe_phone` 要求提供手机的准确名称。账单、API 密钥、成员和 Vault 写入仍然只能在控制台操作。请将 API 密钥保存在密钥管理器或服务器环境变量中，切勿放入 shell 历史记录、仓库配置或静态明文请求头中。
+
+完整工具列表请参阅[连接 AI 应用](/zh/connect)。
+
+## 常见错误与恢复
+
+| 状态或错误 | 含义 | 解决方法 |
+| --- | --- | --- |
+| `422 unknown_secret` | `secrets` 中的某个 `<slug>.<field>` 名称未保存在工作区 Vault 中 | 在 `app.lusor.ai` 的 **Vault** 中保存该凭据，并通过 `GET /v1/workspaces/{workspaceId}/vault` 核实名称。 |
+| `403 secure_ask_dashboard_only` | API 密钥尝试回答密码或 2FA 提示 | 在 `app.lusor.ai` 中回答该提示，或在启动会话时传入 Vault `secrets`。 |
+| `429 device_busy`（`session.answer()`） | 另一个会话当前占用该手机 | 等待另一个运行结束或将其停止，然后重新发送相同的 `correlation_id` 和 `response`（重试是幂等的）。 |
+| `410 stale_hitl_request` | 会话已结束，或新的问题替换了该 `correlation_id` | 读取 `session.status()` 和 `session.events()` 以获取当前活动的问题。 |
+| `stopReason: "credit_limit_reached"` | 运行达到了 `maxCredits` | 如果任务需要更高预算，请在 `lusor.agent()` 上提高 `maxCredits`。 |
+
+## 常见问题
+
+### Lusor 会在每次点击或购买前自动暂停吗？
+
+不会。常规导航不会暂停，而运行时防护会在代码层面强制执行特定边界（例如锁屏拒绝、代际快照引用、Vault 密钥隔离、`maxCredits` 以及屏幕读取中断处理），提示词引导的检查点则会在你的提示词、App Skill 或 Kit 运行器要求人工确认时通过 `request_human`（`awaiting_human`）暂停。
+
+### `haltOnInterruption: true` 是否适用于托管视频抓取和 feed 模式视频爬取？
+
+不适用。`haltOnInterruption: true` 和默认的单次关闭弹窗处理适用于屏幕读取路径（`haltOnInterruption: true` 适用于 `crawl` 和 `interact` 轮次，默认单次关闭适用于屏幕读取 `scrape`）。托管视频抓取和 feed 模式视频爬取使用视频运行器，而不是屏幕读取中断包装器。
+
+### AI 模型能看到存储在 Vault 中的密码或 2FA 验证码吗？
+
+保存在工作区 Vault 中或通过 1Password 关联的凭据会以 `<slug>.<field>` 名称在 `secrets` 中传入，并由 Lusor 输入到手机上，而不会放入模型提示词或工具参数中。在安全输入待处理期间或刚输入凭据之后，截图会被临时拒绝（`screenshot_secret_exposure`），并且 API 密钥会话无法回答仅限控制台的安全输入提示。
+
+### 手机会话会被录制用于审计和复查吗？
+
+手机上的托管智能体会话默认录制，而没有智能体的会话在启用时录制（参见[录制与回放](/zh/agents/recordings-and-replay)）。本地 CLI 会话（`npx lusor-ai`）仅在你传入 `--record` 时录制。
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="回答智能体" icon="comments" href="/zh/agents/answer-the-agent">
+    hitl_requested 事件、回复和 Vault 密钥的完整 API 参考。
+  </Card>
+  <Card title="Kits 与 App Skills" icon="box-open" href="/zh/core/kits-and-app-skills">
+    查看 authenticated-purchase 和 mobile-qa-checkout 的暂停关卡。
+  </Card>
+  <Card title="智能体" icon="robot" href="/zh/core/agent">
+    配置 maxCredits 消费上限、liveViewUrl 和幂等键。
+  </Card>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看 Lusor MCP 服务器上 OAuth 与 API 密钥的工具边界。
+  </Card>
+</CardGroup>
+
+最后更新：2026-12-23

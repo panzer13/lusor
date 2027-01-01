@@ -1,0 +1,206 @@
+---
+title: "添加和移除 Lusor Phone"
+description: "向 Phone 套餐添加 Lusor Phone 或移除一台，操作前先预览价格。"
+---
+
+你可以通过 API 添加、逐台移除、擦除并重置，以及重启订阅制的 Cloud Android 手机和 Cloud iPhone（添加 Cloud iPhone 需要有空闲的主机席位）。添加或移除一台手机需要两次调用：一次**预览**，给出报价且不做任何更改；然后一次**确认**，按该报价执行。
+
+工作区 API 密钥可以在其自身工作区执行上述所有操作。在应用中，只有组织（租户）管理员可以添加或移除订阅手机，只有工作区管理员可以擦除、重置或重启手机。通过远程 MCP，`lusor_add_phone`（仅 Cloud Android）、`lusor_remove_phone`（Cloud Android 和 Cloud iPhone）、`lusor_wipe_phone`（Cloud Android 和 Cloud iPhone）和 `lusor_install_app` 需要 Lusor API 密钥，在 OAuth 连接上不可用。
+
+<Note>
+API 会更改现有 Phone 套餐上的手机数量。你的工作区需要先有一个有效的 Phone 套餐。请在 [Lusor 应用](https://app.lusor.ai) 的 **Phones** 页面通过 **Add phone** 启动一个套餐。没有套餐时，这些调用会返回 `409 no_subscription`。
+</Note>
+
+## 添加手机
+
+<Steps>
+  <Step title="预览">
+    `POST /v1/workspaces/{workspaceId}/devices/deploy/preview`
+
+    | 字段 | 含义 |
+    | --- | --- |
+    | `platform` | `android`（默认）表示 Cloud Android，`ios` 表示 Cloud iPhone。Cloud iPhone 订单需要有空闲的主机席位，没有空闲席位时返回 `409 capacity_exhausted`。 |
+    | `period` | 计费周期：`monthly`（默认）或 `annual`。 |
+    | `quantity` | 要添加的 Lusor Phone 数量，1 到 100（Cloud iPhone 受可用主机席位限制）。默认 1。 |
+    | `internetExitCountry` | 新手机互联网流量的出口位置，为小写两字母国家代码。默认 `us`。必须是 [`GET …/internet/locations`](/zh/phones/internet-and-static-ip) 中 `rotating` 国家之一。 |
+    | `internetConnection` | 仅 Cloud Android。`persistent`（默认）在该国家有售静态 IP 时为每台手机分配一个静态 IP。`rotating` 添加手机但不分配静态 IP。`byop` 将每台手机连接到你的一个已保存代理。Cloud iPhone 始终使用 rotating Lusor Internet（`byop` 会被拒绝并返回 `400`）。购买后，你可以更改 Cloud iPhone 的 rotating 位置（国家、州、城市、家庭或移动网络以及 ASN）、分配可复用的 Rotating 代理配置文件、轮换 IP 并运行 Check IP。 |
+    | `byopProxyId` | 仅适用于 `internetConnection: "byop"` 的 Cloud Android，且此时为必填：你的一个已保存代理的 id。在 Cloud iPhone 上会被拒绝并返回 `400`。 |
+    | `internetExitNetwork` | 可选，适用于 `internetConnection: "rotating"` 的 Cloud Android 订单。`home` 表示住宅 IP，`mobile` 表示运营商 IP。在非 rotating 订单、Cloud iPhone 或移动 IP 不可用的国家会被拒绝并返回 `400`。 |
+    | `internetExitState` | 可选，适用于 `internetConnection: "rotating"` 的 Cloud Android 订单。州或地区 slug，使用小写字母，例如 `california`，来自 `GET /v1/workspaces/{workspaceId}/internet/catalog`。 |
+    | `internetExitCity` | 可选，适用于 `internetConnection: "rotating"` 的 Cloud Android 订单。城市 slug，使用小写字母，来自 `GET /v1/workspaces/{workspaceId}/internet/locations/{country}/states/{state}/cities`。需要同时提供 `internetExitState`。 |
+    | `internetExitAsn` | 可选，适用于 `internetConnection: "rotating"` 的 Cloud Android 订单。自治系统编号，`1` 到 `4294967295`，来自 `GET /v1/workspaces/{workspaceId}/internet/catalog`。 |
+
+    不会产生任何扣费。报价有效期为 10 分钟。
+  </Step>
+  <Step title="确认">
+    使用报价中的 `{ "previewId": "…" }` 调用 `POST /v1/workspaces/{workspaceId}/devices/deploy`。
+
+    套餐的手机数量按报价数量增加，报价金额会立即从你保存的银行卡扣款。
+  </Step>
+  <Step title="等待手机就绪">
+    支付确认后，每台新手机都会出现在 `GET /v1/devices` 中，通常只需几秒。完成设置后即可使用，设置需要几分钟。
+  </Step>
+</Steps>
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/deploy/preview \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "quantity": 1, "internetExitCountry": "us" }'
+
+# Check the quote, then:
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/deploy \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "previewId": "<data.previewId from the preview>" }'
+```
+
+```python Python
+import os, requests
+
+API = f"https://api.lusor.ai/v1/workspaces/{os.environ['WS']}/devices"
+H = {"X-Api-Key": os.environ["LUSOR_API_KEY"]}
+
+quote = requests.post(f"{API}/deploy/preview", headers=H,
+                      json={"quantity": 1, "internetExitCountry": "us"}).json()["data"]
+print("due today (cents):", quote["dueToday"], "next invoice:", quote["totalAtRenewal"])
+
+result = requests.post(f"{API}/deploy", headers=H,
+                       json={"previewId": quote["previewId"]}).json()["data"]
+if result["paymentPending"]:
+    print("Payment did not go through. Complete it in billing management.")
+```
+
+```javascript Node.js
+const API = `https://api.lusor.ai/v1/workspaces/${process.env.WS}/devices`;
+const H = { "X-Api-Key": process.env.LUSOR_API_KEY, "Content-Type": "application/json" };
+
+const quote = (await (await fetch(`${API}/deploy/preview`, {
+  method: "POST", headers: H,
+  body: JSON.stringify({ quantity: 1, internetExitCountry: "us" }),
+})).json()).data;
+console.log("due today (cents):", quote.dueToday, "next invoice:", quote.totalAtRenewal);
+
+const result = (await (await fetch(`${API}/deploy`, {
+  method: "POST", headers: H,
+  body: JSON.stringify({ previewId: quote.previewId }),
+})).json()).data;
+if (result.paymentPending) console.log("Payment did not go through. Complete it in billing management.");
+```
+
+</CodeGroup>
+
+手机始终添加到组织的默认工作区。对其他工作区的预览会返回 `409 default_workspace_only`。
+
+## 移除手机
+
+单台移除适用于付费订阅的 Cloud Android 手机和付费订阅的 Cloud iPhone。使用工作区 API 密钥或组织（租户）管理员会话调用下面的 REST 端点，在 Lusor 应用中通过 **Phone settings** → **Subscription** → **Cancel** 移除手机（仅组织管理员），或使用 API 密钥 MCP 的 `lusor_remove_phone`（在 OAuth 连接上不可用）。按量付费的 Cloud Android 请改用 `DELETE /v1/workspaces/{workspaceId}/devices/{deviceId}/payg`。
+
+<Steps>
+  <Step title="预览">
+    使用空请求体调用 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/remove/preview`。
+
+    报价会显示移除后套餐的手机数量，以及当前周期未使用部分的抵扣金额。抵扣金额会进入你的账户余额，并用于下一次账单。此时不会发生任何更改。报价有效期为 10 分钟。
+  </Step>
+  <Step title="确认">
+    使用 `{ "previewId": "…" }` 调用 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/remove`。
+
+    该手机（且仅该手机）会立即停止接受运行。套餐的手机数量减一，随后该手机被擦除并释放。
+  </Step>
+</Steps>
+
+<Warning>
+移除手机会将其擦除。其应用和数据无法恢复。
+</Warning>
+
+移除单台付费 Cloud iPhone 对多手机订阅和唯一一台（1-of-1）Cloud iPhone 都适用。如果该 Cloud iPhone 是其计费订阅上的唯一项目，报价会返回 `totalAtRenewal: 0`，确认后会立即取消该订阅。如果订阅还包含其他付费项目，则只移除该 Cloud iPhone，其余项目继续续订（显示在 `totalAtRenewal` 中）。两种情况下，确认后都会将当前周期未使用部分抵扣到你的账户余额，并擦除和释放该手机。在 Cloud Android 上，移除套餐的最后一台手机仍会返回 `409 last_phone`；请改为在 **Settings** → **Billing** 中取消 Phone 套餐。
+
+当手机上有会话、实时视图或维护操作（重置或重启）处于活动状态时（包括在预览之后启动的操作），移除会被拒绝并返回 `409 device_busy`。赠送的 Cloud iPhone 无法通过自助计费取消（`409 billing_exempt`），加密货币预付的手机也无法通过订阅计费移除。
+
+## 报价
+
+金额单位为美分。
+
+| 字段 | 含义 |
+| --- | --- |
+| `previewId` | 确认时发送此值。 |
+| `quantity` | 更改后套餐上的 Lusor Phone 数量。 |
+| `dueToday` | 确认时扣款。按当前周期剩余时间按比例计算。移除时为 `0`。 |
+| `creditToday` | 确认时抵扣到你的账户余额。添加时为 `0`。 |
+| `totalAtRenewal` | 更改后的下一次完整账单。 |
+| `subtotal`, `discountToday`, `tax` | 今日账单的构成：`subtotal - discountToday + tax`。 |
+| `subtotalAtRenewal`, `discountAtRenewal`, `taxAtRenewal` | 下一次完整账单的相同构成。 |
+| `inboxQuantityChange` | 同一更改添加（正数）或移除（负数）的付费 Agent Mail 地址数量。包含的 Agent Mail 地址来自你的工作区套餐，因此添加或移除手机时报告 `0`。 |
+| `internetExitCountry` | 新手机的出口国家。移除时为 `null`。 |
+| `expiresAt` | Unix 秒数，超过该时间后报价无法确认。 |
+
+## 支付
+
+- 如果扣款未成功，确认会返回 `paymentPending: true`。此时没有任何更改：手机数量保持不变，也不会添加手机。请在计费管理中完成支付。
+- 预览返回 `503 billing_unavailable` 表示没有任何更改。请重试。
+- **确认**返回 `503 billing_unavailable` 表示结果未知。请使用**相同的** `previewId` 重试确认，该值不会被应用两次。不要重新请求报价，因为确认新报价可能会添加第二台手机。
+
+## 错误
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `402` | `tier_phone_limit` | 将超出套餐的手机数量上限。消息中会说明上限以及需要升级到的套餐。 |
+| `409` | `capacity_exhausted` | 当前没有可用的 Cloud iPhone 主机席位。 |
+| `409` | `default_workspace_only` | 手机只能添加到 Default 工作区。 |
+| `409` | `no_subscription` | 没有有效的 Phone 套餐。请在应用中启动一个。 |
+| `409` | `checkout_open` | 仍有结账流程未完成。 |
+| `409` | `payment_pending` | 套餐上有一笔未支付的款项。 |
+| `409` | `preview_expired` | 报价已过期、未知，或套餐自预览后已更改。请重新预览。 |
+| `409` | `device_busy` | 手机上有会话、实时视图或维护操作（重置或重启）处于活动状态。 |
+| `409` | `device_releasing` | 该手机已在移除中。 |
+| `409` | `last_phone` | 套餐的最后一台 Cloud Android 手机。请改为在 **Settings** → **Billing** 中取消 Phone 套餐。唯一的付费 Cloud iPhone 可通过单设备移除直接移除。 |
+| `409` | `billing_exempt` | 该 Cloud iPhone 为赠送，无法通过自助计费取消。 |
+| `409` | `billing_conflict` | 该套餐需要支持团队处理。 |
+| `404` | `device_not_found` | 此工作区套餐上没有该 id 的 Lusor Phone。 |
+
+调用返回上述任一错误时，不会产生扣费或移除任何手机。
+
+## 清除并重置
+
+订阅版 Cloud Android 手机和 Cloud iPhone 都可以清除并重置回全新状态（按量付费的 Cloud Android 除外，它使用 `DELETE .../payg`）。清除会抹掉应用、登录信息和数据，让手机恢复为全新状态，同时保留设备 ID 和 Lusor Internet 设置。
+
+- **REST API：** 工作区 API 密钥（或工作区管理员会话）可以通过 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/reset` 发起清除（返回 `202`，包含 `state: "accepted"` 和 `attempt`），并通过 `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/reset` 跟踪进度。
+- **控制台：** 工作区管理员打开 **Phone settings** → **Danger Zone** → **Wipe & Reset** → **Wipe Device**。
+- **MCP：** `lusor_wipe_phone` 需要 Lusor API 密钥（OAuth 连接不可用），通过两次调用确认手机名称的流程同时支持 Cloud Android 和 Cloud iPhone。
+
+当会话、实时视图、重启或重置正在进行时，清除请求会被拒绝（`409 device_busy` 或 `409 reset_in_progress`）。
+
+```bash
+# Start a wipe (returns 202)
+curl -X POST https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/reset \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+
+# Follow progress
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/reset \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `state` | `idle`（尚未执行清除）、`running`、`succeeded`、`refused`（未启动，见 `reason`）或 `failed`。 |
+| `reason` | 被拒绝或失败的原因。 |
+| `attempt` | 这是第几次清除。 |
+| `internet` | 清除后手机的 Internet 连接如何恢复：`status` 为 `bound`、`needs_proxy_reassign`、`held` 或 `failed`。清除执行前为 `null`。 |
+| `requested_at`、`finished_at` | 时间戳。 |
+
+如果手机不是订阅版 Cloud Android 或 Cloud iPhone，会返回 `409 not_managed_phone`。
+
+## 重启手机
+
+Cloud Android（订阅版和按量付费）和 Cloud iPhone 都支持重启。工作区管理员可以在 **Phone settings** → **Danger Zone** → **Restart** → **Restart Device** 中重启手机，工作区 API 密钥可以通过 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/restart`（`202`）和 `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/restart` 发起并跟踪重启。
+
+## 仅限在应用内操作
+
+以下更改需要登录 [Lusor app](https://app.lusor.ai) 后操作，不属于 API 的一部分：
+
+- 开通 Phone 套餐，以及为最后一台 Cloud Android 手机取消 Phone 套餐。
+- 添加或移除你自己的 iPhone。
+- 重命名手机，或将手机移动到其他工作区（Cloud iPhone 目前还不能移动到其他工作区）。
+- 保存你自己的代理、将现有 Cloud Android 手机迁移到代理上，以及更换静态 IP。更改手机的轮换 Lusor Internet 位置在 Cloud Android 和 Cloud iPhone 上都支持使用 API 密钥；开启或关闭静态 IP 在 Cloud Android 上支持使用 API 密钥。参见 [Lusor Internet](/zh/phones/internet-and-static-ip)。

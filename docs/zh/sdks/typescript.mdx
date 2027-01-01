@@ -1,0 +1,193 @@
+---
+title: "TypeScript SDK"
+description: "安装 @lusor/sdk，完成身份验证，调用 client.web.*、Interact、Scrape、Map、Crawl 和 Agent，管理手机与会话，并处理错误。"
+---
+
+`@lusor/sdk` 是 Lusor API 的 TypeScript 客户端。它覆盖了 [API 参考](/zh/api-reference/introduction) 中的每个端点，提供带类型的请求和响应，在 `lusor.web.*` 下暴露同步的 [Web API](/zh/core/web-api) 查询，并新增了启动手机任务（`interact`、`scrape`、`crawl`、`agent`）并等待其结果的方法。
+
+## 安装
+
+```bash
+npm install @lusor/sdk
+```
+
+它需要 Node 18.17 或更高版本，或任何支持 `fetch` 的运行时。本页描述的是 2.0.0 版本。
+
+## 身份验证
+
+在 [Lusor 应用](https://app.lusor.ai) 的 **Settings** 下进入 **API Keys** 创建 API 密钥，并将其保存在你的服务器上。参见 [身份验证](/zh/authentication)。
+
+```ts
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+```
+
+该客户端同时也是包的默认导出，因此 `import Lusor from "@lusor/sdk"` 得到的是同一个类。一个 API 密钥属于一个工作区，因此 `workspaceId` 在任何出现的地方都是可选的。
+
+<div id="lusor-core" />
+
+## Web 查询与手机调用
+
+`lusor.web.*` 在 10 个来源上运行同步的 `/v1/web/*` 查询，不占用手机分钟数（参见 [Web API](/zh/core/web-api)）。对于手机操作，每个 [核心调用](/zh/core/overview) 对应一个方法：`interact`、`scrape`、`crawl` 和 `agent` 会在手机上启动任务并等待结果，而 `map` 会立即列出已知的 `app://` 地址，无需打开应用。
+
+<CodeGroup>
+
+```ts Web API
+const videos = await lusor.web.tiktok.search({ query: "ai agents", limit: 5 });
+const answer = await lusor.web.aiSearch.google({ query: "best mobile agent tools" });
+console.log(videos.data.videos[0]?.webUrl, answer.data);
+```
+
+```ts Interact
+const turn = await lusor.interact("app://settings", {
+  code: 'await phone.tap({ text: "General" });',
+  formats: ["markdown"],
+});
+const next = await lusor.interact(turn.id, { prompt: "Open About and read the model name." });
+console.log(next.output);
+```
+
+```ts Scrape
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown", "screenshot"],
+});
+console.log(doc.markdown, doc.screenshot);
+```
+
+```ts Map
+const map = await lusor.map("app://settings", { search: "about" });
+console.log(map.links);
+```
+
+```ts Crawl
+const general = await lusor.crawl("app://settings/general", { limit: 30, maxDiscoveryDepth: 1 });
+for (const page of general.data) console.log(page.metadata.url, page.markdown);
+```
+
+```ts Agent
+const task = await lusor.agent({
+  prompt: "Open Settings and tell me which software version this phone runs.",
+});
+console.log(task.data, task.recordingUrl);
+```
+
+</CodeGroup>
+
+当工作区中有多台手机时，传入 `device` 并指定手机的 id。
+
+### 启动但不等待
+
+每个任务调用都有一对方法：一个启动任务并立即返回其 id，另一个用于稍后读取：
+
+| 调用 | 启动 | 读取 |
+| --- | --- | --- |
+| Interact | `startInteract(target, request)` | `getInteractStatus(id)` |
+| Scrape | `startScrape(request)` | `getScrapeStatus(id)` |
+| Crawl | `startCrawl(url, options)` | `getCrawlStatus(id)`、`getCrawlErrors(id)` |
+| Agent | `startAgent(request)` | `getAgentStatus(id)` |
+
+`stopInteraction(id)` 用于停止一个 Interact 轮次。
+
+```ts
+const { id } = await lusor.startScrape({ url: "app://settings/general/about" });
+const status = await lusor.getScrapeStatus(id);
+console.log(status.status);
+```
+
+### 调用等待多久
+
+等待中的调用会按间隔读取任务状态，直到任务结束。在其最后一个参数中传入 `pollIntervalSeconds` 和 `timeoutSeconds` 可更改这些设置。`timeoutSeconds: 0` 表示只要任务仍在运行就一直等待。
+
+| 调用 | 读取间隔 | 最长等待 |
+| --- | --- | --- |
+| `interact()`、`agent()`、`scrape()` | 2 秒 | 900 秒 |
+| `crawl()` | 5 秒 | 3,600 秒 |
+
+当任务状态为 `awaiting_human` 时，`agent()` 和 `interact()` 也会停止等待。等待超时会抛出 `LusorTimeoutError`，错误中会包含任务的 id，以便你再次读取。
+
+```ts
+const doc = await lusor.scrape(
+  "app://settings/privacy-&-security",
+  { maxScreens: 20 },
+  { pollIntervalSeconds: 5, timeoutSeconds: 1800 },
+);
+console.log(doc.metadata.screensRead);
+```
+
+## 使用 lusor.device(id) 管理手机
+
+`lusor.device(id)` 是单台手机的句柄。它包含 API 针对该手机的所有调用，并已填入手机所在的工作区和 id。`lusor.devices.list()` 会为工作区中的每台手机返回一个句柄。
+
+```ts
+const phone = lusor.device(deviceId);
+
+const { apps } = await phone.listApps();
+console.log(apps.map((app) => app.package));
+```
+
+该句柄还可以读取和设置手机的位置、语言、身份和 Internet，例如 `setInternetLocation()` 和 `rotateIp()`，并启动其运行。创建句柄不会发送任何请求。参见 [Lusor Internet](/zh/phones/internet-and-static-ip)。
+
+要点击、滑动、输入或读取屏幕，请通过 `interact()` 发送 `direct` 操作。它们会在一个受跟踪的任务中运行，不使用模型，也不使用脚本运行器。参见 [Direct 轮次](/zh/interact/direct)。
+
+```ts
+const turn = await lusor.interact({
+  device: deviceId,
+  direct: [{ type: "home" }, { type: "tap", x: 200, y: 640 }, { type: "screenshot" }],
+});
+await lusor.interact(turn.id, { direct: { type: "back" } });
+```
+
+## 使用 lusor.session(id) 跟踪运行
+
+`lusor.session(id)` 是单次运行的句柄，例如 Interact、Scrape、Crawl 或 Agent 任务，或一个 agent 轮次。任务的 id 同时也是其会话的 id。
+
+```ts
+const { id } = await lusor.startAgent({ prompt: "Open Settings and tap About" });
+const run = lusor.session(id);
+
+const { status } = await run.status();
+const { data: events } = await run.events();
+console.log(status, events.length);
+```
+
+该句柄可以读取运行（`get()`、`status()`、`events()`、`artifacts()`、`recording()`）、回答 agent 的问题（`answer()`）以及停止运行（`stop()`）。参见 [跟踪会话](/zh/agents/follow-a-session)。
+
+## 错误
+
+状态码非 2xx 的响应会抛出 `LusorError` 的子类，其中包含 `statusCode` 和解析后的 `body`。这些类位于具名导出 `Lusor` 上，例如 `Lusor.UnauthorizedError`、`Lusor.PaymentRequiredError` 和 `Lusor.NotFoundError`。
+
+```ts
+import { LusorClient, LusorError, LusorTimeoutError } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+try {
+  await lusor.scrape("app://settings/general/about");
+} catch (err) {
+  if (err instanceof LusorTimeoutError) console.log("timed out:", err.message);
+  else if (err instanceof LusorError) console.log(err.statusCode, err.body);
+  else throw err;
+}
+```
+
+| 错误 | 何时出现 |
+| --- | --- |
+| `LusorError` | API 返回错误状态，或手机报告操作失败。 |
+| `LusorTimeoutError` | 请求或等待任务超时。 |
+
+以 `failed` 结束的任务会在 `error` 中说明原因，该字符串以代码开头，例如 `app_not_installed: …`。请根据第一个冒号之前的部分进行分支判断。`agent()` 和 `crawl()` 会返回失败状态。`scrape()` 会将该字符串作为其错误的 message 抛出。参见 [错误](/zh/billing/errors)。
+
+### 重试与超时
+
+| 客户端选项 | 默认值 | 含义 |
+| --- | --- | --- |
+| `apiKey` | 无 | 你的 Lusor API 密钥。 |
+| `timeoutInSeconds` | 60 | 每个请求的超时时间。 |
+| `maxRetries` | 2 | 读取（`GET`）在 `408`、`429`、`502`、`503` 和 `504` 时重试的次数。 |
+
+`timeoutInSeconds` 和 `maxRetries` 也可以在单个请求的请求选项中设置。写入操作默认只尝试一次，因为重试一次点击就会点击两次，生成的方法会保持这一限制。`lusor.fetch()` 是例外：当该请求的选项设置了 `maxRetries` 时，写入会像读取一样重试，因此不适合重复执行的请求可能会运行两次。超时的写入可能已经执行。如果你有任务的 id，请读取该任务，而不是重新启动它。如果你自行重试启动，请在两次请求中发送相同的 `Idempotency-Key`。
+
+## 参考
+
+该包的 [README](https://www.npmjs.com/package/@lusor/sdk) 列出了所有方法。

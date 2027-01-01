@@ -516,16 +516,16 @@ fn check_model_key(model_override: Option<&str>) -> Result<DoctorCheck, CliError
     })
 }
 
-fn resolve_cloud_origin(cloud_required: bool) -> Result<String, Box<DoctorCheck>> {
-    let Some(raw) = std::env::var("LUSOR_API_URL")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-    else {
+fn resolve_cloud_origin_from(
+    raw: Option<&str>,
+    cloud_required: bool,
+    key_configured: bool,
+) -> Result<String, Box<DoctorCheck>> {
+    let Some(raw) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(DEFAULT_CLOUD_API_ORIGIN.to_string());
     };
 
-    let Ok(parsed) = Url::parse(&raw) else {
+    let Ok(parsed) = Url::parse(raw) else {
         return Err(Box::new(DoctorCheck {
             id: "cloud_api",
             label: "Lusor Cloud API",
@@ -539,7 +539,7 @@ fn resolve_cloud_origin(cloud_required: bool) -> Result<String, Box<DoctorCheck>
                 "Set LUSOR_API_URL to a valid https:// origin such as {DEFAULT_CLOUD_API_ORIGIN}."
             )),
             meta: Some(json!({
-                "configured": env_is_set("LUSOR_API_KEY"),
+                "configured": key_configured,
                 "authenticated": false,
                 "apiOrigin": DEFAULT_CLOUD_API_ORIGIN,
             })),
@@ -565,14 +565,14 @@ fn resolve_cloud_origin(cloud_required: bool) -> Result<String, Box<DoctorCheck>
                 "Set LUSOR_API_URL to a valid https:// origin such as {DEFAULT_CLOUD_API_ORIGIN}."
             )),
             meta: Some(json!({
-                "configured": env_is_set("LUSOR_API_KEY"),
+                "configured": key_configured,
                 "authenticated": false,
                 "apiOrigin": DEFAULT_CLOUD_API_ORIGIN,
             })),
         }));
     }
     let host = parsed.host_str().unwrap_or("");
-    let normalized = raw.trim_end_matches('/').to_string();
+    let normalized = parsed.as_str().trim_end_matches('/').to_string();
     if parsed.scheme() == "http" && !is_loopback_host(host) {
         return Err(Box::new(DoctorCheck {
             id: "cloud_api",
@@ -585,7 +585,7 @@ fn resolve_cloud_origin(cloud_required: bool) -> Result<String, Box<DoctorCheck>
                 "Use an https:// URL for LUSOR_API_URL (for example {DEFAULT_CLOUD_API_ORIGIN}), or http:// only for loopback addresses."
             )),
             meta: Some(json!({
-                "configured": env_is_set("LUSOR_API_KEY"),
+                "configured": key_configured,
                 "authenticated": false,
                 "apiOrigin": normalized,
                 "insecureHttp": true,
@@ -595,16 +595,20 @@ fn resolve_cloud_origin(cloud_required: bool) -> Result<String, Box<DoctorCheck>
     Ok(normalized)
 }
 
-fn check_cloud_api(cloud_required: bool) -> DoctorCheck {
-    let api_origin = match resolve_cloud_origin(cloud_required) {
+fn check_cloud_api_with<F>(
+    api_url: Option<&str>,
+    api_key: Option<&str>,
+    cloud_required: bool,
+    probe: F,
+) -> DoctorCheck
+where
+    F: FnOnce(&str, &str) -> DoctorCheck,
+{
+    let api_key = api_key.map(str::trim).filter(|s| !s.is_empty());
+    let api_origin = match resolve_cloud_origin_from(api_url, cloud_required, api_key.is_some()) {
         Ok(origin) => origin,
         Err(check) => return *check,
     };
-
-    let api_key = std::env::var("LUSOR_API_KEY")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
 
     let Some(key) = api_key else {
         return DoctorCheck {
@@ -633,7 +637,48 @@ fn check_cloud_api(cloud_required: bool) -> DoctorCheck {
         };
     };
 
-    probe_cloud_devices(&api_origin, &key)
+    probe(&api_origin, key)
+}
+
+fn check_cloud_api_from(
+    api_url: Option<&str>,
+    api_key: Option<&str>,
+    cloud_required: bool,
+) -> DoctorCheck {
+    check_cloud_api_with(api_url, api_key, cloud_required, probe_cloud_devices)
+}
+
+fn check_cloud_api(cloud_required: bool) -> DoctorCheck {
+    let api_url = std::env::var("LUSOR_API_URL").ok();
+    let api_key = std::env::var("LUSOR_API_KEY").ok();
+    check_cloud_api_from(api_url.as_deref(), api_key.as_deref(), cloud_required)
+}
+
+fn is_plaintext_http_origin(api_origin: &str) -> bool {
+    api_origin
+        .trim()
+        .split_once("://")
+        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("http"))
+}
+
+fn cloud_probe_config_from_builder(
+    api_origin: &str,
+    builder: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
+) -> ureq::config::Config {
+    let builder = builder
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .timeout_global(Some(CLOUD_PROBE_TIMEOUT));
+    if is_plaintext_http_origin(api_origin) {
+        builder.proxy(None).build()
+    } else {
+        builder.build()
+    }
+}
+
+fn cloud_probe_config(api_origin: &str) -> ureq::config::Config {
+    cloud_probe_config_from_builder(api_origin, ureq::Agent::config_builder())
 }
 
 fn count_cloud_devices(payload: &Value) -> Option<usize> {
@@ -649,14 +694,12 @@ fn count_cloud_devices(payload: &Value) -> Option<usize> {
         .or_else(|| payload.get("data").and_then(Value::as_array).map(Vec::len))
 }
 
-fn probe_cloud_devices(api_origin: &str, key: &str) -> DoctorCheck {
-    let agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .timeout_global(Some(CLOUD_PROBE_TIMEOUT))
-        .build()
-        .new_agent();
+fn probe_cloud_devices_with_config(
+    api_origin: &str,
+    key: &str,
+    config: &ureq::config::Config,
+) -> DoctorCheck {
+    let agent = config.new_agent();
 
     let url = format!("{api_origin}/v1/devices");
     let mut response = match agent
@@ -746,6 +789,10 @@ fn probe_cloud_devices(api_origin: &str, key: &str) -> DoctorCheck {
             "httpStatus": status,
         })),
     }
+}
+
+fn probe_cloud_devices(api_origin: &str, key: &str) -> DoctorCheck {
+    probe_cloud_devices_with_config(api_origin, key, &cloud_probe_config(api_origin))
 }
 
 /// Runs all `lusor doctor` checks and builds the structured report.
@@ -855,6 +902,10 @@ pub fn run_command(args: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
     use super::*;
     use crate::EXIT_BAD_REQUEST;
 
@@ -897,5 +948,205 @@ mod tests {
                 "cloud_api"
             ]
         );
+    }
+
+    #[test]
+    fn refuses_plaintext_http_cloud_origin_for_non_loopback_and_lookalike_hosts() {
+        for (url, expected_origin) in [
+            ("http://127.evil.com", "http://127.evil.com"),
+            ("http://127.0.0.1.nip.io", "http://127.0.0.1.nip.io"),
+            ("http://localhost.evil.com", "http://localhost.evil.com"),
+            ("http://example.com", "http://example.com"),
+            ("http://192.168.1.1:8787", "http://192.168.1.1:8787"),
+            (
+                "http://[::ffff:127.0.0.1]:8787",
+                "http://[::ffff:7f00:1]:8787",
+            ),
+        ] {
+            for cloud_required in [false, true] {
+                let Err(err) = resolve_cloud_origin_from(Some(url), cloud_required, true) else {
+                    panic!("must refuse insecure HTTP origin: {url}");
+                };
+                assert_eq!(err.id, "cloud_api");
+                assert_eq!(err.status, DoctorStatus::Fail);
+                assert!(err.detail.contains("Refused insecure non-loopback HTTP"));
+                let meta = err.meta.expect("meta");
+                assert_eq!(meta["insecureHttp"], json!(true));
+                assert_eq!(meta["authenticated"], json!(false));
+                assert_eq!(meta["configured"], json!(true));
+                assert_eq!(meta["apiOrigin"], json!(expected_origin));
+            }
+        }
+    }
+
+    #[test]
+    fn check_cloud_api_fails_closed_before_sending_credentials_to_lookalike_http_hosts() {
+        let placeholder = "offline-placeholder-credential";
+        for url in [
+            "http://127.evil.com",
+            "http://127.0.0.1.nip.io",
+            "http://localhost.evil.com",
+            "http://example.com",
+        ] {
+            for cloud_required in [false, true] {
+                let check = check_cloud_api_with(
+                    Some(url),
+                    Some(placeholder),
+                    cloud_required,
+                    |origin, _| panic!("must never invoke network probe for {origin}"),
+                );
+                assert_eq!(check.id, "cloud_api");
+                assert_eq!(check.status, DoctorStatus::Fail);
+                assert!(check.detail.contains("Refused insecure non-loopback HTTP"));
+                assert!(!check.detail.contains(placeholder));
+                let meta = check.meta.expect("meta");
+                assert_eq!(meta["insecureHttp"], json!(true));
+                assert_eq!(meta["authenticated"], json!(false));
+                assert_eq!(meta["configured"], json!(true));
+                assert_eq!(meta["apiOrigin"], json!(url));
+            }
+        }
+    }
+
+    #[test]
+    fn cloud_probe_config_disables_proxy_only_for_loopback_http() {
+        let default_http = cloud_probe_config("http://127.0.0.1:8787");
+        assert!(default_http.proxy().is_none());
+        assert_eq!(default_http.max_redirects(), 0);
+        assert!(!default_http.max_redirects_will_error());
+
+        let dead_proxy = ureq::Proxy::new("http://127.0.0.1:1").expect("proxy");
+        for origin in [
+            "http://127.0.0.1:8787",
+            "HTTP://127.0.0.1:8787",
+            "http://localhost:8787",
+            "http://[::1]:8787",
+        ] {
+            let cfg = cloud_probe_config_from_builder(
+                origin,
+                ureq::Agent::config_builder().proxy(Some(dead_proxy.clone())),
+            );
+            assert!(cfg.proxy().is_none(), "expected no proxy for {origin}");
+            assert_eq!(cfg.max_redirects(), 0);
+            assert!(!cfg.max_redirects_will_error());
+        }
+
+        for origin in ["https://api.lusor.ai", "HTTPS://api.lusor.ai"] {
+            let cfg = cloud_probe_config_from_builder(
+                origin,
+                ureq::Agent::config_builder().proxy(Some(dead_proxy.clone())),
+            );
+            let proxy = cfg.proxy().expect("https origin must keep default proxy");
+            assert_eq!(proxy.host(), "127.0.0.1");
+            assert_eq!(cfg.max_redirects(), 0);
+            assert!(!cfg.max_redirects_will_error());
+        }
+
+        let placeholder = "offline-placeholder-credential";
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback server");
+        let addr = listener.local_addr().expect("loopback addr");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept loopback probe");
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut req = Vec::new();
+            let mut chunk = [0u8; 512];
+            while req.len() < 4096 {
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        req.extend_from_slice(&chunk[..n]);
+                        if req.windows(4).any(|w| w == b"\r\n\r\n") {
+                            break;
+                        }
+                    }
+                }
+            }
+            let req_text = String::from_utf8_lossy(&req).to_ascii_lowercase();
+            assert!(req_text.starts_with("get /v1/devices "));
+            assert!(req_text.contains(&format!("authorization: bearer {placeholder}")));
+            let body = r#"{"devices":[{"id":"dev-1"}]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(resp.as_bytes()).expect("write response");
+            let _ = stream.flush();
+        });
+
+        let origin = format!("http://{addr}");
+        let cfg = cloud_probe_config_from_builder(
+            &origin,
+            ureq::Agent::config_builder().proxy(Some(dead_proxy)),
+        );
+        let check = probe_cloud_devices_with_config(&origin, placeholder, &cfg);
+        server.join().expect("loopback server join");
+        assert_eq!(check.status, DoctorStatus::Ok);
+        let meta = check.meta.expect("meta");
+        assert_eq!(meta["authenticated"], json!(true));
+        assert_eq!(meta["deviceCount"], json!(1));
+    }
+
+    #[test]
+    fn accepts_loopback_http_and_https_cloud_origins() {
+        assert_eq!(
+            resolve_cloud_origin_from(None, true, false).expect("default origin"),
+            DEFAULT_CLOUD_API_ORIGIN
+        );
+        for (raw, expected) in [
+            ("http://localhost:8787", "http://localhost:8787"),
+            ("http://127.0.0.1:8787", "http://127.0.0.1:8787"),
+            ("http://127.0.0.2:8787", "http://127.0.0.2:8787"),
+            ("http://[::1]:8787", "http://[::1]:8787"),
+            ("https://api.lusor.ai", "https://api.lusor.ai"),
+            ("https://api.lusor.ai/", "https://api.lusor.ai"),
+        ] {
+            let Ok(origin) = resolve_cloud_origin_from(Some(raw), true, true) else {
+                panic!("must accept origin: {raw}");
+            };
+            assert_eq!(origin, expected);
+        }
+    }
+
+    #[test]
+    fn canonicalizes_noncanonical_loopback_cloud_origins_before_probing() {
+        let cases = [
+            ("http://127.1:8787", "http://127.0.0.1:8787"),
+            ("http://0x7f000001:8787", "http://127.0.0.1:8787"),
+            ("http://[0:0:0:0:0:0:0:1]:8787", "http://[::1]:8787"),
+            ("HTTP://LOCALHOST:8787/", "http://localhost:8787"),
+        ];
+        for (raw, expected) in cases {
+            let Ok(origin) = resolve_cloud_origin_from(Some(raw), true, true) else {
+                panic!("must accept canonicalizable loopback origin: {raw}");
+            };
+            assert_eq!(origin, expected);
+        }
+
+        let placeholder = "offline-placeholder-credential";
+        for (raw, expected) in cases {
+            let mut probed_origin = None;
+            let check = check_cloud_api_with(Some(raw), Some(placeholder), true, |origin, key| {
+                assert_eq!(origin, expected);
+                assert_ne!(origin, raw);
+                assert_eq!(key, placeholder);
+                probed_origin = Some(origin.to_string());
+                DoctorCheck {
+                    id: "cloud_api",
+                    label: "Lusor Cloud API",
+                    status: DoctorStatus::Ok,
+                    detail: format!("Authenticated with Lusor Cloud at {origin}"),
+                    fix: None,
+                    meta: Some(json!({
+                        "configured": true,
+                        "authenticated": true,
+                        "apiOrigin": origin,
+                    })),
+                }
+            });
+            assert_eq!(probed_origin.as_deref(), Some(expected));
+            assert_eq!(check.status, DoctorStatus::Ok);
+            let meta = check.meta.expect("meta");
+            assert_eq!(meta["apiOrigin"], json!(expected));
+        }
     }
 }

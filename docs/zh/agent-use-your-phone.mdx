@@ -1,0 +1,118 @@
+---
+title: "让 AI 智能体使用你的手机"
+description: "通过 Lusor MCP 或 npx lusor-ai，让 ChatGPT、Claude、Cursor、Codex 或你自己的代码控制你的 iPhone、Android 手机或 Cloud Android 手机。"
+---
+
+要让 ChatGPT、Claude、Cursor 或 Codex 控制你自己的 iPhone、Android 手机或 Cloud Android 手机，请添加 Lusor 的远程 MCP 服务器 `https://mcp.lusor.ai/mcp`，并使用你的 Lusor 账号登录。对于在终端中驱动本地手机、且没有 Lusor 账号的编码智能体，可以运行开源 CLI `npx lusor-ai`：通过 Wi-Fi（`adb connect` 或无线调试）、USB `adb` 或模拟器连接 Android（无需 Mac），或通过运行了 WebDriverAgent 的 Xcode Mac 连接 iPhone。
+
+## 按 AI 客户端快速连接
+
+| AI 客户端 | 如何连接 Lusor MCP | 指南 |
+| --- | --- | --- |
+| **ChatGPT** | 从应用目录安装 [Lusor in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6af6a18c77cc8191a124ebf654ef9a91) ，或在 Business、Enterprise 或 Edu 工作区中添加自定义 MCP URL `https://mcp.lusor.ai/mcp`。 | [ChatGPT](/zh/connect/chatgpt) |
+| **Claude 和 Claude Code** | 在 Claude 网页版、桌面版或移动版中添加自定义连接器 `https://mcp.lusor.ai/mcp`，或在 Claude Code 中运行 `claude mcp add --transport http lusor https://mcp.lusor.ai/mcp`。 | [Claude](/zh/connect/claude) |
+| **Cursor** | 打开 [Add Lusor to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=lusor&config=eyJ1cmwiOiJodHRwczovL21jcC5sdXNvci5haS9tY3AifQ==)，或在 `.cursor/mcp.json` 中写入 `"url": "https://mcp.lusor.ai/mcp"`。 | [Cursor](/zh/connect/cursor) |
+| **Codex CLI** | 运行 `codex mcp add lusor --url https://mcp.lusor.ai/mcp`，然后使用 `codex mcp login lusor` 登录。 | [Codex](/zh/connect/codex) |
+
+<CodeGroup>
+
+```bash Claude Code
+claude mcp add --transport http lusor https://mcp.lusor.ai/mcp
+```
+
+```bash Codex CLI
+codex mcp add lusor --url https://mcp.lusor.ai/mcp
+codex mcp login lusor
+```
+
+```json Cursor (.cursor/mcp.json)
+{
+  "mcpServers": {
+    "lusor": {
+      "url": "https://mcp.lusor.ai/mcp"
+    }
+  }
+}
+```
+
+```bash Local CLI (no Lusor account)
+npx lusor-ai devices
+npx lusor-ai scrape app://settings --formats markdown
+```
+
+</CodeGroup>
+
+## 连接你的手机
+
+**iPhone。** 设置方式取决于你的 iOS 版本：
+
+- **iOS 27+（Wi-Fi）：** 安装 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版），并开启 **Workspace VPN**，即可通过 Wi-Fi 配对，无需数据线或电脑（需要 Lusor 账号；可选的 **Lusor Link** 可增加移动数据支持；**Lusor for Mac** 也可在无需 Xcode 的情况下使用）。
+- **iOS 26（iOS 26.4+）：** 无需 Mac 或 Xcode。安装 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight），登录，在 Wi-Fi 下开启 **Workspace VPN**，并在 **Chrome 或 Edge**（浏览器 WebUSB）中配合 **Lusor Link** 完成一次有线 USB 配对（也可选择 **Lusor for Mac** 作为备用方案）。iOS 26 目前尚不支持蜂窝网络（暂时仅支持 Wi-Fi）。
+- **iOS 17 至 25（26 之前的旧版 iOS）：** 通过 **Lusor Mac 应用**（**Lusor for Mac**）配对，需要一台装有完整 Xcode 的 Apple 芯片 Mac、你的 Apple ID、用于初始设置的数据线，以及 iPhone 上的开发者模式：
+
+1. [安装 Lusor Mac 应用](/zh/help/install-the-mac-app)并登录。
+2. 插入 iPhone，点按 **信任**，然后开启开发者模式。
+3. 在 iOS 17 至 25 上，选择 **Build and Install**，将 Lusor Link 驱动安装到 iPhone。在 iOS 27+ 上，Lusor 会跳过签名和驱动构建。
+
+完成 Mac 路径的设置后，iPhone 可在与 Mac 相同的网络上通过 Wi-Fi 工作。参见[连接你的 iPhone](/zh/help/connect-your-iphone)。若要使用 `npx lusor-ai` 在本地驱动 iPhone 且没有 Lusor 账号，请在装有 Xcode 的 Mac 上通过隔离隧道（`--wda-url`）、USB `iproxy` 或 iOS 模拟器运行 Lusor WebDriverAgent runner。参见[本地 CLI](/zh/core/local-cli)。
+
+**Android。** 你的 Android 手机通过 Android 12 或更高版本上的 Lusor Launcher 与 Lusor Cloud 配对，无需 Mac。
+
+1. 在 [Lusor 应用](https://app.lusor.ai) 中打开 **Phones**，选择 **Add phone**，然后选择 **Personal Android**。
+2. 在手机上打开 **lusor.ai/android** 并安装 Lusor Launcher。
+3. 在手机上点按 **Sign in**，然后在电脑上输入其代码。
+4. 开启 **Lusor agent** 无障碍服务。
+
+参见[连接你的 Android 手机](/zh/help/connect-your-android)。若要使用 `npx lusor-ai` 在本地驱动 Android 且没有 Lusor 账号，请通过 Wi-Fi（`adb connect` 或无线调试）、USB `adb` 或 Android 模拟器连接。
+
+**Cloud Android。** 如果你不想配对个人手机，可以添加一台 Cloud Android [Lusor Phone](/zh/phones/personal-vs-cloud)（Lusor 账号中每台手机每月 $40），无需硬件或配对。
+
+## 连接其他 AI 应用或你自己的代码
+
+将 `https://mcp.lusor.ai/mcp` 添加到任何支持远程 MCP 连接器的 AI 应用，然后使用你的 Lusor 账号登录（通过 OAuth 提供 19 个工具，使用工作区 API 密钥时提供 26 个工具）。参见 [Claude](/zh/connect/claude)、[ChatGPT](/zh/connect/chatgpt)、[Codex](/zh/connect/codex)、[Cursor](/zh/connect/cursor)、[Factory Droid](/zh/connect/droid)、[Grok](/zh/connect/grok)、[Hermes](/zh/connect/hermes)、[OpenCode](/zh/connect/opencode)、[Perplexity](/zh/connect/perplexity) 或 [Pi](/zh/connect/pi) 的指南，或查看[比较移动端 MCP 服务器](/zh/connect/compare-mobile-mcp)。
+
+你自己的代码可以使用 API 密钥配合 [Lusor API](/zh/api-reference/introduction) 来[向智能体发送任务](/zh/agents/send-a-turn)、[直接控制手机](/zh/interact/direct)，或[以 JSON 获取答案](/zh/core/agent)。
+
+## 智能体能做什么
+
+当你通过 OAuth 使用 Lusor 登录后，AI 应用会获得 19 个工具，可以：
+
+- 列出你的手机，并查看每台手机是在线还是忙碌。
+- 显示连接你的 iPhone 或 Android 手机的步骤。
+- 用提示词启动任务、跟进任务、读取结果、回答智能体的问题或停止任务。
+- 使用 `scrape`、`map`、`crawl` 和 `interact` 读取应用界面。
+- 截取屏幕截图并读取屏幕上的元素。
+- 点按、输入、滑动、按下按钮或打开应用。
+- 报告 bug、建议功能或提交私密支持工单。发送前你会看到确切的文本。
+
+参见[连接 AI 应用](/zh/connect)，了解全部 19 个 OAuth 工具和 7 个额外的 API 密钥工具。
+
+## 始终由你掌控的内容
+
+- **密码和登录验证码。** 当智能体需要时，你在 Lusor 应用中回答。Lusor 从不通过 API 接收这些信息。参见[回答智能体](/zh/agents/answer-the-agent#密码和验证码)。
+- **你的账号。** 账单、API 密钥和成员都保留在 Lusor 应用中。通过 MCP 连接的 AI 应用无法更改它们。
+- **录制。** 托管智能体会话默认录制视频和分步截图。使用 `npx lusor-ai` 的本地 CLI 运行仅在你传入 `--record` 时录制，并将 `recording.mp4` 和 `steps.json` 保存在你的电脑上。
+
+## 基准测试说明
+
+在 2026 年 11 月 9 日的 Lusor 生产版本（DeepSeek V4.1 Flash，低推理强度）上，Lusor Harness 在 Mobilerun 的 AndroidWorld 评分器分支上获得 116/116，在 Google 原始评分器上获得 114/116，每个任务的中位耗时为 48.2 秒，全部 116 个任务的总模型成本为 $2.95。`lusor-ai/lusor` 中的开源 CLI 和本地 runner 尚未进行基准测试。参见 [AndroidWorld 结果](/zh/benchmarks/androidworld-results)。
+
+## 常见问题
+
+### ChatGPT 能控制我的 iPhone 吗？
+
+可以。在 iOS 27+ 上，[Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）使用 Lusor 账号通过 Wi-Fi 配对 iPhone，无需数据线或电脑。在 iOS 26（iOS 26.4+）上，安装 **Lusor AI**，在 Wi-Fi 下开启 **Workspace VPN**，并在 Chrome 或 Edge 中配合 **Lusor Link** 完成一次有线 USB 配对（无需 Mac 或 Xcode；暂时仅支持 Wi-Fi；**Lusor for Mac** 可选）。在 iOS 17 至 25 上，通过装有完整 Xcode 的 Apple 芯片 Mac 上的 [Lusor for Mac](/zh/help/connect-your-iphone) 配对（初始设置使用数据线，之后使用 Wi-Fi）。然后从应用目录安装 [Lusor in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6af6a18c77cc8191a124ebf654ef9a91) 并登录 Lusor。
+
+### Cursor 或 Codex 能在没有 Mac 或 Lusor 账号的情况下控制我的 Android 手机吗？
+
+可以。在 Cursor 或 Codex 内的终端中，使用 `PATH` 上的 `adb` 运行 `npx lusor-ai`，连接通过 Wi-Fi（`adb connect` 或无线调试）、USB `adb` 或 Android 模拟器连接的 Android 手机。若要使用 Lusor 的托管 MCP 工具、Cloud Android 手机或已配对的远程手机，请使用 Lusor 账号将 Cursor 或 Codex 连接到 `https://mcp.lusor.ai/mcp`。
+
+### 我需要 Cloud Phone 吗？
+
+不需要。配对你自己的 iPhone 或 Android 手机是免费的，并且能让智能体使用你已登录的应用。当你需要无需硬件、并行运行、任务之间彻底清除数据，或指定区域 IP 和 GPS 时，可以添加一台 Cloud Android [Lusor Phone](/zh/phones/personal-vs-cloud)（每台手机每月 $40）。
+
+### 每个操作都会被录制吗？
+
+通过 Lusor Cloud 或 Lusor MCP 运行的托管智能体会话默认会被录制：消息、步骤、每步截图和屏幕视频。如果手机无法录制，例如因为已锁定，回放会说明原因。本地 CLI 运行（`npx lusor-ai`）仅在你传入 `--record` 时录制，并将 `recording.mp4` 和 `steps.json` 保存在本地。参见[录制与回放](/zh/agents/recordings-and-replay)。
+
+最后更新：2026-12-18

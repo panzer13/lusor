@@ -1,0 +1,158 @@
+---
+title: "CrewAI"
+description: "通过 MCPServerHTTP 以 Streamable HTTP 将 CrewAI 智能体连接到 Lusor，或用自定义 BaseTool 封装 Lusor /v1 端点。"
+---
+
+使用已发布的 PyPI 包，有两种自包含的方式将 CrewAI 智能体连接到 Lusor：通过 CrewAI 内置的 `MCPServerHTTP` 传输连接 Lusor 的远程 Streamable HTTP MCP 服务器（`https://mcp.lusor.ai/mcp`），或基于 `httpx` 继承 `crewai.tools.BaseTool` 直接调用 `https://api.lusor.ai/v1`。
+
+目前尚未发布 `crewai-tools-lusor` 包或 PyPI 上的 `lusor` 包。下面两种方案均使用标准已发布的 PyPI 包（`crewai`、`httpx` 和 `pydantic`）运行。如果你更想使用从源码安装的 Python 客户端，请参阅 [Python SDK](/zh/sdks/python)。
+
+## 前提条件
+
+- Python 3.10 至 3.13（`>=3.10, <3.14`）以及 `crewai>=1.0.0`（用于原生 `crewai.mcp.MCPServerHTTP`）。
+- 从 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 获取 Lusor 工作区 API 密钥，并从密钥管理器或运行时环境加载为 `LUSOR_API_KEY`（不要将密钥写入 shell 历史、仓库文件或静态请求头）。请参阅 [身份验证](/zh/authentication)。
+- 在 **Phones** 下至少连接一台手机（已配对的自己的 iPhone 或 Android 手机，或 Cloud Android / Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)）。
+- 当你显式启用由模型驱动的 `Crew.kickoff()` 轮次时，需在运行时环境中配置模型提供商密钥。
+
+安装已发布的包：
+
+```bash
+pip install "crewai>=1.0.0" httpx pydantic
+```
+
+在运行 Python 脚本之前，从密钥管理器或未纳入版本控制的 `.env` 文件加载 `LUSOR_API_KEY`。
+
+## 方案 1：内置 `MCPServerHTTP`（Streamable HTTP）
+
+CrewAI 的 `Agent(mcps=[...])` 可通过 `MCPServerHTTP` 直接连接远程 Streamable HTTP MCP 服务器。先使用最小化的只读允许列表（`create_static_tool_filter(allowed_tool_names=["lusor_list_phones", "lusor_check_connection"])`），确保智能体无法调用会修改状态或产生费用的手机工具。在下面的代码片段中，只有在你显式设置环境变量 `RUN_CREW=1` 时才会运行 `Crew.kickoff()`。
+
+```python crew_mcp.py
+import os
+
+from crewai import Agent, Crew, Task
+from crewai.mcp import MCPServerHTTP
+from crewai.mcp.filters import create_static_tool_filter
+
+api_key = os.environ["LUSOR_API_KEY"].strip()
+if not api_key:
+    raise ValueError("Set LUSOR_API_KEY in your environment.")
+
+lusor_mcp = MCPServerHTTP(
+    url="https://mcp.lusor.ai/mcp",
+    headers={"Authorization": f"Bearer {api_key}"},
+    streamable=True,
+    tool_filter=create_static_tool_filter(
+        allowed_tool_names=["lusor_list_phones", "lusor_check_connection"]
+    ),
+    cache_tools_list=True,
+)
+
+mobile_agent = Agent(
+    role="Mobile App Researcher",
+    goal="Inspect connected phones and read verified mobile app data",
+    backstory="You use Lusor tools to inspect real iPhone and Android phones.",
+    mcps=[lusor_mcp],
+)
+
+task = Task(
+    description="Call lusor_list_phones without opening any app and summarize each phone id and status.",
+    expected_output="A short list of connected phones with id, platform, and status.",
+    agent=mobile_agent,
+)
+
+# Opt in explicitly before running a model-driven crew turn
+if os.environ.get("RUN_CREW") == "1":
+    result = Crew(agents=[mobile_agent], tasks=[task]).kickoff()
+    print(result)
+```
+
+当你的 crew 准备好读取屏幕或执行手机任务时，只将 `allowed_tool_names` 扩展到该角色所需的具名工具（例如 `lusor_scrape`、`lusor_interact`、`lusor_agent` 和 `lusor_agent_status`），不要保留未过滤的工具列表。
+
+通过远程 MCP，`lusor_agent` 接受 `phone_id`、`prompt`、可选的 `schema`、可选的 `wait_seconds`（最大 `50`）以及可选的 `max_duration_seconds`。远程 MCP 的 `lusor_agent` 不接受 `maxCredits`。它返回 `id` 和 `status`（进行中时为 `started`、`queued`、`running` 或 `executing`）。完成后，`status` 为 `completed`，并带有 `result`、可选的 `data`（仅当设置了 `schema` 且返回了数据时）以及可选的 `recording.urls`（仅当有可用录制时；这两个字段并非总会返回）。使用相同的 `id` 和 `wait_seconds: 50` 轮询 `lusor_agent_status`，直到 `status` 进入终态（`completed`、`failed` 或 `cancelled`）或为 `awaiting_human`。切勿再次调用 `lusor_agent` 作为轮询。
+
+在 CrewAI AMP 中，你还可以在 **Tools & Integrations** 下，依次进入 **Connections** 和 **Add Custom MCP Server**，使用 `Authorization: Bearer <your-lusor-api-key>` 注册 `https://mcp.lusor.ai/mcp`。如需在 Python 中按请求传入用户令牌，可通过 `MCPServerHTTP(url=..., auth=...)` 传入 `httpx.Auth` 实例。
+
+## 方案 2：基于 `httpx` 的自包含 `BaseTool`
+
+当你需要显式的 Pydantic 输入 schema、REST `POST /v1/agent` 上的 `maxCredits` 费用上限，或在不暴露 MCP 工具的情况下对 `https://api.lusor.ai/v1` 进行有界轮询时，可继承 `crewai.tools.BaseTool`。在下面的 schema 中，`app://settings/general/about` 会读取英文 iPhone 上的设置；在 Android 或其他语言环境下，请替换为与手机匹配的地址。
+
+```python lusor_scrape_tool.py
+import json
+import os
+import time
+
+import httpx
+from crewai.tools import BaseTool
+from pydantic import BaseModel, Field
+
+
+class LusorScrapeInput(BaseModel):
+    url: str = Field(
+        ...,
+        description=(
+            "App address (for example app://settings/general/about on an English-language iPhone; "
+            "on Android or other languages, substitute an address that matches the phone)"
+        ),
+    )
+    device: str | None = Field(default=None, description="Phone id when the workspace has multiple phones")
+
+
+class LusorScrapeTool(BaseTool):
+    name: str = "lusor_scrape"
+    description: str = "Read one mobile app screen as Markdown via Lusor /v1/scrape."
+    args_schema: type[BaseModel] = LusorScrapeInput
+
+    def _run(self, url: str, device: str | None = None) -> str:
+        api_key = os.environ["LUSOR_API_KEY"].strip()
+        if not api_key:
+            raise ValueError("Set LUSOR_API_KEY in your environment.")
+        payload: dict[str, object] = {"url": url, "formats": ["markdown"]}
+        if device:
+            payload["device"] = device
+        headers = {"X-Api-Key": api_key}
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/scrape", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(60):
+                status = client.get(f"/v1/scrape/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Scrape {task_id} still processing")
+```
+
+保持 `follow_redirects=False`，确保 `X-Api-Key` 绝不会跨源转发，并在收到 HTTP `202` 后仅轮询对应的 `GET` 路由。请将单页 `/v1/scrape` 与多页 `/v1/crawl` 区分开（后者通过 `GET /v1/crawl/{id}` 和 `GET /v1/crawl/{id}/errors` 遍历行和页面）。相同的启动并轮询模式也适用于 REST `POST /v1/agent`（接受 `maxCredits`，并返回可选的 `data` 和 `recordingUrl`）、`POST /v1/search`（在符合条件的 workspace 上进行视频搜索）、`POST /v1/crawl` 以及 `POST /v1/interact`（使用从 0 开始的快照引用 `{"ref": "e0", "seq": 1}`、从 0 开始的选择器，或 `{ "x": 540, "y": 240 }` 坐标）。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| MCP 或 REST 请求返回 `401` | `LUSOR_API_KEY` 缺失、已撤销或格式错误 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 下验证 `LUSOR_API_KEY`。MCP 使用 `Authorization: Bearer`，`/v1` 使用 `X-Api-Key`。 |
+| Crew 智能体调用了非预期的手机操作 | `MCPServerHTTP` 未配置工具过滤器 | 传入 `tool_filter=create_static_tool_filter(allowed_tool_names=[...])`，限定为该角色所需的工具。 |
+| `400 device_required` | workspace 中存在多台手机且省略了 `device` | 调用 `GET /v1/devices` 或 `lusor_list_phones`，并传入目标手机 id。 |
+| `lusor_agent` 通过 MCP 拒绝 `maxCredits` | 远程 MCP 使用 `max_duration_seconds`，而非 `maxCredits` | 通过 MCP 传入 `max_duration_seconds`，或在 `BaseTool` 中使用 `POST /v1/agent` 以使用 `maxCredits`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具和只读检查。
+  </Card>
+  <Card title="Python SDK" icon="code" href="/zh/sdks/python">
+    在需要时从源码安装带类型的 Python 客户端。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    使用从 0 开始的快照引用和选择器驱动多轮手机会话。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    设置 REST maxCredits 费用上限并查看手机安全边界。
+  </Card>
+</CardGroup>

@@ -1,0 +1,199 @@
+---
+title: "AWS Strands"
+description: "通过 Streamable HTTP 配合 MCPClient 和 tool_filters 将 AWS Strands Agents 连接到 Lusor，或用 @tool 封装 Lusor /v1 端点。"
+---
+
+使用已发布的 PyPI 包，通过两种独立方式将 AWS Strands Agents（`strands-agents`）连接到 Lusor：通过 `strands.tools.mcp.MCPClient` 和 `streamablehttp_client` 连接到 Lusor 的远程 Streamable HTTP MCP 服务器（`https://mcp.lusor.ai/mcp`），或用 `@tool` 装饰 Python `httpx` 函数以调用 `https://api.lusor.ai/v1`。
+
+## 前提条件
+
+- Python 3.10 或更高版本，以及 `strands-agents>=1.0.0`、`mcp>=1.9.0,<2.0.0` 和 `httpx`。
+- 从 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 获取 Lusor 工作区 API 密钥，并从密钥管理器或运行时环境加载为 `LUSOR_API_KEY`（不要将密钥写入 shell 历史记录、仓库文件或静态请求头）。参见 [身份验证](/zh/authentication)。
+- 在 **Phones** 下至少连接一台手机：已配对的个人 iPhone 或 Android 手机，或 Cloud Android / Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)。
+- 当显式启用模型驱动的 `agent(...)` 轮次时，为 Amazon Bedrock（Strands 的默认模型提供商）或你选择的自定义 Strands 模型提供商配置 AWS 凭证。
+
+安装已发布的包：
+
+```bash
+pip install "strands-agents>=1.0.0" "mcp>=1.9.0,<2.0.0" httpx
+```
+
+从密钥管理器或未纳入版本控制的 `.env` 文件加载 `LUSOR_API_KEY`。
+
+## 方案 1：基于 Streamable HTTP 的内置 `MCPClient`
+
+`strands.tools.mcp.MCPClient` 接受一个返回 Streamable HTTP 传输元组的传输可调用对象，并支持 `tool_filters`（精确名称或已编译的正则表达式）。使用 `Authorization: Bearer <key>` 对 `https://mcp.lusor.ai/mcp` 进行身份验证后，过滤前会暴露 27 个 API 密钥工具（交互式客户端中的 OAuth 登录会暴露 20 个工具）。请将 `list_tools_sync()` 和 `agent(...)` 都放在 `with mcp_client:` 上下文管理器内。
+
+```python strands_mcp.py
+from __future__ import annotations
+
+import os
+
+from mcp.client.streamable_http import streamablehttp_client
+from strands import Agent
+from strands.tools.mcp import MCPClient
+
+
+def main() -> None:
+    api_key = os.environ["LUSOR_API_KEY"].strip()
+    if not api_key:
+        raise ValueError("Set LUSOR_API_KEY in your environment.")
+
+    mcp_client = MCPClient(
+        lambda: streamablehttp_client(
+            url="https://mcp.lusor.ai/mcp",
+            headers={"Authorization": f"Bearer {api_key}"},
+        ),
+        tool_filters={"allowed": ["lusor_list_phones", "lusor_check_connection"]},
+    )
+
+    with mcp_client:
+        # Zero-credit tool discovery inside the MCPClient context manager
+        mcp_tools = mcp_client.list_tools_sync()
+        print("Loaded scoped Lusor MCP tools:", len(mcp_tools))
+
+        if os.environ.get("RUN_AGENT") == "1":
+            agent = Agent(
+                tools=mcp_tools,
+                system_prompt=(
+                    "You control real iPhone and Android phones through Lusor MCP tools. "
+                    "Report concise, verified answers."
+                ),
+            )
+            print(agent("Call lusor_list_phones without opening any app."))
+
+
+if __name__ == "__main__":
+    main()
+```
+
+在组合多个 MCP 服务器时，也可以传入 `prefix="lusor"`，或使用 `MCPClient.load_servers(...)` 从 `mcpServers` JSON 配置加载服务器。准备好后，仅将 `tool_filters["allowed"]` 扩展到精确命名的工具，例如 `lusor_scrape`、`lusor_interact`、`lusor_agent` 和 `lusor_agent_status`。
+
+通过远程 MCP，`lusor_agent` 接受 `max_duration_seconds`（而非 `maxCredits`）；请使用相同的 `id` 和 `wait_seconds: 50` 轮询 `lusor_agent_status`，而不是再次调用 `lusor_agent`。Cloud Phone 购买和移除工具会先返回预览确认，而 `lusor_wipe_phone` 需要手机的准确名称。
+
+## 方案 2：基于 `httpx` 的直接 `@tool` REST 封装
+
+当你希望在 `POST /v1/agent` 上使用 REST `maxCredits` 支出上限、默认设备固定，或在不保持 MCP 会话打开的情况下进行有界 GET 轮询时，使用 `strands` 中的 `@tool` 装饰 Python 函数。
+
+```python strands_lusor_tools.py
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any
+
+import httpx
+from strands import tool
+
+
+def build_strands_lusor_tools(api_key: str, default_device: str | None = None) -> list[Any]:
+    headers = {"X-Api-Key": api_key}
+    pinned = default_device.strip() if default_device and default_device.strip() else None
+
+    @tool
+    def lusor_list_devices() -> str:
+        """List connected phones in the Lusor workspace."""
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=30.0,
+            follow_redirects=False,
+        ) as client:
+            response = client.get("/v1/devices")
+            response.raise_for_status()
+            return json.dumps(response.json())
+
+    @tool
+    def lusor_scrape(url: str, device: str | None = None) -> str:
+        """Read one app screen as Markdown via POST /v1/scrape and bounded GET polling.
+
+        For example, app://settings/general/about is an English-language iPhone Settings path;
+        on Android or other languages, substitute an address that matches the phone.
+        """
+        payload: dict[str, Any] = {"url": url.strip(), "formats": ["markdown"]}
+        chosen = device.strip() if device and device.strip() else pinned
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/scrape", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(60):
+                status = client.get(f"/v1/scrape/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Scrape {task_id} still processing")
+
+    @tool
+    def lusor_agent(prompt: str, max_credits: int | None = None, device: str | None = None) -> str:
+        """Run an autonomous natural-language task on a phone via POST /v1/agent."""
+        payload: dict[str, Any] = {"prompt": prompt.strip()}
+        if max_credits is not None:
+            payload["maxCredits"] = max_credits
+        chosen = device.strip() if device and device.strip() else pinned
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/agent", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(120):
+                status = client.get(f"/v1/agent/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Agent task {task_id} still processing")
+
+    return [lusor_list_devices, lusor_scrape, lusor_agent]
+
+
+if __name__ == "__main__":
+    key = os.environ["LUSOR_API_KEY"].strip()
+    tools = build_strands_lusor_tools(key, default_device=os.environ.get("LUSOR_DEVICE_ID"))
+    print("Registered Strands tools:", len(tools))
+    print("Devices:", tools[0]())
+```
+
+保持 `follow_redirects=False`，以免 `X-Api-Key` 在重定向过程中泄露；当工作区有多台手机时传入可选的 `device`；在收到 HTTP `202` 后仅轮询匹配的 `GET` 路由。在 `POST /v1/interact` 上，使用从 0 开始的快照引用（`{"ref": "e0", "seq": 1}`）、从 0 开始的选择器，或 `{"x": 540, "y": 240}` 坐标；旧版从 1 开始的裸 `index` 定位会被拒绝。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| 工具调用因 MCP 会话已关闭而失败 | `agent(...)` 在 `with mcp_client:` 之外运行 | 在 `with mcp_client:` 块内构造 `Agent(tools=mcp_tools)` 并调用 `agent(...)`。 |
+| `streamablehttp_client` 出现 `ImportError` | 安装的是 `mcp>=2.0` 而非 `mcp>=1.9.0,<2.0.0` | 将 `mcp.client.streamable_http.streamablehttp_client` 与 `headers=` 一起使用时，固定 `"mcp>=1.9.0,<2.0.0"`。 |
+| MCP 或 REST 请求返回 `401` | `LUSOR_API_KEY` 缺失、已撤销或格式错误 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 下验证 `LUSOR_API_KEY`。MCP 发送 `Authorization: Bearer`，`/v1` 发送 `X-Api-Key`。 |
+| `400 device_required` | 工作区存在多台手机且省略了 `device` | 调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入目标手机 id。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具和只读检查。
+  </Card>
+  <Card title="Python SDK" icon="code" href="/zh/sdks/python">
+    需要时从源码安装带类型的 Python 客户端。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    使用从 0 开始的快照引用和选择器驱动多轮手机会话。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    设置 REST maxCredits 支出上限并查看手机安全边界。
+  </Card>
+</CardGroup>

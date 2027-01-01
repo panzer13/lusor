@@ -17,8 +17,8 @@ Lusor Local requires **Android 12 or higher (API 31+)** because on-device Wirele
 | Mode | Setup required | Capabilities |
 | --- | --- | --- |
 | `accessibility` | Install APK on Android 12+ (API 31+) and enable **Lusor Local Automation** in Android Accessibility Settings (no computer or ADB required) | Structured `/tree` capture (`UiCapture`), tap, long press, multi-tap, swipe, zero-fling `held_drag`, text entry and clear, global Back/Home/Recents/Notifications/Quick Settings, app listing and launch, `/screenshot`, MJPEG `/stream`, interactive element overlay |
-| `dex` (Wireless Debugging) | Pair once via on-device Wireless Debugging (`Pair` button) and tap `Connect` | Shell-uid `UiAutomation` `/tree` capture and `InputManager` injection (`tap`, `swipe`, `swipe_catch`, `held_drag`, arbitrary Android key codes, `type`, `clear`), plus ADB `screencap` `/screenshot` and MJPEG `/stream` even without Accessibility. Interactive element overlay and the `notifications` shade / `quick_settings` global actions still require Accessibility Service. |
-| `dex` (Shizuku) | Install Shizuku running as shell uid 2000, tap `Grant Shizuku`, and tap `Connect` | Shell-uid `UiAutomation` `/tree` capture and `InputManager` injection (`tap`, `swipe`, `swipe_catch`, `held_drag`, arbitrary Android key codes, `type`, `clear`). Screenshots (`/screenshot`), MJPEG `/stream`, interactive element overlay, and the `notifications` shade / `quick_settings` global actions still require Accessibility Service when connected over Shizuku alone. |
+| `dex` (Wireless Debugging) | Pair once via on-device Wireless Debugging (`Pair` button) and tap `Connect` | Shell-uid `UiAutomation` `/tree` capture and `InputManager` injection (`tap`, `swipe`, `swipe_catch`, `held_drag`, optional `humanize` natural touch motion on `tap`/`swipe`/`type`, arbitrary Android key codes, `type`, `clear`), plus ADB `screencap` `/screenshot` and MJPEG `/stream` even without Accessibility. Interactive element overlay and the `notifications` shade / `quick_settings` global actions still require Accessibility Service. |
+| `dex` (Shizuku) | Install Shizuku running as shell uid 2000, tap `Grant Shizuku`, and tap `Connect` | Shell-uid `UiAutomation` `/tree` capture and `InputManager` injection (`tap`, `swipe`, `swipe_catch`, `held_drag`, optional `humanize` natural touch motion on `tap`/`swipe`/`type`, arbitrary Android key codes, `type`, `clear`). Screenshots (`/screenshot`), MJPEG `/stream`, interactive element overlay, and the `notifications` shade / `quick_settings` global actions still require Accessibility Service when connected over Shizuku alone. |
 
 If DEX disconnects during a read-only call (`/tree`), the server falls back automatically to Accessibility when enabled. If DEX disconnects during a mutating action after dispatch may have started, the server marks DEX disconnected and returns `ok: false` with `outcome_unknown: true` instead of replaying the action on Accessibility; subsequent actions then use Accessibility.
 
@@ -79,7 +79,7 @@ All JSON endpoints enforce strict JSON parsing (rejecting raw CR/LF, duplicate k
 | Endpoint | Method | Description |
 | --- | --- | --- |
 | `/health` | `GET` | Health check (`{"ok":true,"app":"lusor-local","version":"0.1.0"}`); exempt from Bearer auth |
-| `/info` | `GET` | Device metadata, display dimensions, active engine mode (`dex`, `accessibility`, `none`), permission states, and server bind config |
+| `/info` | `GET` | Device metadata, display dimensions, active engine mode (`dex`, `accessibility`, `none`), capabilities (`humanize`, `swipe_catch`), permission states, and server bind config |
 | `/tree` | `GET` | Structured UI tree JSON (`?ime_window=true\|false&max_depth=1..200&min_size_px=0..4096`) |
 | `/screenshot` | `GET` | Raw `image/png` by default, or `image/jpeg` with `?format=jpeg&quality=30..90` |
 | `/stream` | `GET` | Live `multipart/x-mixed-replace; boundary=lusorframe` MJPEG stream (`?fps=1..5&quality=30..90`, max 2 concurrent clients) |
@@ -94,12 +94,13 @@ All JSON endpoints enforce strict JSON parsing (rejecting raw CR/LF, duplicate k
 
 ```json
 {"op":"tap","x":540,"y":1200}
+{"op":"tap","x":540,"y":1200,"humanize":true}
 {"op":"tap","x":540,"y":1200,"hold_ms":600}
 {"op":"tap","x":540,"y":1200,"count":2,"interval_ms":120}
-{"op":"swipe","x1":540,"y1":1800,"x2":540,"y2":600,"duration_ms":300}
+{"op":"swipe","x1":540,"y1":1800,"x2":540,"y2":600,"duration_ms":300,"humanize":true}
 {"op":"held_drag","x1":540,"y1":1800,"x2":540,"y2":600,"duration_ms":300,"hold_ms":200}
 {"op":"swipe_catch","x1":540,"y1":1800,"x2":540,"y2":600,"duration_ms":300}
-{"op":"type","text":"hello","clear":true,"secret":false}
+{"op":"type","text":"hello","clear":true,"secret":false,"humanize":true}
 {"op":"clear"}
 {"op":"key","key":"back"}
 {"op":"overlay","enabled":true}

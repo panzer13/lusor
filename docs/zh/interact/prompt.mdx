@@ -1,0 +1,86 @@
+---
+title: "Prompt 回合"
+description: "用自然语言给出指令。AI 代理会在屏幕上执行该指令并返回答案。"
+---
+
+`prompt` 回合是一条用自然语言表达的指令。AI 代理会在任务所在的屏幕上执行它，然后把答案写入 `output`。当步骤需要判断时（例如挑选搜索结果，或读取布局会变化的表单），请使用 prompt。当你明确知道具体步骤时，[代码回合](/zh/interact/code) 会在不使用代理模型的情况下执行这些步骤。
+
+## 从地址开始
+
+`POST /v1/interact` 会像 [Scrape](/zh/core/scrape) 那样打开地址，然后在到达的屏幕上运行 prompt：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "app://amazon", "prompt": "Search for fluffy slippers and open the first result.", "formats": ["markdown"] }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const turn = await lusor.interact("app://amazon", {
+  prompt: "Search for fluffy slippers and open the first result.",
+  formats: ["markdown"],
+});
+console.log(turn.output, turn.data?.markdown);
+```
+
+</CodeGroup>
+
+如果无法到达该地址，任务会在代理运行之前以 scrape 的原因失败。
+
+## 继续任务
+
+使用任务的 id 发送下一条 prompt。它会从上一个回合、scrape 或代理任务结束时的屏幕开始：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "prompt": "Open the most recent order and read its status." }'
+```
+
+```ts TypeScript
+const next = await lusor.interact(turn.id, {
+  prompt: "Open the most recent order and read its status.",
+});
+console.log(next.status, next.output);
+```
+
+</CodeGroup>
+
+Prompt、代码和 [direct](/zh/interact/direct) 回合可以在同一个任务上依次执行。
+
+## 编写 prompt
+
+- 说明在当前屏幕上要做什么，以及要读回什么。代理会从任务所在的位置开始，因此 prompt 不需要指明应用。
+- 最多 8,192 个字符。
+- 请求 `formats` 可将回合结束时所在屏幕的文档作为 `data` 获取。参见 [格式](/zh/interact#格式)。
+
+## 当代理提问时
+
+代理可以停下来向人提问，例如在两个匹配的订单中应该打开哪一个。此时回合会显示 `awaiting_human`。请使用任务 id 在 Scrape 或 Agent 任务上回答，方法参见 [回答代理](/zh/agents/answer-the-agent)，随后回合会继续执行。
+
+已回答的问题不会把回合的 `formats` 带入恢复后的运行，因此其答案没有 `data`。
+
+## Prompt 回合的费用
+
+Prompt 回合按所用 AI 的 2 倍计费。`formats` 会额外收费。参见 [回合的费用](/zh/interact#每轮的费用)。
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="代码回合" icon="code" href="/zh/interact/code">
+    以脚本方式运行步骤，不使用代理模型。
+  </Card>
+  <Card title="回合与会话" icon="layer-group" href="/zh/interact/sessions">
+    继续任务、停止回合，并安全地重试。
+  </Card>
+</CardGroup>

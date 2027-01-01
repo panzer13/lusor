@@ -1,0 +1,229 @@
+---
+title: "LangGraph"
+description: "将 Lusor MCP 工具和 @tool REST 节点接入显式的 LangGraph StateGraph、ToolNode 和带检查点的工作流。"
+---
+
+通过两种方式将显式的 LangGraph `StateGraph` 工作流连接到 Lusor：通过 `MultiServerMCPClient`（或 `langchain[mcp]` 的 `MCPAdapter`）将 Lusor 的远程 Streamable HTTP MCP 服务器（`https://mcp.lusor.ai/mcp`）加载到 `ToolNode`，或者基于 `httpx` 将 `https://api.lusor.ai/v1` 端点封装为 `@tool` 函数，以实现确定性节点和 REST `maxCredits` 支出上限。
+
+如果你希望使用更高层的 `create_agent` / `createAgent` 封装，而不是自行构建 `StateGraph`，请参阅 [LangChain](/zh/connect/langchain)。
+
+## 前置条件
+
+- Python 3.10 或更高版本（如果迁移到 `langchain[mcp]>=1.4.0` 的 `langchain.mcp.MCPAdapter`，则需要 Python 3.11+），以及 `langgraph>=0.4.0`、`langchain-core>=0.3.0`、`langchain-mcp-adapters>=0.1.0`、`langchain`、`httpx` 和你所选的聊天模型提供商包。
+- 从 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 获取 Lusor 工作区 API 密钥，并从密钥管理器或运行时环境加载为 `LUSOR_API_KEY`（不要将密钥写入 shell 历史、仓库文件或静态请求头）。请参阅 [身份验证](/zh/authentication)。
+- 在 **Phones** 下至少连接一台手机：已配对的个人 iPhone 或 Android 手机，或 Cloud Android / Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)。
+- 仅当你通过 `RUN_GRAPH=1` 显式启用模型驱动的图执行时，才需要配置 `LANGGRAPH_MODEL`（格式为 `provider:model`）以及该提供商的 API 密钥。
+
+安装已发布的包：
+
+```bash
+pip install "langgraph>=0.4.0" "langchain-core>=0.3.0" "langchain-mcp-adapters>=0.1.0" langchain httpx
+```
+
+从密钥管理器或未纳入版本控制的 `.env` 文件加载 `LUSOR_API_KEY`（运行模型轮次时还需加载 `LANGGRAPH_MODEL` 和你的提供商密钥）。
+
+## 方案 1：使用 `MultiServerMCPClient` 的 `StateGraph` + `ToolNode`
+
+使用 `Authorization: Bearer <key>` 对 `https://mcp.lusor.ai/mcp` 进行身份验证后，会暴露 27 个 API 密钥工具（在交互式客户端中通过 OAuth 登录会暴露 20 个工具）。下面的脚本先执行一次确定性的零积分 `lusor_list_phones.ainvoke({})` 检查，将发现的工具列表过滤为只读工具后再传给 `model.bind_tools()` 和 `ToolNode`，并且仅在设置了 `RUN_GRAPH=1` 和 `LANGGRAPH_MODEL` 时才运行图。
+
+```python langgraph_mcp.py
+from __future__ import annotations
+
+import asyncio
+import os
+from typing import Any
+
+from langchain.chat_models import init_chat_model
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode, tools_condition
+
+READ_ONLY_TOOLS = {"lusor_list_phones", "lusor_check_connection"}
+SYSTEM_PROMPT = (
+    "You control real iPhone and Android phones through Lusor MCP tools. "
+    "Report concise, verified answers."
+)
+
+
+def build_react_graph(model: Any, tools: list[Any]) -> Any:
+    model_with_tools = model.bind_tools(tools)
+
+    def call_model(state: MessagesState) -> dict[str, Any]:
+        messages = [SystemMessage(content=SYSTEM_PROMPT), *state["messages"]]
+        return {"messages": [model_with_tools.invoke(messages)]}
+
+    builder = StateGraph(MessagesState)
+    builder.add_node("agent", call_model)
+    builder.add_node("tools", ToolNode(tools))
+    builder.add_edge(START, "agent")
+    builder.add_conditional_edges("agent", tools_condition, {"tools": "tools", END: END})
+    builder.add_edge("tools", "agent")
+    return builder.compile()
+
+
+async def main() -> None:
+    api_key = os.environ["LUSOR_API_KEY"].strip()
+    if not api_key:
+        raise ValueError("Set LUSOR_API_KEY in your environment.")
+
+    mcp_client = MultiServerMCPClient(
+        {
+            "lusor": {
+                "transport": "streamable_http",
+                "url": "https://mcp.lusor.ai/mcp",
+                "headers": {"Authorization": f"Bearer {api_key}"},
+            }
+        }
+    )
+
+    # Deterministic zero-credit discovery and phone check before any LLM call
+    all_tools = await mcp_client.get_tools()
+    print("Discovered Lusor MCP tools:", len(all_tools))
+    scoped_tools = [tool for tool in all_tools if tool.name in READ_ONLY_TOOLS]
+    list_phones = next(tool for tool in scoped_tools if tool.name == "lusor_list_phones")
+    print("Phones:", await list_phones.ainvoke({}))
+
+    model_name = os.environ.get("LANGGRAPH_MODEL", "").strip()
+    if os.environ.get("RUN_GRAPH") == "1" and model_name:
+        graph = build_react_graph(init_chat_model(model_name), scoped_tools)
+        result = await graph.ainvoke(
+            {"messages": [HumanMessage(content="List my Lusor phones without opening any app.")]}
+        )
+        print(result["messages"][-1].content)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+由于 `StateGraph` 是显式的，你可以附加检查点（例如 `MemorySaver` 或数据库检查点），并在修改手机节点之前或恢复 `awaiting_human` 运行时插入审批边。仅将 `READ_ONLY_TOOLS` 扩展到该子图所需的确切命名工具（例如 `lusor_scrape`、`lusor_interact`、`lusor_agent` 和 `lusor_agent_status`）。
+
+使用 Python 3.11 或更高版本且采用 `langchain[mcp]>=1.4.0` 的团队，还可以通过 `langchain.mcp.MCPAdapter` 加载 Lusor 的 MCP 工具，它将 MCP elicitation 与 LangGraph 中断集成在一起。通过远程 MCP，`lusor_agent` 接受 `max_duration_seconds`（而不是 `maxCredits`）；请使用相同的 `id` 轮询 `lusor_agent_status`，而不是再次调用 `lusor_agent`。Cloud Phone 的购买和移除工具会先返回预览确认，而 `lusor_wipe_phone` 需要手机的准确名称。
+
+## 方案 2：基于 `httpx` 的自定义 `@tool` REST 节点
+
+当图节点需要在 `POST /v1/agent` 上使用 REST `maxCredits` 支出上限、默认设备固定，或在不暴露完整 MCP 工具目录的情况下进行有界 GET 轮询时，使用 `langchain_core.tools` 中的 `@tool` 装饰 Python 函数。
+
+```python lusor_graph_tools.py
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any
+
+import httpx
+from langchain_core.tools import tool
+
+
+def build_lusor_graph_tools(api_key: str, default_device: str | None = None) -> list[Any]:
+    headers = {"X-Api-Key": api_key}
+    pinned = default_device.strip() if default_device and default_device.strip() else None
+
+    @tool
+    def lusor_list_devices() -> str:
+        """List connected phones in the Lusor workspace."""
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=30.0,
+            follow_redirects=False,
+        ) as client:
+            response = client.get("/v1/devices")
+            response.raise_for_status()
+            return json.dumps(response.json())
+
+    @tool
+    def lusor_scrape(url: str, device: str | None = None) -> str:
+        """Read one app screen as Markdown via POST /v1/scrape and bounded GET polling.
+
+        For example, app://settings/general/about is an English-language iPhone Settings path;
+        on Android or other languages, substitute an address that matches the phone.
+        """
+        payload: dict[str, Any] = {"url": url.strip(), "formats": ["markdown"]}
+        chosen = device.strip() if device and device.strip() else pinned
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/scrape", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(60):
+                status = client.get(f"/v1/scrape/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Scrape {task_id} still processing")
+
+    @tool
+    def lusor_agent(prompt: str, max_credits: int | None = None, device: str | None = None) -> str:
+        """Run an autonomous natural-language task on a phone via POST /v1/agent."""
+        payload: dict[str, Any] = {"prompt": prompt.strip()}
+        if max_credits is not None:
+            payload["maxCredits"] = max_credits
+        chosen = device.strip() if device and device.strip() else pinned
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/agent", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(120):
+                status = client.get(f"/v1/agent/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Agent task {task_id} still processing")
+
+    return [lusor_list_devices, lusor_scrape, lusor_agent]
+
+
+if __name__ == "__main__":
+    key = os.environ["LUSOR_API_KEY"].strip()
+    tools = build_lusor_graph_tools(key, default_device=os.environ.get("LUSOR_DEVICE_ID"))
+    print("Registered LangGraph tools:", [t.name for t in tools])
+    print("Devices:", tools[0].invoke({}))
+```
+
+保持 `follow_redirects=False`，以免 `X-Api-Key` 在重定向过程中泄露；当工作区有多台手机时传入可选的 `device`；在收到 HTTP `202` 后仅轮询匹配的 `GET` 路由。在 `POST /v1/interact` 上，使用从 0 开始的快照引用（`{"ref": "e0", "seq": 1}`）、从 0 开始的选择器，或 `{"x": 540, "y": 240}` 坐标；旧的从 1 开始的裸 `index` 定位会被拒绝。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| 图调用了非预期的手机操作 | 全部 27 个 MCP 工具被直接绑定到 `ToolNode` | 在传给 `model.bind_tools()` 和 `ToolNode` 之前，将 `await mcp_client.get_tools()` 过滤为按节点划分的允许列表。 |
+| MCP 或 REST 请求返回 `401` | `LUSOR_API_KEY` 缺失、已撤销或格式错误 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 下验证 `LUSOR_API_KEY`。MCP 发送 `Authorization: Bearer`，`/v1` 发送 `X-Api-Key`。 |
+| `400 device_required` | 工作区中存在多台手机且省略了 `device` | 调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入目标手机 id。 |
+| `lusor_agent` 通过 MCP 拒绝 `maxCredits` | 远程 MCP 使用 `max_duration_seconds`，而不是 `maxCredits` | 通过 MCP 传入 `max_duration_seconds`，或使用调用 REST `POST /v1/agent` 的 `@tool` 封装来设置 `maxCredits`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="LangChain" icon="link" href="/zh/connect/langchain">
+    在 Python 或 TypeScript 中使用带 MCPAdapter 的高层 create_agent / createAgent 辅助函数。
+  </Card>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具和只读检查。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    使用从 0 开始的快照引用和选择器驱动多轮手机会话。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    设置 REST maxCredits 支出上限并查看手机安全边界。
+  </Card>
+</CardGroup>

@@ -1,0 +1,87 @@
+---
+title: "地址"
+description: "编写一个 app:// 地址，让 Scrape、Interact 和 Crawl 跟随它到达手机应用的某个屏幕。"
+---
+
+地址是 Lusor 自有协议中的一个字符串，就像网页有 URL 一样：
+
+```
+app://settings/general/about
+```
+
+- **主机部分是应用。** 填写 Lusor 应用名称，例如 `settings`、`photos`、`messages`、`safari` 或 `calendar`，Lusor 会在手机平台上打开该应用。也可以填写应用自己的包名或 bundle id，例如 `app://com.apple.Preferences/general/about`，Lusor 会按原样打开。
+- **路径部分是要依次点击的屏幕。** 每一段都是屏幕上显示的某一行名称，使用小写字母和连字符："Software Update" 写作 `software-update`。各段匹配屏幕上的名称时忽略大小写，连字符匹配空格。
+- **仅写 `app://settings`** 会读取应用的第一个屏幕。
+
+Scrape 从应用的第一个屏幕开始沿路径前进。如果应用停留在其他页面，Lusor 会不断点击返回，直到到达第一个屏幕或地址路径上的某个屏幕，然后继续沿剩余路径前进。如果某一步不在屏幕上，会通过滚动列表来查找。如果某个名称匹配到两行，则不会点击任何内容，抓取失败并列出匹配项。
+
+应用上方的弹窗、面板或密码提示会通过其自身的关闭按钮（或 Android 上的返回键）关闭一次，然后抓取继续进行。无法用这种方式关闭，或关闭后仍然存在的弹窗会导致抓取失败。绝不会向手机的密码提示中输入任何内容。
+
+在 Android 手机上，`http://` 或 `https://` 地址会在手机浏览器 Chrome 中打开，页面会像任何屏幕一样被读取。`app` 用于选择打开它的应用，命名方式与地址的主机部分相同：`"app": "firefox"`，或 `"app": "amazon"` 以在 Amazon 应用中打开 Amazon 商品链接。对于 Chrome 以外的应用，如果已有应用在前台，会先将其发送到主屏幕，等该应用为此链接回到前台后再读取页面。手机上没有的应用会以 `app_not_installed` 失败。在 iPhone 上，网页地址会以 `400 unsupported_address` 被拒绝。
+
+任何其他地址，包括 `instagram://...` 这样的深链接，都会以 `400 bad_request` 被拒绝。如需在不读取屏幕的情况下打开自定义 scheme 或 Android intent，请使用 [`openUrl` 直接操作](/zh/interact/direct#操作)。
+
+## 系统读取
+
+有两个地址读取手机本身，而不是打开应用屏幕：`app://clipboard` 和 `app://notifications`。将它们发送到 `POST /v1/scrape`，或发送到不带 `prompt`、`code` 或 `direct` 的 `POST /v1/interact`（此时调用按抓取执行；将系统读取与 `prompt`、`code` 或 `direct` 组合会返回 `400 bad_request`）。
+
+| 地址 | `markdown` | `json` | `metadata.title` | 平台 |
+| --- | --- | --- | --- | --- |
+| `app://clipboard` | 剪贴板文本原样返回。 | `{ "text": "..." }` | `Clipboard` | iPhone 或具有完整访问权限的 Android |
+| `app://notifications` | 每条通知一行，最新的在前：`- **<title>** (<app>): <text>`。 | `{ "notifications": [{ "key", "app", "package", "title", "text", "postedAt?", "replyable?", "actions?" }], "truncated?" }` | `Notifications` | 仅 Android |
+
+- **按应用筛选通知。** 追加 Lusor 应用名称或 Android 包名以仅列出某个应用，例如 `app://notifications/whatsapp` 或 `app://notifications/com.whatsapp`。
+- **限制。** `app://clipboard` 最多返回 64 KiB（65,536 字节）的 UTF-8 文本。`app://notifications` 最多返回 100 条通知，每个 `title` 或 `text` 最多 4,096 个字符；`truncated: true` 表示列表或条目被截断。`postedAt` 是 Unix 毫秒时间戳，`replyable` 在支持内联回复时为 true，`actions` 列出按钮标签。
+- **格式。** 系统读取接受 `markdown`、`json` 或两者。任何其他格式返回 `400 unsupported_format`。`json` 返回上述固定对象，不调用模型，也不接受 `schema` 或 `prompt`；传入其中任一参数会返回 `400 unsupported_format`。
+- **被拒绝的选项和平台。** 在系统读取中传入 `app`、`freshLaunch` 或 `maxScreens` 会返回 `400 bad_request`。将 `app://notifications` 发送到 iPhone 会返回 `400 unsupported_address`。无法响应的手机会以 `not_supported` 使任务失败，且不收取任何费用。
+- **费用与录制。** 系统读取不运行模型，因此消耗 0 AI credits，并跳过 4 credits 的 `json` 抓取费用。手机时间按任何任务的标准计费。系统读取不会被录制：启动响应省略 `liveViewUrl`，结果省略 `recordingUrl`，也不计录制分钟数。
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/scrape" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://notifications/com.whatsapp",
+    "formats": ["json"]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const clip = await lusor.scrape("app://clipboard", { formats: ["json"] });
+const notes = await lusor.scrape("app://notifications/com.whatsapp", {
+  formats: ["json"],
+});
+```
+
+```python Python
+import os
+from lusor import Lusor
+
+lusor = Lusor(api_key=os.environ["LUSOR_API_KEY"])
+
+clip = lusor.scrape("app://clipboard", formats=["json"])
+notes = lusor.scrape("app://notifications/com.whatsapp", formats=["json"])
+```
+
+</CodeGroup>
+
+## 冷启动应用
+
+`app://` 地址会在应用停留的位置打开它，抓取会从那里返回。发送 `freshLaunch: true` 可停止应用并改为冷启动，这样抓取会从应用的第一个屏幕开始，无需返回。当手机无法停止应用（没有特权访问权限的 Android 手机），或停止失败或被拒绝时，抓取会按默认方式返回。
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="Map" icon="sitemap" href="/zh/core/map">
+    列出 Lusor 已知的某个应用的地址。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    读取地址指定的屏幕。
+  </Card>
+</CardGroup>

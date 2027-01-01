@@ -1,0 +1,206 @@
+---
+title: "Agno"
+description: "通过 MCPTools 使用 streamable-http 将 Agno 智能体连接到 Lusor，或继承 agno.tools.Toolkit 来封装 Lusor /v1 REST 端点。"
+---
+
+使用已发布的 PyPI 包，通过两种独立方式将 Agno 智能体连接到 Lusor：通过 `agno.tools.mcp.MCPTools` 接入 Lusor 的远程 Streamable HTTP MCP 服务器（`https://mcp.lusor.ai/mcp`），或继承 `agno.tools.Toolkit` 并基于 `httpx` 调用 `https://api.lusor.ai/v1`。
+
+## 前提条件
+
+- Python 3.10 或更高版本，以及 `agno>=1.5.0`、`mcp>=1.9.0`、`httpx`，再加上你选择的模型提供商 SDK（例如 `google-genai`）。
+- 从 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 获取 Lusor 工作区 API 密钥，并通过密钥管理器或运行时环境将其加载为 `LUSOR_API_KEY`（不要将密钥写入 shell 历史记录、仓库文件或静态请求头）。参见 [身份验证](/zh/authentication)。
+- 在 **Phones** 下至少连接一台手机：已配对的个人 iPhone 或 Android 手机，或 Cloud Android / Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)。
+- 仅当你明确启用由模型驱动的 `agent.arun()` 轮次时，才需要配置模型提供商 API 密钥。
+
+安装已发布的包：
+
+```bash
+pip install "agno>=1.5.0" "mcp>=1.9.0" httpx google-genai
+```
+
+从密钥管理器或未纳入版本控制的 `.env` 文件加载 `LUSOR_API_KEY`（运行 `agent.arun()` 时还需加载模型提供商密钥）。
+
+## 方案 1：内置 `MCPTools`（`streamable-http`）
+
+`MCPTools` 使用 `transport="streamable-http"` 和 `Authorization: Bearer <key>` 直接连接到 `https://mcp.lusor.ai/mcp`，暴露 27 个 API 密钥工具（在交互式客户端中通过 OAuth 登录会暴露 20 个工具）。传入 `include_tools=["lusor_list_phones", "lusor_check_connection"]`，让智能体以只读方式启动，并始终在 `finally` 中调用 `await mcp_tools.close()`（在 AgentOS 应用中，AgentOS 会自动管理连接和断开生命周期）。
+
+```python agno_mcp.py
+from __future__ import annotations
+
+import asyncio
+import os
+
+from agno.agent import Agent
+from agno.models.google import Gemini
+from agno.tools.mcp import MCPTools
+
+
+async def main() -> None:
+    api_key = os.environ["LUSOR_API_KEY"].strip()
+    if not api_key:
+        raise ValueError("Set LUSOR_API_KEY in your environment.")
+
+    mcp_tools = MCPTools(
+        url="https://mcp.lusor.ai/mcp",
+        transport="streamable-http",
+        headers={"Authorization": f"Bearer {api_key}"},
+        include_tools=["lusor_list_phones", "lusor_check_connection"],
+    )
+
+    await mcp_tools.connect()
+    try:
+        # Zero-credit discovery check before any model call
+        print("Loaded scoped Lusor MCP tools:", sorted(mcp_tools.functions.keys()))
+
+        if os.environ.get("RUN_AGENT") == "1" and os.environ.get("GOOGLE_API_KEY", "").strip():
+            agent = Agent(
+                model=Gemini(id=os.environ.get("AGNO_MODEL", "gemini-2.5-flash")),
+                instructions=(
+                    "You control real iPhone and Android phones through Lusor MCP tools. "
+                    "Report concise, verified answers."
+                ),
+                tools=[mcp_tools],
+            )
+            response = await agent.arun("Call lusor_list_phones without opening any app.")
+            print(response.content)
+    finally:
+        await mcp_tools.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+对于多租户 Agno 部署，请传入 `header_provider=lambda run_context: {"Authorization": f"Bearer {resolve_token(run_context)}"}` 而不是静态 `headers`，以便每次运行都使用各自的工作区令牌进行身份验证。
+
+准备好进行屏幕读取或操作时，仅将 `include_tools` 扩展到确切命名的工具，例如 `lusor_scrape`、`lusor_interact`、`lusor_agent` 和 `lusor_agent_status`。通过远程 MCP，`lusor_agent` 接受 `max_duration_seconds`（而不是 `maxCredits`）；请使用相同的 `id` 和 `wait_seconds: 50` 轮询 `lusor_agent_status`，而不是再次调用 `lusor_agent`。Cloud Phone 购买和移除工具会先返回预览确认，而 `lusor_wipe_phone` 需要手机的准确名称。
+
+## 方案 2：基于 `httpx` 的自定义 `agno.tools.Toolkit`
+
+当你需要显式的类型化 Python 方法、在 `POST /v1/agent` 上使用 REST `maxCredits` 支出上限、默认设备固定，或在不暴露完整 MCP 目录的情况下进行有界 GET 轮询时，请继承 `agno.tools.Toolkit`。
+
+```python lusor_toolkit.py
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any
+
+import httpx
+from agno.tools import Toolkit
+
+
+class LusorTools(Toolkit):
+    def __init__(self, api_key: str, default_device: str | None = None) -> None:
+        self._headers = {"X-Api-Key": api_key}
+        self._default_device = default_device.strip() if default_device and default_device.strip() else None
+        super().__init__(
+            name="lusor_tools",
+            tools=[self.lusor_list_devices, self.lusor_scrape, self.lusor_agent],
+        )
+
+    def _pick_device(self, device: str | None) -> str | None:
+        return device.strip() if device and device.strip() else self._default_device
+
+    def lusor_list_devices(self) -> str:
+        """List connected phones in the Lusor workspace."""
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=self._headers,
+            timeout=30.0,
+            follow_redirects=False,
+        ) as client:
+            response = client.get("/v1/devices")
+            response.raise_for_status()
+            return json.dumps(response.json())
+
+    def lusor_scrape(self, url: str, device: str | None = None) -> str:
+        """Read one app screen as Markdown via POST /v1/scrape and bounded GET polling.
+
+        For example, app://settings/general/about is an English-language iPhone Settings path;
+        on Android or other languages, substitute an address that matches the phone.
+        """
+        payload: dict[str, Any] = {"url": url.strip(), "formats": ["markdown"]}
+        chosen = self._pick_device(device)
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=self._headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/scrape", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(60):
+                status = client.get(f"/v1/scrape/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Scrape {task_id} still processing")
+
+    def lusor_agent(self, prompt: str, max_credits: int | None = None, device: str | None = None) -> str:
+        """Run an autonomous natural-language task on a phone via POST /v1/agent."""
+        payload: dict[str, Any] = {"prompt": prompt.strip()}
+        if max_credits is not None:
+            payload["maxCredits"] = max_credits
+        chosen = self._pick_device(device)
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=self._headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/agent", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(120):
+                status = client.get(f"/v1/agent/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Agent task {task_id} still processing")
+
+
+if __name__ == "__main__":
+    key = os.environ["LUSOR_API_KEY"].strip()
+    toolkit = LusorTools(key, default_device=os.environ.get("LUSOR_DEVICE_ID"))
+    print("Registered Toolkit functions:", sorted(toolkit.functions.keys()))
+    print("Devices:", toolkit.lusor_list_devices())
+```
+
+保持 `follow_redirects=False`，确保 `X-Api-Key` 不会在重定向过程中泄露；当工作区有多台手机时传入可选的 `device`；在收到 HTTP `202` 后仅轮询匹配的 `GET` 路由。在 `POST /v1/interact` 上，使用从 0 开始的快照引用（`{"ref": "e0", "seq": 1}`）、从 0 开始的选择器，或 `{"x": 540, "y": 240}` 坐标；旧版从 1 开始的裸 `index` 定位会被拒绝。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| 独立脚本在 `agent.arun()` 后挂起 | `await mcp_tools.close()` 未执行 | 将 `agent.arun()` 包裹在 `try ... finally: await mcp_tools.close()` 中。 |
+| MCP 或 REST 请求返回 `401` | `LUSOR_API_KEY` 缺失、已撤销或格式错误 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 下验证 `LUSOR_API_KEY`。MCP 发送 `Authorization: Bearer`，`/v1` 发送 `X-Api-Key`。 |
+| `400 device_required` | 工作区中存在多台手机且省略了 `device` | 调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入目标手机 id。 |
+| `lusor_agent` 通过 MCP 拒绝 `maxCredits` | 远程 MCP 使用 `max_duration_seconds`，而不是 `maxCredits` | 通过 MCP 传入 `max_duration_seconds`，或使用调用 REST `POST /v1/agent` 的 `LusorTools` 来设置 `maxCredits`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具和只读检查。
+  </Card>
+  <Card title="Python SDK" icon="code" href="/zh/sdks/python">
+    需要时从源码安装类型化 Python 客户端。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    使用从 0 开始的快照引用和选择器驱动多轮手机会话。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    设置 REST maxCredits 支出上限并查看手机安全边界。
+  </Card>
+</CardGroup>

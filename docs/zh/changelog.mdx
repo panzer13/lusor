@@ -1,0 +1,690 @@
+---
+title: "更新日志"
+description: "Lusor 应用、API、Lusor Phone 和 Lusor Mac 应用的新功能与变更。"
+rss: true
+---
+
+<Update label="2026年12月31日" description="12月31日" tags={["Docs", "CLI", "MCP", "iOS", "Android", "Skills", "Web", "Community"]} rss={{ title: "2026年12月31日", description: "简体中文本地化上线 docs.lusor.ai/zh、lusor.ai/zh 及开源 README；browseapps.sh 扩展至 109 个技能、149 个真实手机 WebP 预览、data.browseapps.sh 数据集 CDN、创作者提交与 Hermes 发现端点；phone-cli v0.7.4 至 v0.7.6 发布 Windows x64 二进制、Cloud 映射、启动时锁定 MCP 路由以及 iOS/Android 遮挡修复；lusor-ai/lusor 扩展已验证与社区技能；Lusor 网页、iOS 26 配对与 Android 驱动可靠性改进。", date: "2026-12-31" }}>
+## 简体中文（`zh`）文档、站点与 README 本地化
+
+- [docs.lusor.ai/zh](https://docs.lusor.ai/zh) 现已上线完整的简体中文本地化，覆盖全部 132 个简体中文文档页面，并与英文、韩文按 `en`、`zh`、`ko` 顺序并列；同时在 `lusor-ai/lusor`、`lusor-ai/phone-cli` 和 `lusor-ai/blood-phone` 中加入了 `onboarding.zh-CN.md` 与 `README.zh-CN.md`。
+- 将 [lusor.ai](https://lusor.ai) 首页、导航、页脚、`/features`、`/pricing`、`/connect`、`/about` 及语言切换器 UI 本地化为简体中文（`/zh`）和韩文（`/ko`）。
+
+## BrowseApps（`browseapps.sh`）、`data.browseapps.sh` CDN 与代理技能发现
+
+- 将 [browseapps.sh](https://browseapps.sh/) 扩展至 109 个技能（38 个 Verified 应用技能和 55 个 Community 应用技能，带独立徽章与等级筛选，7 个 Core 技能，9 个可运行的 Kit），在 10 个交互式 App Map 中内置 149 个真实手机 WebP 预览，并升级 Map View：固定高度视口、连通的 2D 从左到右布局、方向箭头和结构化 Screen Inspector JSON。
+- 推出公开的 [data.browseapps.sh](https://data.browseapps.sh/) 数据集 CDN，提供直接 `Data CDN` 清单链接（`index.json`、每个地图的 `manifest.json` 和 `SHA256SUMS`）。
+- 为移动应用创作者升级 [browseapps.sh/submit](https://browseapps.sh/submit/)：在 3 步 `SKILL.md` PR 路径之外，提供无需 PR 的 GitHub 收录请求和预填的 `support@lusor.ai` 邮件；并发布带只读 CORS 的静态 `/.well-known/skills/index.json`、`/api/skills` 和 `/api/skills/<slug>` 发现端点，供 Hermes（`WellKnownSkillSource`）及兼容的代理技能中心使用。
+
+## 带 Windows x64 二进制与 Cloud 映射的 `phone-cli` `v0.7.4` 至 `v0.7.6`
+
+- **`phone-cli` `v0.7.6`。** 发布预构建 `win32-x64` Windows 二进制（`x86_64-pc-windows-msvc.zip`），修复 `phone doctor` 中的 Windows 1 MiB 栈溢出（由 [@Sameer200506](https://github.com/Sameer200506) 和 [@InfernoTJ](https://github.com/InfernoTJ) 报告），新增 iOS 快照遮挡提示（`[occluded by eN]`，`#58` 由 [@deepanshu1422](https://github.com/deepanshu1422)，由 [@rohitsux](https://github.com/rohitsux) 和 [@Christopher4113](https://github.com/Christopher4113) 报告），改进冷启动 iOS 27 触控就绪性（`#59` 由 [@deepanshu1422](https://github.com/deepanshu1422)）与混合视觉 ref 连续性（由 [@NoureddinBakir](https://github.com/NoureddinBakir) 报告），将 `phone map record` 路由到活跃的温守护进程（由 [@govindsain13](https://github.com/govindsain13) 报告），修复 Android 透传容器遮挡误报（由 [@BibekPathak](https://github.com/BibekPathak) 和 [@rishavnaskar](https://github.com/rishavnaskar) 报告），新增 macOS 陈旧会话锁回收（`#57` 由 [@deepanshu1422](https://github.com/deepanshu1422)），在 `phone record --sanitize` 中新增设备 ID 脱敏（`#61` 由 [@farazkhaf](https://github.com/farazkhaf)），并修复温守护进程混合模式与 ref 保留（`#64` 和 `#65` 由 [@farazkhaf](https://github.com/farazkhaf)）。将 [phone-cli 文档](/zh/core/phone-cli) 在 EN、KO、ZH 中更新至 `v0.7.6`。
+- **`phone-cli` `v0.7.5`。** 为所有 MCP 工具新增启动时锁定的本地与 `--cloud` MCP 路由，将 MCP `phone_screenshot` 默认切换为仅字节的内联 PNG，并提供可选的 fd 锚定 `--screenshot-dir` 隔离，同时更新了 Hermes Agent 插件指南（`0.7.5`）。
+- **`phone-cli` `v0.7.4` 与源码驱动修复。** 新增 `phone --cloud map record` 和 `phone --cloud walk`，以及带 17 屏 Android YouTube 地图的 `chrome:v1` 应用地图指纹（`#45` 由 [@jaggureddy11](https://github.com/jaggureddy11)），Android 粘性浮层遮挡提示（`#40`），`vphone-cli` `3.6.0` 兼容性，Live View 陈旧选择保护（`#48` 由 [@farazkhaf](https://github.com/farazkhaf)），无根容器 tarball 提取（`#47` 由 [@Sch476](https://github.com/Sch476)），还有 Android Helper DEX 显示尺寸和 `cmd media_session dispatch` 媒体按键，以及已合入源码的 WSL2 `adb.exe` 解析（`#80`）、键盘安全 Android 滚动（`#81`）、紧凑 `desc` 快照输出、无线 ADB 去重和 `phone open` 启动失败报告（`#70`）修复。
+
+## 已验证的社区技能与开源目录更新
+
+- **已验证的 Android 技能指南。** 在 `lusor-ai/lusor` 上发布经真实手机验证的 Android 指南：Google Maps 评论（`#219` 由 [@clintgalendez](https://github.com/clintgalendez)）、Amazon Shopping 搜索、筛选与购物车（`#225` 由 [@Sameer200506](https://github.com/Sameer200506)）、Android Chrome 与无痕模式（`#247` 由 [@ratishoberoi](https://github.com/ratishoberoi)）、YouTube Shorts（`#248` 由 [@msherazsadiq](https://github.com/msherazsadiq)）、Reddit 搜索修复、评论与社区（`#251` 由 [@maazmuhammad713](https://github.com/maazmuhammad713)）、Booking.com Android 16 住宿（`#257` 由 [@iamdpsingh](https://github.com/iamdpsingh)），并将 Samsung Display 验证指南（`#263` 由 [@kimtour](https://github.com/kimtour)）连同韩文对齐一起合入源码，以及 `XCUIElementTypeTextView`（`#237` 由 [@cayde-6](https://github.com/cayde-6)）和英文数量单位（`#223` 由 [@CodingMava](https://github.com/CodingMava)）格式修复。
+- **社区应用技能。** 在 `skills-unverified/` 中新增并镜像社区技能：Apple Reminders（`#217` 由 [@Christopher4113](https://github.com/Christopher4113)）、Resy（`#218` 由 [@clarity-digital-development](https://github.com/clarity-digital-development)）、Telegram（`#220` 由 [@BibekPathak](https://github.com/BibekPathak)）、Apple Calendar（`#221` 由 [@rohitsux](https://github.com/rohitsux)，`#236` 由 [@cayde-6](https://github.com/cayde-6)）、Google Calendar（`#228` 由 [@Prabhat1702002](https://github.com/Prabhat1702002)）、OpenTable（`#229` 由 [@govindsain13](https://github.com/govindsain13)，`#244` 由 [@NoureddinBakir](https://github.com/NoureddinBakir)）、Depop（`#233` 由 [@deepanshu1422](https://github.com/deepanshu1422)）、Facebook（`#235` 由 [@shivaml](https://github.com/shivaml)，`#262` 由 [@rafiq11235](https://github.com/rafiq11235)）、PayPal（`#258` 由 [@iamdpsingh](https://github.com/iamdpsingh)）、VLC（`#268` 由 [@BennyPerumalla](https://github.com/BennyPerumalla)）和 Apple Messages（`#270` 由 [@salogamer2002](https://github.com/salogamer2002)），并在 [lusor.ai/skills](https://lusor.ai/skills) 上与已验证技能一同同步。
+
+## Lusor 应用、iOS 26 配对与可靠性改进
+
+- **账户隐私、配对与 Live View。** 在 Lusor 网页应用的 `Settings > Privacy` 下新增自助 **Delete account**，连接原生 Windows `lusor-pair` CLI 以支持 iOS 26 配对，同时将浏览器 WebUSB 配对限制在 macOS 和 Linux，在已配对的主屏幕（TestFlight 构建 38）中新增 **Share diagnostics**，保持 LiveView 视频在 Steps 面板后不调暗，并让 `Cancel setup` 在释放失败后仍可重试。
+- **Android Launcher 与驱动可靠性。** 将 Android Launcher 更新至 `0.1.60` 和 `0.1.61`，新增 `AdbDriver.dumpXml` `--compressed` 重试诊断、Android Chrome 前台自愈、有界 `startApp` 超时、非折叠 Android Emulator 分类修复，以及可选精简 `<3.9 MiB` `blood-proxy` 构建（支持 Unix `SIGHUP` 和 `SIGPIPE` 处理）。
+</Update>
+
+<Update label="2026年12月30日" description="12月30日" tags={["API", "SDK", "Integrations", "CLI", "iOS", "Android", "Skills", "Cloud Phones", "Community"]} rss={{ title: "2026年12月30日", description: "托管 Web API 将 29 个端点迁移至 /v1/web/*，新增 6 个 AI Search 端点、@lusor/sdk 3.0.0、9 章节 API 参考与旧路径重定向；原生 Lusor Zapier 应用进入 Private Beta（v1.0.0）；browseapps.sh 扩展至 7 个应用的 10 个交互式 App Maps，chrome:v1 屏幕指纹一致性契约合入源码；开源 Lusor v0.7.26 至 v0.7.33 新增 MIT --humanize、4 个新 Kits、中日韩与印度数字解析、Rust CLI 0.2.12 回环安全修复、驱动修复与社区技能；发布 phone-cli v0.7.2 与 v0.7.3、blood-phone v0.4.0 及 Cloud 运行可靠性改进。", date: "2026-12-30" }}>
+## 托管 Web API（`/v1/web/*`）、`@lusor/sdk` `3.0.0` 与全新 API Reference
+
+**全部 29 个托管查询端点已从 `/v1/data/*` 迁移至 `/v1/web/*`，新增 6 个 AI Search 端点，`@lusor/sdk` `3.0.0` 已发布到 npm，API Reference 重组为 9 个章节。** 详见 [Web API](/zh/core/web-api)。
+
+- 在 OpenAPI、npm 上的 `@lusor/sdk` `3.0.0`、Python `lusor` SDK 以及英文和韩文文档中，将全部 29 个托管查询端点从 `/v1/data/*`（`client.data.*`）迁移至 `/v1/web/*`（`client.web.*`），并通过 62 条重定向保留 `/core/data-api` 和 `/api-reference/data/*`。
+- 在 `/v1/web/ai-search/*` 下新增 6 个托管 AI Search 端点（`chatgpt`、`claude`、`perplexity`、`gemini`、`google` 和 `bing-copilot`），返回结构化回答文本、引用来源和模型元数据。
+- 将英文和韩文 API Reference 重组为 9 个按任务划分的章节，覆盖全部 195 个操作；为已停用的设备动词和旧版路由新增 40 条 HTTP 301 重定向，并在 [Direct turns](/zh/interact/direct) 上提供直接轮次迁移表；修复了 `docs.lusor.ai` 中失效的跨页锚点和韩文自动链接的 MCP URL。
+
+## 原生 Lusor Zapier 应用（Private Beta，`v1.0.0`）
+
+**通过 MIT 许可的原生 Lusor Zapier 应用（Private Beta）将 Lusor 直接连接到 Zapier。** 详见 [Zapier](/zh/connect/zapier)。
+
+- 新增 MIT 许可的原生 Lusor Zapier 应用（`integrations/zapier`）和 Private Beta 设置指南，Private Beta 期间通过邀请链接使用。
+- `v1.0.0` 版本支持工作区 API 密钥认证、动态手机选择器、带 `max_credits` 和重试安全机制的 `Run Phone Task`，以及 `Get Phone Task Result`。
+
+## `browseapps.sh` 上的交互式 App Maps 与 `chrome:v1` 一致性契约
+
+**[browseapps.sh](https://browseapps.sh/) 现已发布 10 个经过验证的交互式 App Maps，覆盖 7 个应用，`chrome:v1` 屏幕指纹一致性契约也已合入源码。**
+
+- 将 [browseapps.sh](https://browseapps.sh/) 扩展至 10 个经过验证的交互式 App Maps，覆盖 7 个应用：Android 和 iOS 上的 Amazon Shopping、Android 和 iOS 上的 Airbnb、Android 上的 Uber Eats、Android 上的 YouTube、Android 上的 Google Maps、Android 上的 Spotify，以及 Android 和 iOS 上的 Settings；同时为 Map View 中无标题屏幕提供了更清晰的显示标签。
+- 将 `chrome:v1` 稳定版 Chrome 屏幕指纹合入源码中的 `app_maps/SCHEMA.md`，并将 14 个跨语言黄金测试样例放在 `app_maps/fingerprint-vectors.json` 中，作为 `@lusor/local` 和 `phone-cli` 的一致性契约（尚未在 `phone-cli` `v0.7.3` 中发布）。
+
+## 开源 Lusor `v0.7.26` 至 `v0.7.33`、Kits 与社区技能
+
+**`lusor-ai/lusor` `v0.7.26` 至 `v0.7.33` 新增 MIT `--humanize` 触摸动作、4 个新的可运行 Kits、中日韩和印度数字验证、Rust CLI 回环安全修复、iOS 和 Android 驱动修复，以及社区应用技能。**
+
+- **MIT `--humanize` 与 4 个新的可运行 Kits。** 在 `v0.7.29` 中新增可选的 MIT `--humanize` 自然触摸动作和带保护的 `swipe_catch`，并新增 4 个 MIT 可运行移动自动化 Kits（`kits/ai-search-visibility`、`kits/ebay-cross-border-listings`、`kits/instagram-trial-reels` 和 `kits/whatsapp-business-crm`），使目录中的 Kits 总数达到 10 个。
+- **Scrape 数字解析与 `RowReading` 边界。** 扩展了经过验证的 JSON scrape `ShownNumbers`，支持中文和日文的 `万` 和 `億` 简写单位（由 [@jzx-bit](https://github.com/jzx-bit) 贡献），以及印度的 `lakh` 和 `crore` 金额（由 [@devazya](https://github.com/devazya) 贡献）。保留了 `RowReading` 中的数值和小数边界（由 [@AkhilTrivediX](https://github.com/AkhilTrivediX) 报告）。
+- **Rust CLI `0.2.12` 回环安全修复。** 在源码发布 `v0.7.33` 中将 Rust `lusor-cli` 升级至 `0.2.12`（npm 上的 `lusor-ai` 仍为 `0.2.11`），用精确的 `localhost` 和 `IpAddr::is_loopback` 校验替换了前缀式回环主机检查。由 [@rohitsux](https://github.com/rohitsux) 报告。
+- **iOS 和 Android 驱动可靠性。** 改进了 iOS WebDriverAgent HTTP 状态诊断，并在冷启动 scrape 时跳过不必要的预热滚动（由 [@jzx-bit](https://github.com/jzx-bit) 贡献）。新增 Android 12 及更早版本的 `clearFocused` SDK 保护，并修复了 Android 系统栏连续性检查（由 [@rohitsux](https://github.com/rohitsux) 贡献）。加固了纯 ADB ASCII 输入分块和剪贴板阈值（由 [@Anas-Saifi](https://github.com/Anas-Saifi) 和 [@juanjosezap](https://github.com/juanjosezap) 报告），并新增了 Android 横向标签页的前置拒绝（由 [@juanjosezap](https://github.com/juanjosezap) 报告）。恢复了 Android 中换行控件、按钮和行以及相同边界兄弟覆盖层的标签（由 [@r-scheele](https://github.com/r-scheele) 和 [@SakifAzwad](https://github.com/SakifAzwad) 贡献，由 [@tamatar-23](https://github.com/tamatar-23) 报告）。新增了实时 Android 显示尺寸查询（由 [@SakifAzwad](https://github.com/SakifAzwad) 贡献），以及热守护进程跨命令快照验证（由 [@juanjosezap](https://github.com/juanjosezap) 贡献）。
+- **社区技能与 Spotify 注册指引。** 新增了来自 [@tamatar-23](https://github.com/tamatar-23) 和 [@chetansaini53](https://github.com/chetansaini53) 的社区 Shop Android 技能贡献、来自 [@natasha-tullos](https://github.com/natasha-tullos) 的 Yelp Android 技能，以及明确的 Android Spotify 免费注册指引。
+
+## `phone-cli` `v0.7.2` 和 `v0.7.3`，以及 `blood-phone` `v0.4.0`
+
+- **`phone-cli` `v0.7.2` 和 `v0.7.3`。** 在 npm 和 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) 上发布了 `phone-cli` `v0.7.2` 和 `v0.7.3`，包含 `phone claim` 和 `phone release` 设备租约、面向代理的静默非 TTY 和 JSON 输出、内置 Android Helper DEX、`--humanize` 和 `swipe_catch`。新增了多语言 `phone walk` 危险控件覆盖，以及 `phone map sanitize` 和 `validate` 中的手机号和令牌脱敏（由 [@SakifAzwad](https://github.com/SakifAzwad) 贡献），并新增了 `spotify:` URI 支持和 `uiautomator dump` 空闲状态恢复（由 [@FUNGI432](https://github.com/FUNGI432) 贡献）。新增了 Direct Wireless ADB 轮换 TLS 1.3 证书支持和 `phone doctor android` 的 `~/.android/adbkey` 权限检查（由 [@natasha-tullos](https://github.com/natasha-tullos) 报告）、Linux USB 恢复和 `phone daemon status` 退出码修复（由 [@tamatar-23](https://github.com/tamatar-23) 报告），以及 Direct ADB 文本、Binder 和 Helper DEX 超时修复（由 [@juanjosezap](https://github.com/juanjosezap) 报告）。
+- **`blood-phone` `v0.4.0`。** 在 npm 和 [github.com/lusor-ai/blood-phone](https://github.com/lusor-ai/blood-phone) 上发布了 `blood-phone` `v0.4.0`，将配套 helper 固定到 `phone-cli` `v0.7.3`，新增 `Lakr233/vphone-cli` `3.6.0` 兼容性、可操作的 `uiautomator` 空闲状态错误提示，以及 Android 输入和标签恢复修复。
+
+## Lusor Cloud 运行可靠性
+
+- 移动代理运行期间的中流停滞故障转移更快，减少了对不可点击屏幕标题的误触，改进了仅观看回放流的清理，并加固了中断手机取消检查。
+</Update>
+
+<Update label="2026年12月29日" description="12月29日" tags={["CLI", "iOS", "Android", "Pi", "Skills", "Community"]} rss={{ title: "2026年12月29日", description: "lusor-ai 0.2.11 与开源 Lusor v0.7.17 至 v0.7.25 发布：更快的合成 iOS 输入、宿主端 App Skill 预加载、iOS WebDriverAgent 打开 URL、展开态双屏 iPhone 支持、Android 弹窗捕获与权限提示输入保护、韩文与 CJK 抓取修复、已验证的 Google Maps Android 指南、@lusor/pi-phone-use 0.5.3 以及 phone-cli v0.7.1。", date: "2026-12-29" }}>
+## `lusor-ai` `0.2.11` 与开源 Lusor `v0.7.17` 至 `v0.7.25`
+
+**npm 上的 `lusor-ai` `0.2.11` 与 `lusor-ai/lusor` `v0.7.17` 至 `v0.7.25` 带来更快的本地 iOS 输入、iOS WebDriverAgent 与双屏修复、Android 弹窗捕获、更安全的无目标输入，以及韩文与 CJK 抓取改进。**
+
+- **更快的 iOS 输入、App Skill 预加载与 `phone_goto`。** 本地 iOS 运行现在在兼容的 WebDriverAgent runner 上默认以每秒 700 个字符的速度合成纯文本，较旧的 runner 会忽略该设置。将 `LUSOR_IOS_TYPING_SPEED` 设为不超过 2000 的正整数可调整速度，设为 `0`、`false` 或 `off` 可恢复 WebDriverAgent 默认的每秒 60 个字符，而密钥输入仍保持默认节奏。运行还会在首次读取成功时于初始屏幕预加载匹配的已安装 `SKILL.md`，让 `phone_goto` 轮询更早结束并限制滚动范围与候选行错误，同时 `phone.wait` 和 `phone.press` 支持对象参数。由 [@leonhelfinger](https://github.com/leonhelfinger) 贡献。
+- **iOS WebDriverAgent 打开 URL、空闲等待与双屏 iPhone 修复。** 在 `apps/ios-wda` 中新增 `POST /inputs/open_url`，用于直接打开 `http` 和 `https` 链接；对相同的可操作 iOS 无障碍节点去重；在 Xcode 构建中串行化 `rustup` 目标安装；并收紧亚秒级空闲等待超时检查。由 [@rohitsux](https://github.com/rohitsux) 贡献。为展开态双屏 iPhone 新增活动屏幕截图、方向与触摸路由。由 [@vladimirstibr](https://github.com/vladimirstibr) 报告。此前已在 `v0.7.16` 发布的 iOS 键盘滚动限制可让向下滚动避开活动键盘，由 [@Adrian93Box](https://github.com/Adrian93Box) 贡献。修复了分块 iOS 输入重试导致已输入分块重复的问题，由 [@justhamzashahid](https://github.com/justhamzashahid) 贡献。
+- **Android 弹窗、输入安全与 CJK 抓取。** 本地 Android 驱动现在查询 `uiautomator dump --windows` 以捕获已打开的下拉菜单和附加弹窗菜单。由 [@jzx-bit](https://github.com/jzx-bit) 和 [@juanjosezap](https://github.com/juanjosezap) 贡献；由 [@Sohaibasif8532](https://github.com/Sohaibasif8532) 报告。当系统权限提示位于前台时，无目标的 Android `type` 和 `fill` 调用现在会拒绝执行，由 [@juanjosezap](https://github.com/juanjosezap) 报告。新增可选的 `lusor doctor --check-input`，用于诊断 OEM Android 设备上被阻止的输入注入，由 [@jzx-bit](https://github.com/jzx-bit) 贡献，由 [@juanjosezap](https://github.com/juanjosezap) 报告。修复了 Android 13+ 上带目标的 Android `fill(..., clear: false)`，使其追加而非覆盖现有字段文本，而较旧的 Android 版本会安全拒绝而非追加，由 [@justhamzashahid](https://github.com/justhamzashahid) 贡献。在抓取 markdown 中保留 1 个和 2 个字符的韩文、中文和日文标签，并在已验证的 JSON 抓取中新增对 `천`、`만`、`천만`、`억` 和 `천억` 的韩文数字单位解析，由 [@dudco](https://github.com/dudco) 贡献。
+
+## `@lusor/pi-phone-use` `0.5.3`
+
+- 在 npm 上发布 `@lusor/pi-phone-use` `0.5.3`，提供独立的 Pi Terminal（`pi install npm:@lusor/pi-phone-use`）与 Pi Roam 设置指南，更新了涵盖本地与 Cloud 手机控制的包描述，并移除了未使用的 `/lusor-rex` 查看器封装。
+
+## 已验证的 Google Maps Android 指南
+
+- 在 `skills/google-maps` 中新增已验证的 Android 指南，涵盖路线、已保存路线选项、公交行程检查与多站点路线，由 [@Moinvyrn](https://github.com/Moinvyrn) 贡献；以及筛选器、筛选结果、营业时间与地图图层，由 [@juanjosezap](https://github.com/juanjosezap) 贡献。两份指南均基于真实的 Android 验证运行。
+
+## `phone-cli` `v0.7.1`
+
+- 在 npm 和 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) 上发布 `phone-cli` `v0.7.1`，新增 `phone no-thanks [--direct]`，用于从选定的本地 iPhone 或 Android 设备卸载 Claude 应用并验证卸载结果。它默认在跨多页布局和 25 种以上语言中执行可见的屏幕 UI 步骤，遇到歧义或不安全状态时会拒绝执行而非静默回退，并且需要 `--direct` 才能执行显式的操作系统级卸载。
+</Update>
+
+<Update label="2026年12月28日" description="12月28日" tags={["Cloud Phones", "Agents", "MCP", "Billing", "Android", "iOS"]} rss={{ title: "2026年12月28日", description: "Lusor Cloud 为 iOS 和 Android 运行新增自动原生截图与视觉屏幕回退，改进配对 iPhone 的可靠性与 Web 仪表板设置指引，将新 Cloud iPhone 定价更新为按月 $80/月或按年计费 $65/月（$780/年），并澄清结账摘要与 MCP 额度提示。", date: "2026-12-28" }}>
+## 运行可靠性与自动回退恢复
+
+**iOS 和 Android 运行新增自动原生截图与视觉屏幕回退。**
+
+- 如果 iPhone 或 Android 上的实时视频流中断或拒绝某一帧，运行可以回退到原生截图并继续。
+- 如果 Android 应用返回空的无障碍窗口，或 iPhone 无障碍读取超时，运行会回退到视觉屏幕读取，并在退出时更可靠地清理会话。
+- Android 视频流在连接不稳定时能更顺畅地恢复帧解码。
+
+## 配对 iPhone 可靠性与 Web 设置指引
+
+**当已有新的屏幕帧处于活动状态时，配对 iPhone 会避免意外的 Home 按键，Web 仪表板也会显示更清晰的设置指引。**
+
+- 在无障碍停滞期间，如果已有新的屏幕帧处于活动状态，配对 iPhone 会跳过意外的 Home 按键，并在连接中断后更可靠地重新连接。
+- 当配对的 Mac 或手机需要处理时，Lusor Web 仪表板会显示更清晰的设置与提醒消息。
+
+## Cloud iPhone 定价与结账提示
+
+**新购买的 Cloud iPhone 按月计费为 $80/月，或按年计费为 $65/月（$780/年），节省 18.75%。** 参见 [Personal vs Cloud](/zh/phones/personal-vs-cloud)。
+
+- 此前购买的 Cloud iPhone 在续订时保持原费率，首次激活 Cloud iPhone 时一次性赠送的 10,000 个永不过期额度保持不变。
+- 结账摘要更清晰地说明 $5 额度包与 Hobby 套餐额度。当 MCP 调用额度耗尽时，符合条件的 Free 账户会看到 $5 充值包与 Hobby 套餐选项。OAuth MCP 连接仅显示信息性定价页面，而 API-key MCP 连接可以打开已预选的额度包审核界面。
+</Update>
+
+<Update label="2026年12月26日" description="12月26日" tags={["Integrations", "CLI", "MCP", "API", "Cloud Phones"]} rss={{ title: "2026年12月26日", description: "phone-cli v0.4.0 发布全部 19 个扁平 CLI 命令、tools/list 中的 15 个 MCP 工具（含 phone_cdp 别名共 16 个可接受名称）、4 个内嵌技能文件，以及 phone read、phone browser、phone map、phone walk、phone live、phone record 和 phone watch；@lusor/agent-device 0.1.0 已在 npm 上线，适用于 Callstack agent-device。", date: "2026-12-26" }}>
+## `phone-cli` `v0.4.0`
+
+**`phone-cli` `v0.4.0`（MIT）已在 npm 和 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) 上线，包含全部 19 个扁平 CLI 命令、`--format <compact|markdown|json>`（别名 `md`）、4 个内嵌技能文件，以及 `tools/list` 返回的 15 个 MCP 工具（含向后兼容的 `phone_cdp` 别名共 16 个可接受名称）。**
+
+- **Markdown 读取与统一浏览器检查。** `phone read [-i]` 默认将当前 iOS 和 Android 屏幕格式化为整洁的 Markdown；`phone browser`（保留 `phone cdp` 作为别名）新增 `phone browser call` 用于原始 JSON-RPC，并提供回环 iOS 27+ Safari 与 WebView 的 WebKit Inspector WebSocket 桥接（`--protocol <webkit|cdp>`、`--cdp-compat`）。
+- **应用地图、零密钥遍历与本地 Live View。** `phone map <show|route|validate|sanitize|record>`（以及仅内联的 `phone_map_show`、`phone_map_route` 和 `phone_map_validate` MCP 工具）、使用 `phone walk` 的零 LLM 密钥本地 BFS 探索，以及使用 `phone live` 的本地回环浏览器 Live View。
+- **会话录制与离线分析。** `phone record` 保存带时间戳的 `steps.json`、PNG 关键帧、可选的 `recording.mp4`、`audio.wav`、`--sanitize` 和 `replay.sh`；`phone watch` 以纯 Rust 离线分析录制内容或视频中的场景变化、停滞或循环，可选使用本地 `tesseract` OCR、本地 Whisper 转写，以及按需启用的 BYOK 视觉 OCR。
+- **内置技能。** `phone skill show` 打印选中的 `SKILL.md`，`phone skill install` 内嵌并一次性安装全部 4 个技能文件（`SKILL.md`、`onboarding.md`、`install.md` 和 `setup-prompt.md`）。参见 [phone-cli 指南](/zh/core/phone-cli) 和 [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md) 。
+- **托管远程 MCP（`https://mcp.phone-cli.dev/mcp`）。** 通过 OAuth 2.1（DCR + PKCE S256）连接 ChatGPT、Codex、Perplexity、Claude Remote Connectors、Cursor 及其他 Streamable HTTP MCP 客户端，无需本地安装 CLI，在已认证的 Lusor 工作区设备上暴露 10 个确定性 `phone_*` 工具（`phone_devices`、`phone_doctor`、`phone_snapshot`、`phone_screenshot`、`phone_tap`、`phone_type`、`phone_swipe`、`phone_scroll`、`phone_press`、`phone_open`），当屏幕缺少原生无障碍树时回退到托管 AI 视觉（由 Lusor, Inc. 运营）。
+
+## Callstack `agent-device` 提供方插件（`@lusor/agent-device` 0.1.0）
+
+**`@lusor/agent-device`（`0.1.0`，MIT）已在 npm 上线，适用于 Callstack `agent-device`（`apiVersion: 3`）。**
+
+- 使用 `agent-device plugins add @lusor/agent-device` 安装，并通过 `agent-device connect lusor --platform android`（或 `--platform ios` 和 `--device`）连接，即可通过 `/v1/interact` 直接会话驱动 Lusor Cloud Android 和 iOS 设备以及已配对的工作区手机，全程零模型调用。
+- 支持 `agent-device` 的 Live View 和回放链接（`https://app.lusor.ai/session/<interactId>`），可通过 `agent-device artifacts` 获取；还支持托管附件模式（`attachMode: "direct"`），在 `bind` 中提供同步 `inspect` 校验和故障关闭式令牌过期处理。
+- 参见 [Callstack `agent-device` 指南](/zh/connect/agent-device)，了解设置、环境变量、支持的 Android 和 iOS 操作以及编程选项。
+</Update>
+
+<Update label="2026年12月25日" description="12月25日" tags={["API", "SDK", "CLI", "Dashboard", "Cloud Phones"]} rss={{ title: "2026年12月25日", description: "Interact 代码回合和 phone-cli 简化为面向真实 iOS 和 Android 屏幕的扁平 phone.* 动词，Lusor Cloud 回放时间线现在会在 Trace 时间线、可筛选的 Events 列表和 Step 检查器中内联展示失败的元素与路由诊断信息。", date: "2026-12-25" }}>
+## Interact 和 `phone-cli` 的扁平 `phone.*` 脚本
+
+**`/v1/interact` 的 `code` 回合和 `phone-cli` CLI 现在使用专为真实 iOS 和 Android 屏幕设计的扁平 `phone.*` API。**
+
+- 将浏览器风格的 `page.*` 定位器和链式辅助方法简化为直接的手机原生动词：`phone.snapshot()`、`phone.screenshot()`、`phone.tap()`、`phone.longTap()`、`phone.type()`、`phone.press()`、`phone.back()`、`phone.home()`、`phone.scroll()`、`phone.swipe()`、`phone.open()`、`phone.wait()`、`phone.text()`、`phone.visible()`、`phone.count()`，以及操作系统快捷操作（`phone.clipboard`、`phone.notifications`、`phone.files`）。
+- 可直接将目标作为 `"e4"`、`{ ref, seq? }`、`{ text, index? }`、`{ desc, index? }`、`{ id, index? }`、`{ describe }` 或 `{ x, y }` 坐标传入每个动词，并保留相同的代际 `{ ref, seq }` 快照安全机制和 `StaleRefError` 恢复能力。
+- Android Chrome 上的真实浏览器自动化仍使用 [基于 Chrome DevTools Protocol 的 Playwright](/zh/playwright)（`lusor.device(id).browser()` 和 `npx lusor-ai browser`）。完整的 `phone.*` 参考请参见 [代码回合](/zh/interact/code)。
+
+## 回放时间线诊断
+
+- Lusor Cloud 仪表板中的实时和录制会话回放现在会在 Trace 时间线、可筛选的 Events 诊断视图和 Step 检查器中直接展示失败的元素与路由诊断信息。
+- 诊断信息会突出显示失败的步骤目标、嵌套脚本步骤错误、路由遍历与回退详情、建议的下一步点击提示，以及设备就绪状态或路由错误，从而更快排查边界情况下的应用状态。由 [@rajveersciai-web](https://github.com/rajveersciai-web) 建议。
+</Update>
+
+<Update label="2026年12月24日" description="12月24日" tags={["API", "MCP", "SDK", "Cloud Phones"]} rss={{ title: "2026年12月24日", description: "Read-to-Mobile Data API 上线，在 api.lusor.ai、mcp.lusor.ai（167 个 OpenAPI 路径）和 @lusor/sdk@2.3.0 上提供覆盖 9 个平台的 23 个实时 /v1/data/* 端点。包括 17 个 1 至 2 积分的 Tier 1 快速 HTTP 端点、6 个 5 积分的 Tier 2 双平台隐身移动浏览器端点，以及自动 Cloud iPhone Safari 路由与 Cloud Android 溢出处理。", date: "2026-12-24" }}>
+## Read-to-Mobile Data API
+
+**覆盖 9 个平台的 23 个 `/v1/data/*` 端点已在 `api.lusor.ai`、`mcp.lusor.ai`（167 个 OpenAPI 路径）和 npm 上的 `@lusor/sdk@2.3.0` 上线。**
+
+- 请求不占用手机会话，也不计费手机分钟数。被拦截、超时和无效输入均计 0 积分。
+- 响应缓存 5 至 15 分钟，并包含 `webUrl` 和 `appUrl` 交接链接，当工作流需要实时手机控制时，可直接转入 [`/v1/interact`](/zh/interact) 或 [`/v1/scrape`](/zh/core/scrape)。
+
+## Tier 1 快速 HTTP 端点
+
+**17 个 Tier 1 端点通过快速 HTTP 返回结构化 JSON，每个请求 1 至 2 积分。**
+
+- **Apple App Store：** `search`、`app`、`charts` 和 `reviews`。
+- **Google Play：** `search`、`app` 和 `reviews`。
+- **Google Maps：** `search`。
+- **YouTube：** `search`、`video`、`channel` 和 `comments` 为 1 积分，`transcript` 为 2 积分。
+- **TikTok：** `profile` 和 `video` 为 1 积分。
+- **Amazon：** `product` 和 `search` 为 2 积分。
+
+## Tier 2 隐身移动浏览器端点
+
+**6 个 Tier 2 端点通过双平台隐身移动浏览器运行，每个请求 5 积分。**
+
+- **Google Shopping：** `search`。
+- **TikTok：** `search`，包含时长、话题标签、音乐和作者统计。
+- **X：** `profile` 和近期帖子。
+- **Instagram：** `profile` 和近期网格帖子。
+- **Amazon：** `stealth-product` 和 `stealth-search`。
+
+## 双平台 Tier 2 路由
+
+**在 Tier 2 端点上传入 `platform: "auto" | "ios" | "android"`（默认 `"auto"`）以控制浏览器路由。**
+
+- `"auto"` 路由到 Cloud iPhone Safari（生产环境实测约 2.5 至 4.9 秒），并在并发突发时并行溢出到 Cloud Android。
+- 每个 Tier 2 响应都会在 `platform: "ios" | "android"` 中报告实际执行的平台。
+</Update>
+
+<Update label="2026年12月21日" description="12月19日至21日" tags={["Cloud Phones", "MCP", "Dashboard", "Agents", "API", "Pi", "Community"]} rss={{ title: "2026年12月21日", description: "Lusor Ambassadors 和 Affiliates 现已加入 Resources 菜单。按需付费的美国 Cloud Android 手机每分钟开机 20 credits，远程 MCP 支持无密钥 Android OAuth，Cloud iPhone 支持单台手机取消和按 IPA 大小计费的 Lusor Internet GB 计量，符合条件的 GitHub 奖励在零 credits 时可用，BrowseApps 目录提供 Markdown 和可复制的安装命令，Devices 支持搜索和筛选，Free 账户在提交请求后自动删除，以及 @lusor/pi-phone-use 0.3.4。", date: "2026-12-21" }}>
+## Ambassadors 和 Affiliates
+
+现在可以在 lusor.ai 的 Resources 菜单中找到这两个计划。申请 [Lusor Ambassadors](https://lusor.ai/ambassadors) 获取每月 credits，或加入 [Lusor Affiliates](https://lusor.ai/affiliates) ，在 12 个月内从每位推荐客户的付款中获得 15% 的收益。两者可以同时参与。详见[credit 档位与推荐条款](/zh/ambassadors-and-affiliates)。
+
+## Cloud Phones
+
+**按需付费运行美国 Cloud Android 手机，每分钟开机 20 credits，无需每月手机订阅。** 详见 [Credits 与分钟数](/zh/billing/credits-and-minutes)和[个人手机与 Cloud](/zh/phones/personal-vs-cloud)。
+
+- 付费计划自动解锁按需付费。在 Free 计划上，一次性充值至少 $5（2,500 credits）即可解锁按需付费，购买的 credits 可用于所有 Lusor 资源。
+- 可在仪表板或通过 API 创建、暂停、恢复或删除按需付费手机（详见 [Credits 与分钟数](/zh/billing/credits-and-minutes)）。启动或恢复至少需要 20 credits，运行中的手机在 credits 低于 20 时会自动暂停。
+- 暂停后最多 7 天内免费停止按分钟计费。暂停满 5 天后 Lusor 会通知工作区所有者，暂停满 7 天后会自动删除手机。
+- MCP 手机工具会显示按需付费状态（`pad_kind`、`timed_power_state`、暂停和自动删除时间戳）以及解锁错误。
+- 修复：启动确认会显示你启动的手机名称，即使同时有另一个启动正在进行。
+
+**Cloud iPhone 新增单台手机取消、按 IPA 大小计量的 Lusor Internet GB 计量、直接选择器入口和重连恢复。**
+
+- 可在 **Phone settings** 中或通过 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/remove/preview` 和 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/remove` 取消付费 Cloud iPhone，包括唯一的 1-of-1 Cloud iPhone（预览中 `totalAtRenewal: 0`）。免计费席位无法自行取消。确认后会立即移除手机，并将未使用的时间作为账户 credit 返还用于后续账单。
+- 每次完成 Cloud iPhone 目录应用安装时，会先按磁盘上的 IPA 字节大小计入计费账户的每月 Lusor Internet GB 池，然后在开启 Overages 时按超额 credits 计费。缓存的安装计入池中，失败的安装不会收费。
+- 可在 **Add device** 中或设置过程中直接选择 Cloud iPhone。
+- 修复：Cloud iPhone 在屏幕流重新连接后可以再次响应点击。
+
+## MCP 和 OAuth
+
+**无密钥 Android OAuth 让你无需先创建 Lusor 账户，即可通过远程 MCP 连接自己的 Android 手机。**
+
+- 在 OAuth 同意屏幕上选择 **Continue without an account**，即可在仅限 Android 的受限范围内连接 Android 手机，涵盖七个自有手机工具（`lusor_connect_phone`、`lusor_list_phones`、`lusor_get_phone`、`lusor_check_connection`、`lusor_screenshot`、`lusor_screen_state` 和 `lusor_phone_action`），每台手机每天最多 50 次变更操作。
+- 调用仅限账户的工具（`lusor_agent`、`lusor_scrape`、`lusor_crawl`、`lusor_map`、`lusor_search` 或 `lusor_interact`）、配对 iPhone，或达到每日操作上限时，会提示你登录并将已配对的手机认领到工作区，同时保留其设备 ID。
+
+## 仪表板、账户和计费
+
+**在网格和列表视图中均可按名称搜索 Devices，并按 iPhone 或 Android 筛选。**
+
+- 在零 credits 时，符合条件的首个工作区若拥有未认领的 GitHub 奖励，会在仪表板和 MCP credits 耗尽通知中看到只读提示（"Star Lusor on GitHub for up to 250 credits. Claim 125 now and verify on your phone for the remaining 125."），并且 `GET /v1/billing/plan` 会返回只读的 `githubStarBonus` 资格元数据。
+- 在移动应用中提交账户删除请求后，符合条件的唯一所有者 Free 账户若没有计费关系、没有 Cloud Phones、没有共享组织成员身份，且在 24 小时宽限期内没有新活动，将被自动删除。
+- 修复：Billing 不再为计划在本计费周期结束的订阅显示即将续订。
+
+## BrowseApps 目录
+
+**在 [browseapps.sh](https://browseapps.sh/) 浏览经过验证的移动应用技能。** 详见 [Kits 与 App Skills](/zh/core/kits-and-app-skills)。
+
+- 可搜索 30 个经过验证的应用技能，首页搜索上方和每个应用页面都提供可复制的安装命令。
+- 可直接从 `/index.md`、`/apps/<app>.md`（例如 `/apps/airbnb.md`）或通过 `Accept: text/markdown` 请求 Markdown，并在 `/llms.txt` 和 `/llms-full.txt` 读取纯文本 agent 索引。
+
+## Agents 和 Pi 扩展
+
+**`@lusor/pi-phone-use@0.3.4` 改进了 `lusor_devices` 中的本地手机发现和错误报告。** 详见 [Pi](/zh/connect/pi)。
+
+- 当云手机列表加载失败时，本地手机仍会以 `cloudError` 显示；会校验本地 CLI JSON 输出，并针对缺少 `lusor`、缺少 `adb`、未授权或离线的本地 Android 手机提供不同的恢复指引。
+- 修复：选择 **New agent** 会在所选手机上启动独立聊天，而不是将消息添加到现有聊天。
+- 修复：新 agent 使用输入框中显示的 **Double-check work** 设置。
+- 修复：如果手机任务中途耗尽 credits，agent 会报告运行中途停止，而不是声称任务从未开始。
+- 修复：在混合运行中，即使实时视频流短暂空闲，agent 也可以请求显式截图。
+</Update>
+
+<Update label="2026年12月19日" description="12月18日至19日" tags={["CLI", "Open Source", "Agents", "Dashboard", "MCP", "Docs"]} rss={{ title: "2026年12月19日", description: "lusor-ai@0.2.3 新增 doctor 诊断、init MCP 客户端设置、Android 锁屏状态检测和循环感知的本地视频观看。MIT agent 插件、Gemini CLI 和 Skillshare 清单随 lusor-ai/lusor 发布。iPhone 支持直接 recent 操作，仪表板新增引导式 Fix Connection UI 和 Android 浏览器配对深链接，并上线 14 篇新文档指南。", date: "2026-12-19" }}>
+## CLI 和本地运行器
+
+**`lusor-ai@0.2.3` 新增环境诊断、一键 MCP 客户端设置、本地 Android 锁屏状态检测和循环感知的视频观看。** 详见[本地 CLI](/zh/core/local-cli)和[视频抓取](/zh/core/video-scraping)。
+
+- 运行 `npx lusor-ai doctor` 可一次性检查 Node 运行时、已连接的 ADB 设备、iPhone WebDriverAgent 和 `iproxy`、`ffmpeg`、本地模型密钥、Lusor Cloud 认证以及 MCP 客户端配置。
+- 运行 `npx lusor-ai init` 可幂等地配置 Claude Code、Cursor、Codex 和 Pi，且不会将原始密钥写入磁盘。
+- `AdbDriver` 通过 `adb` 读取 Android 锁屏状态，因此已解锁的本地 Android 手机和模拟器不再因误报锁屏错误而导致应用启动失败，同时锁屏手机仍会被拒绝。
+- 本地 `--formats video` 抓取和爬取在检测到循环（播放条重置或音频重复）时会提前停止，否则遵循 `--max-seconds`。
+
+## 开源和扩展
+
+**官方 MIT agent 插件、Gemini CLI Extension 和 Skillshare 清单，以及严格的结账审批校验随 `lusor-ai/lusor` 发布。** 详见 [lusor-ai/lusor](https://github.com/lusor-ai/lusor) 。
+
+- `plugins/lusor/` 托管 MIT 许可的 Lusor 插件，包含 Claude Code、Cursor、Factory 和 Hermes Marketplace 清单。
+- 新增 `gemini-extension.json` 用于 Gemini CLI Extensions，新增 `skillshare-hub.json` 用于 Skillshare 技能安装。
+- `authenticated-purchase` Kit 通过严格的仅 JSON 载荷校验结账审批，在人工确认前检查总额并拒绝重复的 JSON 键。
+
+## Agents 和直接控制
+
+**`recent`（App Switcher）直接操作现在同时支持 iPhone 和 Android。** 详见[直接轮次](/zh/interact/direct)。
+
+## 仪表板
+
+**仪表板更新了手机故障排查、Android 浏览器配对和 App Directory 安装。**
+
+- 用引导式 Fix Connection UI 替换了旧版连接检查，包含针对具体设备的 Android 设置步骤，以及刷新后仍保留的故障排查线程。
+- 在引导流程中新增 Android 浏览器配对深链接按钮。
+- 新增更清晰的 App Directory 安装进度，并在安装失败时显示重试操作。
+
+## 文档
+
+**`docs.lusor.ai` 上线了 14 篇新指南，并更新了 Grok Cloud Agents MCP 指南。**
+
+- 五篇 Lusor Local 指南涵盖[本地 CLI](/zh/core/local-cli)、[Kits 与 App Skills](/zh/core/kits-and-app-skills)、[基于 Pi 构建](/zh/core/built-on-pi)、[视频抓取](/zh/core/video-scraping)和[安全与人工审批](/zh/core/safety-and-human-approvals)。
+- [在真实手机上使用 Playwright](/zh/playwright)介绍了面向原生 iOS 和 Android 应用的 Playwright 风格定位器，以及在 Android 上通过 Chrome DevTools Protocol 使用真实 Playwright。
+- 八篇新的 AI 客户端指南涵盖 [OpenClaw](/zh/connect/openclaw)、[Gemini CLI](/zh/connect/gemini-cli)、[GitHub Copilot CLI](/zh/connect/copilot-cli)、[Cline](/zh/connect/cline)、[Windsurf](/zh/connect/windsurf)、[Kiro](/zh/connect/kiro)、[LangChain](/zh/connect/langchain)和 [Vercel AI SDK](/zh/connect/vercel-ai-sdk)。
+- [Grok](/zh/connect/grok)新增了更新后的 Cloud Agents MCP 设置说明。
+</Update>
+
+<Update label="2026年12月17日" description="12月9日至17日" tags={["Open Source", "CLI", "SDK", "Agents", "MCP", "Docs"]} rss={{ title: "2026年12月17日", description: "开源 Lusor Local v0.5.0 和 v0.5.1，提供 npx lusor-ai，五个 MIT 许可的 Lusor Kits，基于 Pi 构建并提供 @lusor/pi-phone-use，@lusor/sdk 2.1.0 支持代际快照引用，Python SDK 指南，更快的无等待 agent 运行，MCP 上的 lusor_check_connection，以及原生 Mermaid 文档图表。", date: "2026-12-17" }}>
+## 开源 Lusor Local 与 CLI
+
+**Lusor Local v0.5.0 和 v0.5.1 以开源形式发布，附带 `npx lusor-ai` CLI。** 参见 [lusor-ai/lusor](https://github.com/lusor-ai/lusor) 。
+
+- 使用你自己的模型密钥在本地运行 `scrape`、`crawl`、`interact` 和手机 agent，无需 Lusor 账号。
+- 通过 Wi-Fi、USB 或 Android 模拟器连接你自己的 Android 手机，或通过隔离隧道 WDA、USB 或 iOS 模拟器连接 iPhone。
+- 传入 `--cloud` 即可用同一个 CLI 运行 `map` 并驱动 Lusor Cloud Phones。
+- 传入 `--record` 可选择启用本地 `.mp4` 和 `steps.json` 录制，并通过 Chrome DevTools Protocol 将 Playwright 连接到本地 Android 手机上的 Chrome。参见 [通过 CDP 使用 Chrome](/zh/phones/browser-cdp)。
+
+## Lusor Kits 与 App Skills
+
+**`kits/` 中的五个 MIT 许可 Lusor Kits 提供可运行、以结果为导向的手机工作流。** 参见 [lusor-ai/lusor](https://github.com/lusor-ai/lusor) 。
+
+- 可用的 Kits 包括 `mobile-qa-checkout`、`amazon-price-compare`、`airbnb-stay-finder`、`tiktok-video-research` 和 `authenticated-purchase`。
+- 每个 Kit 都将确定性的 `page.*` 代码与 Pi agent 回退、声明的能力、暂停门控和 JSON schema 配对。
+- 使用 `npx skills add lusor-ai/lusor` 一并安装所有 Kits 和 `skills/` 中的 App Skills。
+
+## 基于 Pi 构建
+
+**Lusor 的手机 agent 运行时基于 Pi 构建，并提供专用的 MIT Pi 包。** 阅读 [基于 Pi 构建](https://lusor.ai/blog/built-on-pi) 。
+
+- 使用 `pi install npm:@lusor/pi-phone-use` 安装 `@lusor/pi-phone-use`，即可在 Pi 中直接调用 Lusor 工具。参见 [Pi](/zh/connect/pi)。
+
+## SDK
+
+**`@lusor/sdk` 2.1.0 为 `interact({ code })` 中的 `page.*` 脚本新增代际 `{ ref, seq }` 快照引用。新的 Python SDK 指南已在 `docs.lusor.ai` 上线。** 参见 [代码轮次](/zh/interact/code) 和 [Python SDK](/zh/sdks/python)。
+
+- `page.snapshot()` 返回单调递增的 `seq` 编号和逐元素的 `ref` 句柄，供 `page.tap`、`page.longTap`、`page.fill` 和 `page.getByRef` 使用。
+- 如果屏幕在动作执行前发生变化，`StaleRefError` 会阻止过期的点击，让你的脚本可以重新获取快照并重试。
+- [Python SDK](/zh/sdks/python) 介绍了如何安装 `lusor` Python 客户端、运行 Lusor Core 任务、使用 `lusor.device(id)` 管理手机，以及使用 `lusor.session(id)` 跟踪运行。
+
+## Agents
+
+**无等待的 agent 动作和更低延迟的屏幕读取缩短了 iPhone 和 Android 上的端到端任务耗时。**
+
+## MCP
+
+**`lusor_check_connection` 作为只读预检工具加入 `https://mcp.lusor.ai/mcp`。** 参见 [连接 AI 应用](/zh/connect)。
+
+- 在开始任务前调用 `lusor_check_connection`，可在不启动应用或运行任务的情况下检查工作区身份验证和手机可用性。
+
+## 文档
+
+**`docs.lusor.ai` 新增原生 Mermaid 架构图和调用选择图，并完成 Context7 所有权验证。**
+
+- [简介](/zh) 和 [选择调用](/zh/core/overview) 页面以原生 Mermaid 图表渲染架构图和调用选择图。
+- Context7 所有权验证已发布在 `docs.lusor.ai` 上。
+</Update>
+
+<Update label="2026年12月8日" description="12月8日" tags={["Lusor Core", "API", "SDK"]} rss={{ title: "2026年12月8日", description: "托管系统读取（app://clipboard 和 app://notifications）以 0 AI credits 返回剪贴板文本和 Android 通知，直接 interact 轮次新增 setClipboard 和 openUrl。", date: "2026-12-08" }}>
+## Lusor Core
+
+**系统读取无需打开应用或运行模型即可返回手机的剪贴板和 Android 通知。** 参见 [系统读取](/zh/core/scrape/addresses#系统读取)。
+
+- `scrape("app://clipboard")` 在 iPhone 和完全访问权限的 Android 手机上以 `markdown` 或 `{ text }` `json` 返回手机剪贴板文本（最多 64 KiB UTF-8）。
+- `scrape("app://notifications")` 和 `scrape("app://notifications/<app>")` 按最新优先列出 Android 通知，以 `markdown` 或结构化 `json` 返回（最多 100 条）。
+- 两者均不录制（无 `liveViewUrl` 或 `recordingUrl`），消耗 0 AI credits，跳过 4 credits 的 `json` scrape 费用。
+
+**直接 `interact` 轮次新增 `setClipboard` 和 `openUrl`。这些动作消耗 0 credits；请求的输出格式和 Lusor Cloud Phone 时长按常规轮次计费。** 参见 [直接轮次](/zh/interact/direct#操作)。
+
+- `setClipboard` 在 iPhone 和完全访问权限的 Android 手机上向手机剪贴板写入最多 64 KiB UTF-8（或用 `""` 清空）。
+- `openUrl` 打开自定义 URL scheme、网址或 Android intent（`action` 和 `extras` 仅限 Android），并在应用启动后返回。
+</Update>
+
+<Update label="2026年12月6日" description="12月5日至6日" tags={["Lusor Core", "SDK", "MCP", "API", "Agents", "Lusor Mac app"]} rss={{ title: "2026年12月6日", description: "Crawl 面向所有工作区上线，@lusor/sdk 2.0.0 已发布到 npm，MCP 服务器新增 scrape、map、crawl 和 interact 工具，失败任务的 error 现在以可用于分支判断的代码开头。", date: "2026-12-06" }}>
+## Lusor Core
+
+**Crawl 面向所有工作区上线：从 `app://` 地址开始，返回该页面以及其行和标签页打开的每个页面，以 Markdown 形式返回。** 参见 [Crawl](/zh/core/crawl)。
+
+- `includePaths` 和 `excludePaths` 选择 crawl 打开哪些行和标签页。
+- 提前停止的 crawl 会返回 `stoppedAt`。将其句柄作为 `continueFrom` 传入，即可继续同一列表，并将 `resume` 设为 `continue`、`startOver` 或 `goto`。
+- 失败的 scrape、crawl、agent 或 interact 任务的 `error` 现在以代码开头，例如 `app_not_installed: …`。根据第一个冒号之前的部分进行分支判断。
+- 在 `interact` 脚本中，你自己的代码抛出的错误显示为 `script: …`，手机拒绝则保留其自身代码，例如 `passcode_prompt`。
+
+**Interact 通过 `direct` 执行精确的手机动作，无需模型和脚本，消耗 0 credits。** 以 `{ device, direct }` 且不带地址启动任务，然后在其 id 上混合使用 `direct`、`code` 和 `prompt` 轮次。`/v1/workspaces/{workspaceId}/devices/{deviceId}` 下的逐动作直接控制端点已弃用。参见 [直接轮次](/zh/interact/direct)。
+
+## SDK
+
+**`@lusor/sdk` 2.0.0 已发布到 npm，包含 `agent`、`scrape`、`map`、`crawl` 和 `interact`。** 参见 [快速开始](/zh/quickstart)。
+
+- `lusor.device(id)` 根据手机屏幕显示的内容驱动手机，例如 `lusor.device(id).getByText("General").tap()`。
+- `lusor.session(id)` 跟踪任意类型的单次运行。
+- 从 1.x 迁移？该包的 CHANGELOG 列出了变更和移除的内容。
+
+## MCP
+
+**所有 MCP 工具名称现在都以 `lusor_` 开头，服务器新增 `lusor_scrape`、`lusor_map`、`lusor_crawl` 和 `lusor_interact`。** 参见 [连接](/zh/connect)。
+
+- 调用旧名称（例如 `run_task`）会返回错误，指出其替代名称 `lusor_agent`，并且不会启动任何内容。
+- 在 API key 连接上，`search` 和 `execute` 现在分别是 `lusor_api_ref` 和 `lusor_api_call`。
+
+## API
+
+- `/v1/workspaces/{workspaceId}/devices/{deviceId}` 下的逐动作直接控制端点（`state`、`screenshot`、`tap`、`swipe`、`type`、`key`、`clear`、`back`、`home`、`recent`、`apps/start`、`apps/stop` 和 `chain`）已归档并从 API 参考中移除。请在 `POST /v1/interact` 上以 [`direct` 轮次](/zh/interact/direct) 发送相同动作。手机的应用列表、shell 和设置调用保持不变。
+- API 规范 `https://api.lusor.ai/openapi.yaml` 在 `x-lusor-error-codes` 下列出每个操作的错误代码，每个代码附一行说明。
+
+## Agents
+
+- 修复：更改 agent 的手机后，同一聊天中的下一轮会在新手机上运行，而不是之前轮次使用的手机。
+- 修复：agent 不再在你在 Lusor for Mac 中暂停的 iPhone 上启动任务。它会告知你手机已暂停，而不是要求你重启 Lusor。
+
+## Lusor Mac app
+
+- 修复：在 iOS 27 上，空闲时连接断开的 iPhone 会自动重新连接，而不是让你下一次运行的第一个动作失败。
+</Update>
+
+<Update label="2026年12月4日" description="12月2日至4日" tags={["Lusor Core", "API", "Agents", "Lusor Phone", "Lusor Mac app", "Android"]} rss={{ title: "2026年12月4日", description: "覆盖整个 agent 任务账单的支出上限、短链接形式的实时视图链接、不会操作任务未打开的应用的 agent、可定位到你选定城市的 Lusor Phone，以及从 Mac 应用为你开启的开发者模式。", date: "2026-12-04" }}>
+## Lusor Core
+
+**agent 任务上的 `maxCredits` 现在会限制其全部账单：AI、Lusor Phone 分钟数和录制分钟数合计，覆盖每一轮，包括你回答 agent 问题之后的轮次。** 参见 [Agent](/zh/core/agent)。
+
+- `liveViewUrl` 现在是短链接，格式为 `https://app.lusor.ai/live/<id>`。你已有的链接在过期前仍然有效。
+- `POST /v1/scrape` 和 `POST /v1/interact` 上的 `freshLaunch: true` 会停止应用并冷启动它，而不是从它上次停留的位置逐级返回。
+- `POST /v1/interact` 和 `POST /v1/interact/{id}` 上的 `haltOnInterruption: true` 会在遇到第一个弹窗、面板、密码或 Face ID 提示时停止，而不是将其关闭。
+- 修复：在运行开始时打开的 `liveViewUrl` 会等待视频，而不是直接关闭。
+
+## Agents
+
+**在你自己的 Android 上，agent 不再点击、输入或滑动任务未打开的应用，例如你发送任务时所在的应用。**
+
+- 在任务中点名某个应用后，即使它已经打开，agent 也可以在其中操作。
+- 在你自己的 Android 上，agent 绝不会在锁屏界面输入或点击；如果运行开始时手机处于锁定状态，它会立即请你解锁。
+- 未连接手机时，agent 会说明这一点，并指引你前往 Phones 页面上的 **Add phone**。
+- 在工作区只有一部手机时，新建的 agent 在你未选择手机的情况下会获得该手机。
+- 修复：配对 iPhone 时，会将其附加到工作区中尚未绑定手机的 agent，与 Android 手机此前的行为一致。
+- 修复：当你要求的数值不在屏幕上时，agent 查看一次后就会说明，而不是反复读取直到耗尽额度。
+- 修复：在 Android 上，agent 会一步将媒体音量或亮度等滑块设置到你要求的级别。
+- 修复：重试的填充操作会替换字段文本，而不是追加。
+- 修复：在你自己的 Android 上运行时，如果屏幕视频中断或从未开始，运行会依据屏幕布局继续，而不是失败。
+- 修复：在 iOS 27 且没有电脑的情况下，你的 iPhone 会在 agent 运行期间保持唤醒，因此较短的自动锁定时间不再导致运行停滞。
+
+## Lusor Phones
+
+**Lusor Phone 的 GPS 和时区现在位于你为其 Lusor Internet 选定的城市，并会一直保持在那里，直到你选择其他城市。**
+
+- 城市列表会用 **Few IPs** 标记 IP 地址较少的城市，选择这类城市时会警告该手机可能与其他客户共用 IP。
+- 当手机的 Lusor Internet 无法连接时，**Phone settings** 会显示 **Not connecting**；当你选择的城市和网络当前没有可用资源时，也会给出警告。
+- 修复：停止响应点击的 Lusor Phone 会自动重启一次，运行继续。
+- 修复：被拒绝的位置更新会重试，而不是让手机停留在过期位置直到下一次 IP 变更。
+
+## API
+
+- `GET …/devices/{deviceId}/apps` 会列出你自己 iPhone 上安装的应用，并在手机提供时给出每个应用的名称和版本，与 Android 上已有的行为一致。
+- 修复：绑定到工作区的 API key 在每个列表中只能看到该工作区，`GET /v1/workspaces` 也不再返回空列表。
+
+## Lusor Mac app
+
+**iPhone 设置会通过 USB 显示隐藏的开发者模式开关，并可为你开启它。**
+
+- 修复：在你的 Mac 休眠或连接中断后，iPhone 的实时视图和运行视频会自动恢复，无需重启 Lusor。
+- 修复：两台 Mac 可以配对同一部 iPhone，而不会导致其中一台失去配对。
+- 修复：通过 Mac 连接的 iPhone 在运行期间遇到短暂 Wi-Fi 中断时会保持唤醒。
+- 修复：复制富文本（例如来自 Notes）后读取 iPhone 剪贴板，不再导致手机断开连接。
+
+## 你自己的 Android 手机
+
+- 修复：在手机重新连接时打开 Lusor，如果电池优化已经关闭，不再崩溃。
+- 修复：关闭开发者选项或无线调试不再导致手机断开连接：它会在几秒内切换到 Lusor 应用的无障碍服务。
+</Update>
+
+<Update label="2026年12月1日" description="11月24日当周" tags={["App", "API", "Lusor Core", "MCP", "iPhone"]} rss={{ title: "2026年11月24日当周", description: "Lusor iPhone 应用进入公开测试版、从你的 AI 应用报告问题、你自己 iPhone 上的元素树、更严格的 scrape，以及待处理邀请的 Join 卡片。", date: "2026-12-01" }}>
+## iPhone 应用
+
+- **TestFlight 公开测试版：** Lusor iPhone 应用已进入公开测试版。在你的 iPhone 上打开 [TestFlight 链接](https://testflight.apple.com/join/uk1zgamU) 即可安装，无需邀请。它需要 iOS 17 或更高版本。你可以通过它与工作区的 agent 聊天并进行管理；在 iOS 27 上，无需电脑即可让 agent 通过 Wi-Fi 使用 iPhone。在 iOS 17-26 上，请通过 Lusor Mac 应用连接 iPhone。参见 [安装 Lusor iPhone 应用](/zh/help/install-the-iphone-app)。
+
+## MCP
+
+- **报告问题：** `report_issue` 工具会在 [lusor-ai/lusor](https://github.com/lusor-ai/lusor) 中作为公开 issue 报告 bug 或提出功能建议，或将账户问题作为私密支持工单报告。邮箱、电话号码和验证码会被移除，发送前你会看到确切的文本。使用 Lusor 登录（包括 ChatGPT）以及使用 API key 时均可使用。参见 [Connect](/zh/connect)。
+
+## API
+
+- **直接控制你自己的 iPhone：** `GET …/state` 会返回你自己 iPhone 的带编号元素树，带 `index` 的 `tap` 会点击其中的元素，与 Lusor Phone 上的调用相同。请求元素树的 `capture` 会返回该元素树。参见 [Direct turns](/zh/interact/direct)。
+
+- **新 agent 的模型：** 创建 agent 时未指定 `model`，它会使用工作区的默认模型；如果未设置默认模型，则使用 `openai/gpt-6.1-sol`。`auto` 仍表示 `deepseek/deepseek-flash`。工作区已关闭的模型会返回 `400 model_hidden`。参见 [选择模型](/zh/agents/choose-a-model)。
+
+## Lusor Core
+
+- **Interact：** `POST /v1/interact/{id}` 会继续在 scrape 或 agent 任务结束时的屏幕上工作。将下一条指令作为 `prompt` 发送，用 `GET /v1/interact/{id}` 读取结果，并用 `POST /v1/interact/{id}/stop` 停止。Interact 方法尚未包含在已发布的 SDK 中。参见 [Interact](/zh/interact)。
+
+- **scrape 中的嵌套 JSON：** scrape 的 `json` schema 现在可以包含嵌套对象和数组。数组的每一项对应页面的行，每个值仍会与屏幕内容核对。参见 [Scrape](/zh/core/scrape)。
+
+- **Scrape 拒绝 `actions`：** 包含 `actions` 的 scrape 请求现在会在执行任何操作前返回 `400 bad_request`。要点击、输入或在应用中移动，请使用 [Agent](/zh/core/agent)。参见 [Scrape](/zh/core/scrape)。
+
+## App
+
+- **待处理邀请：** 如果你登录时没有打开邀请链接，应用会为每个邀请你的工作区显示一张 **Join** 卡片。
+</Update>
+
+<Update label="2026年11月24日" description="11月17日当周" tags={["App", "API", "Lusor Core", "Agents", "MCP", "Lusor Phone"]} rss={{ title: "2026年11月17日当周", description: "Scrape、Map 和 Agent 支持手机应用数据，Agent 轮次始终排队，Lusor 上架 ChatGPT 应用目录，以及轮换 Lusor Internet 的城市选择。", date: "2026-11-24" }}>
+## Lusor Core
+
+- **Scrape：** `POST /v1/scrape` 在手机上打开一个应用，沿着 `app://` 地址（例如 `app://settings/general/about`）进入某个界面，并以 Markdown 返回该界面、以 JSON 返回你指定的字段，同时提供截图。它会滚动读取整个页面。参见 [Scrape](/zh/core/scrape)。
+- **Map：** `POST /v1/map` 以可抓取的 `app://` 地址列出 Lusor 已知的应用内界面。它直接根据你工作区之前的运行记录作答，不占用手机。参见 [Map](/zh/core/map)。
+- **Agent：** `POST /v1/agent` 通过一条提示词在手机上执行任务，并以文本返回答案，或以你的 JSON Schema 所描述的对象返回答案。设置 `maxCredits` 可限制单次运行的消耗上限。参见 [Agent](/zh/core/agent)。
+- **观看、排队与重试：** Agent 和 scrape 任务会返回 `liveViewUrl`，这是一个只读观看链接，无需登录 Lusor 即可打开或嵌入。发送到忙碌手机的任务会等待手机空闲，而不是直接失败。发送 `Idempotency-Key` 可在重试时避免启动第二个任务。
+
+## Agents
+
+- **轮次始终排队：** `POST /v1/agents/{id}/turns` 现在始终返回 `queued: true`，并带有 `deviceId: null` 和 `recording: false`。该轮次会在 agent 完成之前的轮次后开始，agent 在独立的会话中执行手机操作，这些会话会被录制，并在手机忙碌时等待。轮询 `GET /v1/sessions/{sessionId}/status` 可跟踪进度。参见 [发送轮次](/zh/agents/send-a-turn)。
+- **下一个任务是新的轮次：** 向某个轮次的会话发送后续消息会返回 `409`。请改为向 agent 发送新的轮次，它会保留之前轮次的上下文。后续消息仍可继续没有 agent 的会话。参见 [后续消息](/zh/agents/follow-up-messages)。
+- **通过 API 回答问题：** 通过 API 回答问题适用于没有 agent 的会话。agent 在手机上工作时遇到的密码或验证码问题，需在 Lusor 应用中回答。参见 [回答 agent](/zh/agents/answer-the-agent)。
+
+## MCP
+
+- **ChatGPT 中的 Lusor：** 从 ChatGPT 的应用目录安装 Lusor，选择 **Connect** 并登录 Lusor。参见 [ChatGPT](/zh/connect/chatgpt)。
+- **从你的 AI 应用连接手机：** 发送 *"Help me connect my phone to Lusor."*。`connect_phone` 工具会显示连接你自己的 iPhone 或 Android 的步骤，并在连接成功后报告。
+
+## Lusor Phones
+
+- **轮换 Lusor Internet 的城市：** 选择州之后，在 **Phone settings → Internet & Location** 中为手机的轮换连接选择城市。
+- **自动获取新 IP：** 选择轮换连接获取新 IP 的频率，或选择 **Only when I ask**。
+
+## App
+
+- **联系支持：** 在 **Settings → Contact support** 中向支持团队发送消息。
+</Update>
+
+<Update label="2026年11月17日" description="11月10日当周" tags={["App", "API", "MCP", "Lusor Phone"]} rss={{ title: "2026年11月10日当周", description: "为 API 运行保存密钥，直接控制的安全重试，具名 MCP 工具，自带代理，以及更精细的轮换 Lusor Internet 控制。", date: "2026-11-17" }}>
+## API
+
+- **使用已保存的密钥：** 创建会话时，在 `secrets` 中指定本次运行可使用的 Vault 密钥名称，例如 `["gmail.username", "gmail.password"]`。agent 会在手机上输入这些密钥，模型看不到具体值。使用 `GET /v1/workspaces/{workspaceId}/vault` 列出名称。参见 [使用已保存的密钥](/zh/agents/answer-the-agent#使用已保存的机密信息)。
+- **`secret_required`：** 需要密码或验证码但未提供时，运行现在以 `failed` 结束，错误为 `secret_required:<name>`，而不是 `credential_required:<name>`。
+- **直接控制的安全重试：** 在点击、滑动或其他操作中发送 `Idempotency-Key` 请求头。使用相同 key 重复请求会返回第一次的结果并带有 `Idempotent-Replayed: true`，不会再次执行操作，也不会消耗 Lusor Phone 分钟数。参见 [直接轮次](/zh/interact/direct)。
+
+## MCP
+
+- **具名工具：** AI 应用会获得用于你的手机及其任务的工具：`list_phones`、`run_task`、`get_task`、`reply_to_task`、`stop_task`、`get_screenshot`、`get_screen_state`、`phone_action` 等。使用 API key 的连接还会获得 `search` 和 `execute`，可用于任何已文档化的 `/v1` 操作。参见 [连接](/zh/connect)。
+- **更多 AI 应用：** 将 Lusor 连接到 [Perplexity](/zh/connect/perplexity)、[OpenCode](/zh/connect/opencode) 和 [Factory Droid](/zh/connect/droid)。
+
+## Lusor Phones
+
+- **自带代理：** 在 Lusor Phone 的 Internet 设置中选择已保存的代理，或在添加手机时选择。通过你自己的代理传输的流量不消耗你的 Lusor Internet 数据。参见 [套餐与额度](/zh/help/plans-and-credits)。
+- **轮换 Lusor Internet 的州：** 在 **Phone settings → Internet & Location** 中为手机的轮换连接选择州。
+- **获取新 IP：** 使用轮换 Lusor Internet 的手机在选择 **Get a new IP** 后，会在同一位置获取新 IP。
+- **检查公网 IP 和位置：** 手机会显示其连接状态，**Check public IP and location** 会显示手机当前使用的 IP 和位置。
+
+## App
+
+- **筛选和排序 agent：** 在侧边栏中筛选和排序 agent。
+- **在手机上使用：** 应用适配手机屏幕，包括聊天、Replay、Sheets、Vault、Inbox、Internet 和 agent 个人资料。
+</Update>
+
+<Update label="2026年11月10日" description="11月3日当周" tags={["App", "Android", "Recordings"]} rss={{ title: "2026年11月3日当周", description: "使用 Lusor Launcher 连接你自己的 Android 手机，以及回放的 Grid 布局。", date: "2026-11-10" }}>
+## 你自己的 Android 手机
+
+- **连接你的 Android 手机：** 在 Phones 页面选择 **Add phone → Personal Android**，从 **lusor.ai/android** 安装 Lusor Launcher，并输入其登录码。之后你工作区中的 agent 即可使用该手机。它不消耗 Lusor Phone 分钟数。参见 [连接你的 Android 手机](/zh/help/connect-your-android)。
+- **锁屏状态：** 你的 Android 手机锁屏时，实时视图会暂停，解锁后恢复。
+- **更新：** 有新版本可用时，Lusor Launcher 会显示 **Update available** 通知和 **Update now** 按钮。
+- **移除手机：** 在 Phones 页面的手机菜单中选择 **Remove phone…**，或在手机上的 Lusor Launcher 中点击 **Remove this phone**。参见 [连接你的 Android 手机](/zh/help/connect-your-android)。
+
+## 录制与回放
+
+- **Grid 布局：** 在 **Map** 和 **Grid** 之间切换回放。Grid 将时间线和结果放在左侧，手机放在右侧。回放会记住你的选择。
+</Update>
+
+<Update label="2026年11月2日" description="10月27日当周" tags={["App", "API", "Agents", "Recordings"]} rss={{ title: "2026年10月27日当周", description: "复核工作，Android 和 iPhone 上的长列表，回放画布，手机本地时钟，以及更短的会话 ID。", date: "2026-11-02" }}>
+## Agents
+
+- **复核工作：** 每个 agent 新增一项设置，输入框中也有逐条消息的开关。开启后，agent 会回读一次已保存的条目，重新清点它改动过的列表，并在结束前重新读取最终界面。该设置默认关闭，因此 agent 会信任自身改动后返回的界面并更快完成。
+- **长列表：** agent 在 Android 和 iPhone 上都能把应用中的长列表读到底，然后依次打开每一项。运行视图会将其显示为一个步骤，每一项占一行，并显示该项的标题和各自的计数器。
+- **手机本地时钟：** agent 每个会话读取一次手机的本地日期、时间和时区，并据此解析"昨天"或"上周五"之类的说法。
+
+## 录制与回放
+
+- **回放画布：** 回放按步骤发生的界面将一次运行的步骤分组，并提供浮动时间线和 Map 视图。从新的会话列表中打开会话，翻页浏览步骤，并使用 **Share** 将某个步骤发送到 agent 的聊天中。
+
+## API
+
+- **更短的会话 ID：** 新会话的 ID 不再带有 `mobile_use_` 前缀。已带有该前缀的 ID 在所有地方仍然可用。
+
+## App
+
+- **Mac 应用下载：** 应用中的 Mac 应用下载现在会说明需要配备 Apple 芯片的 Mac。
+</Update>
+
+<Update label="2026年10月26日" description="10月20日当周" tags={["App", "API", "Billing", "Models", "Lusor Phone", "iPhone"]} rss={{ title: "2026年10月20日当周", description: "命名模型与模型选择器、单次运行支出上限、账户级 Persistent IP、面向智能体的 Sheets，以及全新的回放页面。", date: "2026-10-26" }}>
+## 模型
+
+- **命名模型：** Auto、Fast 和 High 预设已移除。在新的模型选择器中，你可以从多家提供商中选择命名模型。它会显示每个模型每次任务的预估积分成本，并允许你设置其推理强度。你也可以在输入框中更改智能体的模型。
+- **新默认模型：** 新智能体运行 `deepseek/deepseek-flash`。在 API 中，`model` 字段接受带提供商前缀的模型 ID，`auto` 是默认模型的别名。参见[选择模型](/zh/agents/choose-a-model)。
+
+## 计费
+
+- **单次运行支出上限：** 当一次运行的模型成本达到运行开始时工作区的积分余额时，运行会停止。它以 `failed` 状态结束，错误为 `credits_exhausted`。升级套餐或购买积分包后，即可继续该会话。参见[错误](/zh/billing/errors)。
+
+## Lusor Phone
+
+- **账户级 Persistent IP：** 在 **Phone settings → IP Address & Location** 中，你可以购买 Persistent IP、将已拥有的 IP 分配给手机，以及在 IP 到期时取消它。
+- **手机设置：** 每部手机一个设置窗口，包含其 Internet、位置以及分配给它的智能体。
+- **IP 位置：** 添加手机时，位置列表会显示其连接类型可用的所有国家，并支持搜索。API 通过 `GET /v1/workspaces/{workspaceId}/internet/locations` 列出这些位置。
+
+## App
+
+- **回放页面：** Replay 有了独立页面，包含瀑布式时间线、可拖动的播放头，以及旁边的步骤 JSON。你可以将一次运行的结果导出为 CSV、TSV、JSON 或 Markdown，并将单帧保存为图片。
+- **提及：** 在输入框中输入 `@`，可将技能应用于该消息，或让智能体指向你的某个 Sheet。
+- **积分图表：** 将鼠标悬停在 Credits 图表上的某一天，即可查看当天的用量。
+- **设置：** API 密钥和成员现在位于 Settings 中。API 密钥列表会显示每个密钥的前缀。
+
+## 智能体
+
+- **Sheets：** 智能体可以列出你的 Sheet、读取它们，并向其中添加行。
+
+## iPhone
+
+- **在 iPhone 上输入 Vault 内容：** 智能体可以在 iPhone 上输入已保存的 Vault 密钥。该值在运行的屏幕读取和事件中会被遮蔽。
+- **连接方式：** App 中每个 iPhone 行都会显示它是通过 USB 还是 Wi-Fi 连接。
+- **Mac App 已退出登录：** 当 Mac App 退出登录时，Phones 页面会提示你，并提供 **Sign in again**。
+
+## API
+
+- **已移除：** `/v1/workspaces/{workspaceId}/numbers/{phoneNumberId}/associations` 下的建议性电话号码关联端点已停用。
+</Update>
+
+<Update label="2026年10月19日" description="10月13日当周" tags={["App", "API", "Lusor Phone", "Inbox"]} rss={{ title: "2026年10月13日当周", description: "Persistent IP 更换、统一的 Add phone 窗口、Inbox、命令面板、手机重命名，以及参考文档中更多的 API 路由。", date: "2026-10-19" }}>
+## App
+
+- **全新外观：** App 在 Phones、Sheets、Skills、Vault、Inbox、Internet 和 Settings 上采用了全新设计。
+- **命令面板：** 按 <kbd>⌘</kbd> <kbd>K</kbd>（Windows 和 Linux 上为 <kbd>Ctrl</kbd> <kbd>K</kbd>）搜索并运行命令。
+- **Inbox：** 电子邮件地址和电话号码共用一个 Inbox 页面。每个付费 Lusor Phone 包含一个电子邮件地址，智能体可以读取发送到工作区地址的邮件。
+
+## Lusor Phone
+
+- **添加手机：** Phones 页面上的一个 **Add phone** 窗口涵盖了添加手机的所有方式。
+- **更换 Persistent IP：** 从 Internet 菜单或手机菜单中更换手机的 Persistent IP。更换费用为 $10。
+- **重命名手机：** 从 Phones 菜单或智能体资料中重命名手机。
+- **Phones 页面：** 按 Android 或 iPhone 筛选，并将列表下载为 CSV。
+- **iPhone 上的手机数量限制：** 当 iPhone 数量超出套餐的手机上限时，会显示升级提示，而不是重试消息。
+
+## API
+
+- **API 运行中的密钥：** 使用 API 密钥启动的运行如果需要密钥（密码或一次性验证码），现在会以 `failed` 状态结束，错误为 `credential_required:<name>`，而不是等待。参见[回答智能体](/zh/agents/answer-the-agent)。
+- **参考文档中的更多路由：** API 参考文档现在记录了更多 API 密钥可调用的路由，包括应用目录、工作区的主智能体、手机占用情况、擦除并重置进度、手机的静态 IP 和 Internet 出口，以及取消排队中的轮次。
+- **计费预览：** 部署预览接受 `quantity`，并返回当前和续订时的小计、税费及任何折扣。
+</Update>
+
+<Update label="2026年10月12日" description="10月6日当周" tags={["App", "API", "Billing", "Lusor Phone", "iPhone", "Lusor Mac app"]} rss={{ title: "2026年10月6日当周", description: "通过 API 和 App 添加与移除 Lusor Phone、手机位置和语言控制、连接器，以及一台 Mac 运行多部 iPhone。", date: "2026-10-12" }}>
+## API
+
+- **添加和移除 Lusor Phone：** 使用 `POST /v1/workspaces/{workspaceId}/devices/deploy/preview` 和 `/deploy` 报价并部署 Lusor Phone。使用 `.../devices/{deviceId}/remove/preview` 和 `/remove` 移除。参见[添加和移除手机](/zh/phones/add-and-remove)。
+- **位置和时区：** 通过 `.../devices/{deviceId}/geo` 设置、读取或清除 Lusor Phone 的 GPS 位置和时区。参见[位置和时区](/zh/phones/location-and-timezone)。
+- **语言和广告 ID：** 通过 `.../devices/{deviceId}/language` 设置 Lusor Phone 的语言，通过 `.../devices/{deviceId}/advertising-id/reset` 重置其广告 ID。
+- **会话：** API 参考文档现在记录了会话录制、回放、后续追问（`/continue`）、问题回答（`/hitl`）和实时视图路由。
+
+## 计费
+
+- **直接控制使用手机分钟数：** 通过 API 亲自操作 Lusor Phone（点击、滑动、输入、截图、屏幕读取和应用命令）现在会使用 Lusor Phone 分钟数，与智能体运行相同。智能体运行已覆盖的时间不会重复计算。你自己的手机不计费。参见[积分和分钟数](/zh/billing/credits-and-minutes)。
+
+## App
+
+- **添加或移除 Lusor Phone：** 在 Phones 页面添加另一部 Lusor Phone 或移除一部。
+- **移除 iPhone：** 移除你添加的 iPhone，这会释放其手机名额。
+- **连接器：** 管理员在 **Settings → Connectors** 中连接 GitHub、Linear、Gmail 或其他 Google 应用等账户。工作区中的每个人都可以使用它，而每个智能体只有在你为其开启后才会获得。
+- **回答按钮：** 当智能体向你提问时，它可以提供两到四个答案作为按钮。
+- **新工作区：** **Create workspace** 现在会创建一个拥有独立计费的独立组织。它从 Free 套餐开始。
+- **应用：** 从 Installed 菜单卸载或重新安装应用。
+
+## 实时视图
+
+- **更低延迟：** Lusor Phone 的实时视图使用更快的流式连接，并在无法连接时自动回退。
+- **隐藏标签页：** 当标签页隐藏时，实时视图会保持流打开五分钟。
+- **iPhone：** iPhone 的实时视图支持输入、长按和拖动。
+
+## Lusor Mac App
+
+- **多部 iPhone：** 一台 Mac 可以同时运行多部 iPhone。**Find iPhones** 会列出它看到的所有 iPhone，你可以从队列中逐一设置它们。
+- **iPhone 手势：** 智能体可以在 iPhone 上双击和长按。
+</Update>
+
+<Update label="2026年10月5日" description="10月1日至5日" tags={["App", "Recordings", "Billing", "Lusor Phone", "iPhone", "Lusor Mac app"]} rss={{ title: "2026年10月1日至5日", description: "所有会话均录制、所有套餐均支持实时视图、默认使用 Persistent IP、例程、擦除并重置、成员邀请，以及 iPhone 的 Wi-Fi 连接。", date: "2026-10-05" }}>
+## 录制和实时视图
+
+- **所有会话均录制：** 所有套餐都会录制会话。
+- **Free 套餐回放：** 在 Free 套餐上，你可以在套餐的历史窗口内回放会话，包括其视频。超出窗口后，回放和录制路由会返回 `402`，并带有 `reason: "history_window"`。参见[录制和回放](/zh/agents/recordings-and-replay)。
+- **所有套餐均支持实时视图：** 实时观看手机不会消耗录制分钟数。
+- **实时视图中的键盘：** 使用电脑键盘向手机输入，包括 Enter、Backspace 和粘贴。
+
+## Lusor Phone
+
+- **默认使用 Persistent IP：** 新的 Lusor Phone 会获得一个 Persistent IP，即保持不变的静态 IP。在手机设置中，你可以将其切换为轮换的 Home 或 Mobile IP。
+- **擦除并重置：** 从 App 中将 Lusor Phone 重置为干净状态。
+
+## 智能体
+
+- **例程：** 在智能体资料中保存提示词，让智能体每隔几分钟、几小时或几天在其手机上运行它。例程数量取决于你的套餐。
+- **线程中的结果：** 运行的结果卡片会保留在聊天中。你可以将行保存到 Sheet、打开 Sheet，或下载或复制它们。
+
+## 计费和工作区
+
+- **超额用量默认值：** Free 套餐默认关闭超额用量，付费套餐默认开启。你自己的选择始终优先。
+- **邀请成员：** 邀请他人加入你的工作区，并查看谁尚未接受邀请。
+
+## Lusor Mac App 和 iPhone
+
+- **设置后使用 Wi-Fi：** 首次通过数据线完成设置后，Mac App 会通过 Wi-Fi 连接你的 iPhone。
+- **重新开始或移动 iPhone：** 设置页面可以重新开始设置，或将属于另一个工作区的 iPhone 移入当前工作区。
+- **iPhone 不可用的原因：** 当 iPhone 无法使用时，App 会显示原因。
+- **iPhone 录制和实时视图：** iPhone 会话通过 iPhone 自身的屏幕广播进行录制和流式传输，并以截图作为回退。
+</Update>

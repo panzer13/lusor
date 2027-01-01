@@ -15,7 +15,7 @@ Licences by directory:
   integrations/n8n, integrations/activepieces, integrations/langflow,
   integrations/flowise, integrations/zed, integrations/roo-code,
   integrations/continue, integrations/vscode, integrations/raycast,
-  integrations/agent-device, examples, challenges, skills, kits,
+  integrations/agent-device, integrations/zapier, examples, challenges, skills, kits,
   skills-unverified, benchmarks, docs and plugins (each with its own LICENSE),
   plus the plugin marketplace manifests in .claude-plugin, .cursor-plugin and
   .factory-plugin (covered by plugins/LICENSE).

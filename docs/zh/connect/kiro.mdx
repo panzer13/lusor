@@ -1,0 +1,95 @@
+---
+title: "Kiro"
+description: "在 ~/.kiro/settings/mcp.json 中或通过 kiro-cli 将 Lusor 作为远程 MCP 服务器添加到 Kiro IDE 和 Kiro CLI。"
+---
+
+Kiro IDE 和 Kiro CLI 共用 `~/.kiro/settings/mcp.json`（全局）和 `.kiro/settings/mcp.json`（工作区），两者都会为远程 HTTP MCP 服务器自动处理基于浏览器的 OAuth 登录。
+
+## 前提条件
+
+- 已安装 [Kiro IDE](https://kiro.dev) 或 Kiro CLI（`kiro-cli`）。
+- 拥有 [app.lusor.ai](https://app.lusor.ai) 上的 Lusor 账号，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+
+<Note>
+自动浏览器 OAuth 登录适用于 Kiro IDE 和 Kiro CLI。在 Kiro Web 和 Kiro Mobile 会话中，请使用 API 密钥请求头（见下文）或 Kiro Power 对远程 MCP 服务器进行身份验证。
+</Note>
+
+## 将 Lusor 添加到 Kiro IDE 和 Kiro CLI
+
+<Steps>
+  <Step title="在 mcp.json 中或通过 Kiro CLI 添加服务器">
+    **Kiro IDE：** 打开命令面板（macOS 上为 `Cmd+Shift+P`，Windows 和 Linux 上为 `Ctrl+Shift+P`），运行 **Kiro: Open user MCP config (JSON)**（或 **Kiro: Open workspace MCP config (JSON)**），然后在 `mcpServers` 下添加 `lusor`：
+
+    ```json ~/.kiro/settings/mcp.json
+    {
+      "mcpServers": {
+        "lusor": {
+          "url": "https://mcp.lusor.ai/mcp"
+        }
+      }
+    }
+    ```
+
+    **Kiro CLI：** 运行一条命令，将相同的全局条目写入 `~/.kiro/settings/mcp.json`：
+
+    ```bash
+    kiro-cli mcp add --name lusor --url https://mcp.lusor.ai/mcp --scope global
+    ```
+  </Step>
+  <Step title="登录">
+    首次连接时，Kiro 会自动在浏览器中打开 Lusor OAuth 登录页面。登录 Lusor 并选择你的工作区。
+  </Step>
+  <Step title="验证连接">
+    在 Kiro CLI 中运行一个无害的状态检查：
+
+    ```bash
+    kiro-cli mcp status --name lusor
+    ```
+
+    预期结果：`lusor` 显示为已加载，并带有其 20 个登录工具（`kiro-cli mcp list` 会列出所有已配置的服务器）。
+  </Step>
+  <Step title="尝试只读检查">
+    在 Kiro IDE 或 Kiro CLI 中提问：*"列出我的 Lusor 手机。"*
+
+    预期结果：Kiro 调用 `lusor_list_phones`，列出每台手机的名称、id 和在线状态，而不会打开任何应用。
+  </Step>
+</Steps>
+
+## 改用 API 密钥
+
+Kiro 会从进程环境中展开 `headers` 里的 `${LUSOR_API_KEY}`，因此不会有静态密钥写入 `mcp.json`。请将此条目保留在用户级的 `~/.kiro/settings/mcp.json` 中（切勿放入已提交的工作区 `.kiro/settings/mcp.json`），通过密钥管理器或启动环境设置 `LUSOR_API_KEY`，而不是写入 shell 历史记录，并在 Kiro 提示环境变量展开时批准该变量：
+
+```json ~/.kiro/settings/mcp.json
+{
+  "mcpServers": {
+    "lusor": {
+      "url": "https://mcp.lusor.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${LUSOR_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+使用 [Lusor 应用](https://app.lusor.ai) 中 **API keys** 下的密钥。API 密钥可解锁全部 27 个 MCP 工具。
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 的开源 Kits 和 App Skills，让 Kiro 了解经过验证的移动应用流程：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+Kiro 还可以在其终端中调用 [Local CLI](/zh/core/local-cli) 命令（`npx lusor-ai`），操作本地 Android 手机、iPhone、模拟器、仿真器或 Lusor Cloud Phones。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 使用 `${LUSOR_API_KEY}` 时出现 `401 Unauthorized` | Kiro 的环境中未设置 `LUSOR_API_KEY`，或未批准环境变量展开 | 在 Kiro 的启动环境中设置 `LUSOR_API_KEY`，并在提示时批准展开；或移除 `headers` 并改用 OAuth。 |
+| 工作区配置覆盖全局配置 | Kiro 依次加载 Agent 配置、`.kiro/settings/mcp.json`、`~/.kiro/settings/mcp.json` | 检查 `kiro-cli mcp list`，并移除优先级更高的文件中重复的 `lusor` 条目。 |
+| OAuth 会话在运行中途过期 | 访问令牌已过期且没有刷新令牌 | 在 Kiro 中重新连接，或在 Kiro CLI 中打开 `/mcp` 以完成新的浏览器登录。 |
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。

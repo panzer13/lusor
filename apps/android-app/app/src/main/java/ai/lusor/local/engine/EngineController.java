@@ -142,11 +142,19 @@ public final class EngineController {
     public JSONObject buildInfo(boolean serverRunning, String bindHost, int port, boolean lanEnabled)
             throws Exception {
         int[] dims = displaySize();
+        boolean dexConnected = dex.isConnected();
+        boolean a11yConnected = a11y.isConnected();
+        String mode = dexConnected ? "dex" : (a11yConnected ? "accessibility" : "none");
         JSONObject info = new JSONObject();
         info.put("ok", true);
         info.put("app", "lusor-local");
         info.put("version", BuildConfig.VERSION_NAME);
-        info.put("mode", activeMode());
+        info.put("mode", mode);
+
+        JSONObject capabilities = new JSONObject();
+        capabilities.put("humanize", dexConnected);
+        capabilities.put("swipe_catch", dexConnected);
+        info.put("capabilities", capabilities);
 
         JSONObject device = new JSONObject();
         device.put("model", Build.MODEL);
@@ -161,11 +169,11 @@ public final class EngineController {
         info.put("device", device);
 
         JSONObject perms = new JSONObject();
-        perms.put("accessibility", a11y.isConnected());
+        perms.put("accessibility", a11yConnected);
         perms.put("notifications", notifications.isListenerConnected());
         perms.put("overlay", a11y.isOverlayEnabled());
-        perms.put("dex_connected", dex.isConnected());
-        perms.put("dex_transport", dex.transportName());
+        perms.put("dex_connected", dexConnected);
+        perms.put("dex_transport", dexConnected ? dex.transportName() : "none");
         perms.put("shizuku", ShizukuBridge.isUsable());
         perms.put("wireless_debugging", WirelessDebugging.isEnabled(appContext));
         perms.put("lan_enabled", lanEnabled);
@@ -232,12 +240,23 @@ public final class EngineController {
     }
 
     public JSONObject tap(float x, float y, Long count, Long intervalMs, Long holdMs) throws Exception {
-        return tap(x, y, count, intervalMs, holdMs, null);
+        return tap(x, y, count, intervalMs, holdMs, false, null);
     }
 
     public JSONObject tap(
             float x, float y, Long count, Long intervalMs, Long holdMs, MutationAdmission admission)
             throws Exception {
+        return tap(x, y, count, intervalMs, holdMs, false, admission);
+    }
+
+    public JSONObject tap(
+            float x, float y, Long count, Long intervalMs, Long holdMs,
+            boolean humanize, MutationAdmission admission)
+            throws Exception {
+        if (humanize && ((count != null && count > 1) || holdMs != null)) {
+            throw new IllegalArgumentException(
+                    "tap: humanize cannot be combined with count > 1 or hold_ms");
+        }
         LocalEngineBridge.ValidatedTap validated = LocalEngineBridge.validateTap(
                 count == null ? null : count.doubleValue(),
                 intervalMs == null ? null : intervalMs.doubleValue(),
@@ -253,11 +272,15 @@ public final class EngineController {
                         if (count != null) req.put("count", count);
                         if (intervalMs != null) req.put("interval_ms", intervalMs);
                         if (holdMs != null) req.put("hold_ms", holdMs);
+                        if (humanize) req.put("humanize", true);
                         JSONObject reply = dex.request(req, admission);
                         reply.put("mode", "dex");
                         return reply;
                     } catch (DexBackend.NotConnectedException notDispatched) {
                         MutationGate.checkAdmitted(admission);
+                        if (humanize) {
+                            throw new UnsupportedOperationException("humanize requires Full Access (DEX) mode");
+                        }
                         if (!a11y.isConnected()) throw notDispatched;
                     } catch (DexBackend.RequestInterruptedException notDispatched) {
                         throw notDispatched;
@@ -271,6 +294,7 @@ public final class EngineController {
                         count == null ? null : count.doubleValue(),
                         intervalMs == null ? null : intervalMs.doubleValue(),
                         holdMs == null ? null : holdMs.doubleValue(),
+                        humanize,
                         admission);
                 JSONObject resp = new JSONObject();
                 resp.put("ok", true);
@@ -288,11 +312,18 @@ public final class EngineController {
     }
 
     public JSONObject swipe(float x1, float y1, float x2, float y2, long durationMs) throws Exception {
-        return swipe(x1, y1, x2, y2, durationMs, null);
+        return swipe(x1, y1, x2, y2, durationMs, false, null);
     }
 
     public JSONObject swipe(
             float x1, float y1, float x2, float y2, long durationMs, MutationAdmission admission)
+            throws Exception {
+        return swipe(x1, y1, x2, y2, durationMs, false, admission);
+    }
+
+    public JSONObject swipe(
+            float x1, float y1, float x2, float y2, long durationMs,
+            boolean humanize, MutationAdmission admission)
             throws Exception {
         try (MutationGate.Permit ignored = mutationGate.acquire(admission)) {
             try {
@@ -305,11 +336,15 @@ public final class EngineController {
                         req.put("x2", x2);
                         req.put("y2", y2);
                         req.put("duration_ms", durationMs);
+                        if (humanize) req.put("humanize", true);
                         JSONObject reply = dex.request(req, admission);
                         reply.put("mode", "dex");
                         return reply;
                     } catch (DexBackend.NotConnectedException notDispatched) {
                         MutationGate.checkAdmitted(admission);
+                        if (humanize) {
+                            throw new UnsupportedOperationException("humanize requires Full Access (DEX) mode");
+                        }
                         if (!a11y.isConnected()) throw notDispatched;
                     } catch (DexBackend.RequestInterruptedException notDispatched) {
                         throw notDispatched;
@@ -318,7 +353,7 @@ public final class EngineController {
                     }
                 }
                 MutationGate.checkAdmitted(admission);
-                long dur = a11y.swipe(x1, y1, x2, y2, durationMs, admission);
+                long dur = a11y.swipe(x1, y1, x2, y2, durationMs, humanize, admission);
                 JSONObject resp = new JSONObject();
                 resp.put("ok", true);
                 resp.put("op", "swipe");
@@ -487,11 +522,23 @@ public final class EngineController {
     }
 
     public JSONObject type(String text, boolean clear, boolean secret) throws Exception {
-        return type(text, clear, secret, null);
+        return type(text, clear, secret, false, null);
     }
 
     public JSONObject type(String text, boolean clear, boolean secret, MutationAdmission admission)
             throws Exception {
+        return type(text, clear, secret, false, admission);
+    }
+
+    public JSONObject type(
+            String text, boolean clear, boolean secret, boolean humanize, MutationAdmission admission)
+            throws Exception {
+        if (humanize && text != null && LocalEngineBridge.textTooLongForHumanize(text.length())) {
+            throw new IllegalArgumentException(
+                    "type: text too long for humanized typing ("
+                            + text.length() + " > " + LocalEngineBridge.MAX_HUMANIZED_TYPE_CHARS
+                            + "); split it or send without humanize");
+        }
         try (MutationGate.Permit ignored = mutationGate.acquire(admission)) {
             if (secret && text != null && !text.isEmpty()) {
                 LocalEngineBridge.rememberSecret(text);
@@ -504,18 +551,22 @@ public final class EngineController {
                     try {
                         JSONObject reply;
                         if (clear) {
-                            reply = dex.replaceText(text, secret, admission);
+                            reply = dex.replaceText(text, secret, humanize, admission);
                         } else {
                             JSONObject req = new JSONObject();
                             req.put("op", "type");
                             req.put("text", text);
                             req.put("secret", secret);
+                            if (humanize) req.put("humanize", true);
                             reply = dex.request(req, admission);
                         }
                         reply.put("mode", "dex");
                         return reply;
                     } catch (DexBackend.NotConnectedException notDispatched) {
                         MutationGate.checkAdmitted(admission);
+                        if (humanize) {
+                            throw new UnsupportedOperationException("humanize requires Full Access (DEX) mode");
+                        }
                         if (!a11y.isConnected()) throw notDispatched;
                     } catch (DexBackend.RequestInterruptedException notDispatched) {
                         throw notDispatched;
@@ -524,7 +575,7 @@ public final class EngineController {
                     }
                 }
                 MutationGate.checkAdmitted(admission);
-                int delivered = a11y.type(text, clear, secret, admission);
+                int delivered = a11y.type(text, clear, secret, humanize, admission);
                 JSONObject resp = new JSONObject();
                 resp.put("ok", true);
                 resp.put("op", "type");

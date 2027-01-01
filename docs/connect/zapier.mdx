@@ -1,24 +1,73 @@
 ---
 title: "Zapier"
-description: "Connect Zapier to Lusor within Zapier's 30-second step timeout using signed outbound webhooks, API + Delay polling, extended-runtime Code steps, or MCP Client (Beta)."
+description: "Connect Zapier to Lusor with the native Lusor Zapier app (Private Beta) or within Zapier's 30-second step timeout using signed outbound webhooks, API + Delay polling, extended-runtime Code steps, or MCP Client (Beta)."
 ---
 
-Drive real iPhones, Android phones, and hosted Lusor Cloud Phones from Zapier while respecting Zapier's **30-second standard action step timeout**. Pick the pattern that matches how long your phone task runs:
+Drive real iPhones, Android phones, and hosted Lusor Cloud Phones from Zapier while respecting Zapier's **30-second standard action step timeout**. Pick the pattern that matches how you want to connect and how long your phone task runs:
 
+- **Native Lusor app for Zapier (Private Beta)**: join through the [official Zapier invite link](https://zapier.com/developer/public-invite/254555/19eb8c0974ddab7bea0725494a1d95f3/) to connect your workspace API key and use **Run Phone Task** and **Get Phone Task Result** directly in Classic Zaps. The app is currently invite-only and not yet listed in the public Zapier directory.
 - **Signed outbound webhooks (verifying HTTPS receiver + Zapier Catch Hook)**: pass the URL of a verifying HTTPS receiver in `callbackUrl` on `POST /v1/agent`, `POST /v1/crawl`, `POST /v1/scrape`, or `POST /v1/search` (on enabled workspaces), or register it once via `/v1/webhooks`, so the receiver checks the Lusor signature before forwarding to your Zapier Catch Hook (or use **Catch Raw Hook** with a signature verification step only when both raw body and headers are preserved intact).
 - **API by Zapier or Webhooks by Zapier + Delay by Zapier**: start async Lusor `/v1` tasks (`HTTP 202` with `id`), wait with **Delay For** (1-minute minimum) or space out status reads with **Delay After Queue**, and read the matching `GET` status route without re-POSTing.
 - **Code by Zapier (extended runtimes)**: on Professional, Team, or Enterprise plans, enable extended runtimes (up to **10 minutes**) to `POST` once and poll `GET` every few seconds inside one JavaScript or Python action step.
 - **MCP Client by Zapier (Beta)**: connect `https://mcp.lusor.ai/mcp` over **Streamable HTTP** with OAuth (20 tools) or a Bearer Token API key (27 tools), keeping `wait_seconds` under Zapier's 30-second step cap.
 
 <Note>
-Lusor supports live signed outbound HTTP callbacks (`callbackUrl` on `POST /v1/agent`, `/v1/crawl`, `/v1/scrape`, and `/v1/search` on enabled workspaces, or persistent `/v1/webhooks` subscriptions) that push to a verifying HTTPS receiver which forwards to your Zapier **Webhooks by Zapier > Catch Hook** URL (or to **Catch Raw Hook** with signature verification when both raw body and headers are preserved intact). These are generic signed HTTP webhooks rather than a native Lusor Zapier trigger app. `/v1/interact` does not emit run webhooks; use synchronous steps or `GET /v1/interact/{id}` polling for `/v1/interact`. See [Webhooks](/core/webhooks).
+The native Lusor Zapier app (Private Beta, v1.0.0) exposes two actions (**Run Phone Task** and **Get Phone Task Result**) and does not include native Zapier triggers yet. For push notifications when `agent`, `crawl`, `scrape`, or `search` runs finish, use Lusor's generic signed outbound HTTP webhooks (`callbackUrl` on `POST /v1/agent`, `/v1/crawl`, `/v1/scrape`, and `/v1/search` on enabled workspaces, or persistent `/v1/webhooks` subscriptions) through a verifying HTTPS receiver that forwards to your Zapier **Webhooks by Zapier > Catch Hook** URL (or to **Catch Raw Hook** with signature verification when both raw body and headers are preserved intact). `/v1/interact` does not emit run webhooks; use synchronous steps or `GET /v1/interact/{id}` polling for `/v1/interact`. See [Webhooks](/core/webhooks).
 </Note>
 
 ## Prerequisites
 
-- **Zapier account** with access to **API by Zapier** (or **Webhooks by Zapier**), **Delay by Zapier**, **Code by Zapier**, or **MCP Client (Beta)**.
-- **Lusor workspace API key** (for `/v1` REST routes and 27-tool MCP) or a Lusor account (for 20-tool OAuth MCP). Create keys in the [Lusor app](https://app.lusor.ai) under **Settings**, then **API Keys**. Keys start with `lusor_` and are shown once. See [Authentication](/authentication).
-- **A connected phone.** Pair your own iPhone or Android phone, or add a hosted [Lusor Cloud Phone](/phones/personal-vs-cloud) under **Phones**. A single-phone workspace uses its only phone when `device` is omitted. When your workspace has multiple phones, read the target id from `GET /v1/devices` or `lusor_list_phones` and include `device` (REST) or `phone_id` (MCP).
+- **Zapier account** with access to the native Lusor Zapier app via the [Private Beta invite link](https://zapier.com/developer/public-invite/254555/19eb8c0974ddab7bea0725494a1d95f3/), or to **API by Zapier** (or **Webhooks by Zapier**), **Delay by Zapier**, **Code by Zapier**, or **MCP Client (Beta)**.
+- **Lusor workspace API key** (for the native Zapier app, `/v1` REST routes, and 27-tool MCP) or a Lusor account (for 20-tool OAuth MCP). Create keys in the [Lusor app](https://app.lusor.ai) under **Settings > API Keys**. Keys start with `lusor_` and are shown once. See [Authentication](/authentication).
+- **A connected phone.** Pair your own iPhone or Android phone, or add a hosted [Lusor Cloud Phone](/phones/personal-vs-cloud) under **Phones**. A single-phone workspace uses its only phone when `device` is omitted. When your workspace has multiple phones, select the phone from the **Phone** dropdown in the native app, or read the target id from `GET /v1/devices` or `lusor_list_phones` and include `device` (REST) or `phone_id` (MCP).
+
+## Native Lusor app for Zapier (Private Beta)
+
+The native Lusor app for Zapier (`v1.0.0`) is invite-only in **Private Beta** through Zapier's official private invite link and is not yet listed in the public Zapier directory. Version `1.0.0` exposes two actions (**Run Phone Task** and **Get Phone Task Result**) and no triggers.
+
+### 1. Accept the Private Beta invite and connect your workspace
+
+1. Open the official [Lusor Zapier Private Beta invite link](https://zapier.com/developer/public-invite/254555/19eb8c0974ddab7bea0725494a1d95f3/) (`https://zapier.com/developer/public-invite/254555/19eb8c0974ddab7bea0725494a1d95f3/`) and accept the invite in your Zapier account.
+2. Create a workspace API key in the [Lusor app](https://app.lusor.ai) under **Settings > API Keys** (see [Authentication](/authentication)). Keys start with `lusor_` and are shown once.
+3. In the Zap editor, choose **Lusor**, select **Run Phone Task**, and enter your workspace API key in the **API Key** connection field. Zapier stores the key only in its connection configuration and sends it as `X-Api-Key` to `https://api.lusor.ai`. Keep your API key out of prompts, task fields, and screenshots.
+4. On connect, the app validates the key with `GET /v1/me` and reads your workspace name from `GET /v1/workspaces/{workspaceId}` as the connection label. Each key is bound to one workspace, so every action sees only that workspace's phones and tasks.
+
+### 2. Actions in v1.0.0
+
+| Action | Key | Endpoint | Inputs | Outputs |
+| --- | --- | --- | --- | --- |
+| **Run Phone Task** | `run_phone_task` | `POST /v1/agent` | **Task** (`prompt`, required), **Phone** (`device`, optional), **Request Key** (`request_key`, optional), **Maximum Credits** (`max_credits`, optional) | **Task ID** (`id`) |
+| **Get Phone Task Result** | `get_phone_task_result` | `GET /v1/agent/{id}` | **Task ID** (`task_id`, required) | **Task ID** (`id`), **Status** (`status`), **Result** (`data`), **Error** (`error`) |
+
+- **Run Phone Task (`run_phone_task`)**: starts an AI agent task on a phone via `POST /v1/agent` and returns **Task ID** (`id`) immediately.
+  - **Task (`prompt`, required)**: plain-language instructions for what the agent should do on the phone.
+  - **Phone (`device`, optional)**: dropdown populated from `GET /v1/devices` showing each phone's name, online status, and platform. Leave it empty when your workspace has one phone; with multiple phones, select the target phone. If your phone does not appear in the dropdown, check which workspace issued your API key.
+  - **Request Key (`request_key`, optional)**: sent as `Idempotency-Key` (`1` to `255` visible ASCII characters with no spaces). Map a stable per-workflow and per-step prefix plus your trigger event ID (for example `<workflow>-<step>-<event-id>`) instead of a bare row ID. Replaying the same request with the same key returns the existing **Task ID** without starting a duplicate run, while sending a different request with that key returns an idempotency conflict error. Workflow and step prefixes keep separate Zaps or steps from colliding. Leave it empty to generate a fresh key on every run.
+  - **Maximum Credits (`max_credits`, optional)**: positive whole number (`1` or higher) sent as `maxCredits`. Lusor stops the run at the cap, credits back anything charged above it at settlement, and defaults to `10,000` when empty.
+  - **Retry safety**: inside one run, if a network error, `5xx` server error, or dropped response body leaves the start unconfirmed, the app retries once with the same key within a 20-second deadline. If Lusor still does not confirm the start, or returns HTTP `429` on that retry with a generated key, the app halts the step instead of letting Zapier automatically replay an unconfirmed generated-key start. Do not run the task again unless your Lusor run history confirms the earlier attempt did not start. If the earlier attempt already started, inspect that run instead of re-running, and map a **Request Key** for future runs so retries replay the same request with the same key.
+- **Get Phone Task Result (`get_phone_task_result`)**: reads the status and result of a started task via `GET /v1/agent/{id}` using the **Task ID** (`task_id`) mapped from **Run Phone Task**.
+  - Returns **Task ID** (`id`), **Status** (`status`: `processing`, `awaiting_human`, `completed`, `failed`, or `cancelled`), **Result** (`data` formatted as text), and **Error** (`error`).
+  - Does not return recording URLs or live view links.
+
+### 3. Recommended Classic Zap flow
+
+Build a Classic Zap with a trigger, **Run Phone Task**, **Delay by Zapier** (`1` minute), and **Get Phone Task Result**:
+
+1. **Trigger**: choose any Zapier trigger (such as **Webhooks by Zapier > Catch Hook**, a form submission, or a spreadsheet row).
+2. **Run Phone Task**: select a connected phone you have permission to control (testing this step starts a real phone task and can use credits). Start with a read-only test prompt such as:
+
+   ```text
+   Open Settings and report the title of the first screen. Do not change any settings.
+   ```
+
+   Map a **Request Key** if your workflow can replay, and optionally set **Maximum Credits** (for example `100` for a quick test).
+3. **Delay by Zapier (1 minute)**: add **Delay For** set to `1` minute (Zapier's shortest interval). One minute is a first check, not a completion guarantee.
+4. **Get Phone Task Result**: map **Task ID** (`id`) from **Run Phone Task** into **Task ID** (`task_id`).
+5. **Branch on Status (`status`)**: add **Filter by Zapier** or **Paths by Zapier** after **Get Phone Task Result**:
+   - `completed`: pass **Result** (`data`) to downstream steps.
+   - `processing`: add another **Delay by Zapier** and **Get Phone Task Result** step for the same **Task ID**. Never retry **Run Phone Task** to check progress.
+   - `awaiting_human`: respond to the agent in the Lusor app.
+   - `failed` or `cancelled`: review **Error** (`error`) and inspect the run in Lusor before starting another task.
 
 ## Option 1: API by Zapier (or Webhooks) + Delay + GET polling
 

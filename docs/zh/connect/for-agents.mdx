@@ -1,0 +1,63 @@
+---
+title: "面向 AI 智能体的文档"
+description: "以 AI 智能体可读取的形式，将 Lusor 文档和 API 规范提供给编码智能体或 AI 应用。"
+---
+
+AI 智能体以纯文本形式阅读这些文档效果最佳。每个页面和 API 规范都提供这种形式。
+
+| 内容 | 位置 |
+| --- | --- |
+| 所有文档页面的索引 | `https://docs.lusor.ai/llms.txt` |
+| 合并为单个文件的完整文档文本 | `https://docs.lusor.ai/llms-full.txt` |
+| 任意单个页面的 Markdown 版本 | 在页面地址后添加 `.md`，例如 `https://docs.lusor.ai/quickstart.md` |
+| API 规范（OpenAPI） | `https://api.lusor.ai/openapi.yaml` |
+
+在任意页面上，顶部菜单提供 **Copy page**（以 Markdown 形式复制），以及在 ChatGPT 或 Claude 中打开该页面。
+
+## 使用编码智能体设置 Lusor
+
+将以下提示词粘贴到 Claude Code、Codex、Cursor 或其他编码智能体中：
+
+```text Setup prompt
+Connect this agent to Lusor so it can use my phones.
+
+1. Read https://docs.lusor.ai/llms.txt to learn what Lusor does.
+2. Add the Lusor MCP server, https://mcp.lusor.ai/mcp, using this agent's own
+   command or config for remote MCP servers over HTTP. The setup pages for each
+   app are listed under "Build with AI" in that index.
+3. Start the Lusor sign-in and tell me when to finish it in my browser.
+4. When connected, list my Lusor phones to confirm it works.
+```
+
+智能体也可以使用工作区 API 密钥直接调用 API。请参阅[身份验证](/zh/authentication)和[快速开始](/zh/quickstart)。
+
+## 安装 Lusor 的技能
+
+Lusor 的 [Agent Skills](https://agentskills.io) 可教会编码智能体使用 MCP 工具，并在常用手机应用中工作。请从 [github.com/lusor-ai/skills](https://github.com/lusor-ai/skills) 安装：
+
+```bash
+npx skills add lusor-ai/skills
+```
+
+或者添加 Lusor 的 [skillshare](https://github.com/runkids/skillshare) hub，以浏览并安装核心技能和 Kits：
+
+```bash
+skillshare hub add https://raw.githubusercontent.com/lusor-ai/lusor/main/skillshare-hub.json --label lusor
+skillshare search --hub lusor
+```
+
+Lusor App Skills 为任何 AI 智能体或 MCP 客户端描述应用的界面，因此它们目前可在未经修改的 iPhone 和 Android 应用上使用，无需 App Intents。这与 Apple 的 Siri AI Developer Preview 应用技能不同，后者由应用开发者自行打包，且仅用于 Siri AI。请参阅 [Apple Siri AI App Skills 与 Lusor App Skills 对比](https://lusor.ai/blog/apple-app-skills-vs-lusor-app-skills) 。
+
+## 两种接入方式
+
+- **MCP 服务器。** 应用或智能体获得 Lusor 的手机和任务工具，并使用你的 Lusor 账户登录。请参阅[连接 AI 应用](/zh/connect)。
+- **API。** 你自己的代码使用 API 密钥调用 `https://api.lusor.ai/v1`。使用这种方式将 Lusor 集成到产品或脚本中。
+
+## 积分、奖励和合作伙伴计划
+
+Lusor 将付费积分包、可选的新手奖励、已批准的创作者积分和现金推荐佣金区分开来：
+
+- **付费积分包。** 购买一次性、永不过期的积分包，范围为 2,500 到 500,000 积分，Free 方案起价 $5。请参阅[积分包](/zh/help/plans-and-credits#积分包)。
+- **可选的 Social Credit Pack 奖励积分。** 在 Lusor 应用的 **Getting Started** 下，通过 5 个可选社交任务最多可领取总计 650 可选奖励积分，其中包括最多 325 即时积分（不是 650 加 325；之前的领取会减少剩余额度）：GitHub star（总计 250，即时 125）、X 关注（总计 100，即时 50）、LinkedIn 关注（总计 100，即时 50）、在 Lusor 置顶帖上点赞 LinkedIn（总计 100，即时 50，与关注 LinkedIn 页面分开计算），以及 YouTube 订阅（总计 100，即时 50）。余额为零时，请先领取符合条件的即时任务，因为手机验证需要正积分余额。每个社交任务都严格为可选，绝不会在设置期间自动运行。在 0 积分工作区中，只要仍有符合条件的任务，`GET /v1/billing/plan` 就会将此优惠作为 `socialCreditPack` 返回；当没有剩余任务时则省略。此奖励与付费积分包分开。
+- **Ambassadors。** 已批准的每月创作者积分，而非现金。Founding 50 Lusor Builders 每 30 天发布一项符合条件的公开贡献。等级包括 Ambassador（每月 25,000 积分）、Lead（每月 50,000 积分，活跃 3 个月后符合条件，非自动升级）和 Fellow（每月 100,000 积分，仅限邀请）。请参阅 [Ambassadors 和 Affiliates](/zh/ambassadors-and-affiliates)。
+- **Affiliates。** 现金推荐佣金，而非积分奖励。在 12 个月内，从每位被推荐客户的付款中获得 15%。请参阅 [Ambassadors 和 Affiliates](/zh/ambassadors-and-affiliates)。

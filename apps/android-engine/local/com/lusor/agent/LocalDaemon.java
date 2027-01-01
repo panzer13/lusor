@@ -71,6 +71,7 @@ final class LocalDaemon {
             "swipe",
             "swipe_catch",
             "held_drag",
+            "humanize",
             "type",
             "clear",
             "key",
@@ -524,6 +525,7 @@ final class LocalDaemon {
                 data.put("transport", config.stdio ? "stdio" : "local-socket");
                 data.put("swipe_catch_schema", 2);
                 data.put("held_drag_schema", 1);
+                data.put("humanize", true);
                 data.put("capabilities", CAPABILITIES);
                 data.put("seq", seq.get());
                 return okOutcome(id, "version", seq.get(), data, false);
@@ -565,10 +567,15 @@ final class LocalDaemon {
                         TapGesture.MIN_INTERVAL_MS, TapGesture.MAX_INTERVAL_MS);
                 Long holdMs = optExactLong(args, "hold_ms",
                         TapGesture.MIN_HOLD_MS, TapGesture.MAX_HOLD_MS);
+                boolean humanize = optStrictBoolean(args, "humanize", false);
+                if (humanize && ((count != null && count > 1) || holdMs != null)) {
+                    throw new IllegalArgumentException(
+                            "tap: humanize cannot be combined with count > 1 or hold_ms");
+                }
                 if (holdMs != null && count != null && count > 1) {
                     throw new IllegalArgumentException("cannot combine hold_ms with count > 1");
                 }
-                Map<String, Object> data = backend.tap(x, y, count, intervalMs, holdMs);
+                Map<String, Object> data = backend.tap(x, y, count, intervalMs, holdMs, humanize);
                 long nextSeq = seq.incrementAndGet();
                 return okOutcome(id, "tap", nextSeq, data, false);
             }
@@ -586,7 +593,7 @@ final class LocalDaemon {
                         ? optExactLong(args, "hold_ms", TapGesture.MIN_HOLD_MS, TapGesture.MAX_HOLD_MS)
                         : optExactLong(args, "duration_ms", TapGesture.MIN_HOLD_MS, TapGesture.MAX_HOLD_MS);
                 long holdMs = requestedHold != null ? requestedHold : DEFAULT_LONG_TAP_MS;
-                Map<String, Object> data = backend.tap(x, y, 1L, null, holdMs);
+                Map<String, Object> data = backend.tap(x, y, 1L, null, holdMs, false);
                 long nextSeq = seq.incrementAndGet();
                 return okOutcome(id, "longTap", nextSeq, data, false);
             }
@@ -597,10 +604,12 @@ final class LocalDaemon {
                 float y2 = requireCoordinate(args, "y2");
                 Long suppliedDuration = optExactLong(args, "duration_ms", 1, Gesture.MAX_SWIPE_DURATION_MS);
                 long durationMs = suppliedDuration != null ? suppliedDuration : Gesture.DEFAULT_SWIPE_DURATION_MS;
-                backend.swipe(x1, y1, x2, y2, durationMs);
+                boolean humanize = optStrictBoolean(args, "humanize", false);
+                backend.swipe(x1, y1, x2, y2, durationMs, humanize);
                 long nextSeq = seq.incrementAndGet();
                 Map<String, Object> data = new LinkedHashMap<>();
                 data.put("duration_ms", durationMs);
+                if (humanize) data.put("humanize", true);
                 return okOutcome(id, "swipe", nextSeq, data, false);
             }
             case "swipe-catch":
@@ -670,10 +679,17 @@ final class LocalDaemon {
                 }
                 boolean secret = optStrictBoolean(args, "secret", false);
                 boolean clearFirst = optStrictBoolean(args, "clear", false);
+                boolean humanize = optStrictBoolean(args, "humanize", false);
+                if (humanize && HumanizedMotion.textTooLongForHumanize(text.length())) {
+                    throw new IllegalArgumentException(
+                            "type: text too long for humanized typing ("
+                                    + text.length() + " > " + HumanizedMotion.MAX_HUMANIZED_TEXT_CHARS
+                                    + "); split it or send without humanize");
+                }
                 if (clearFirst) {
                     backend.clear();
                 }
-                DaemonBackend.TypeOutcome result = backend.type(text, secret);
+                DaemonBackend.TypeOutcome result = backend.type(text, secret, humanize);
                 if (!result.ok()) {
                     if (clearFirst || result.injected > 0) {
                         seq.incrementAndGet();
@@ -692,6 +708,7 @@ final class LocalDaemon {
                 Map<String, Object> data = new LinkedHashMap<>();
                 data.put("injected", result.injected);
                 data.put("expected", result.expected);
+                if (humanize) data.put("humanize", true);
                 return okOutcome(id, "type", nextSeq, data, false);
             }
             case "clear": {

@@ -1,0 +1,58 @@
+---
+title: "安装 Lusor iPhone 应用（测试版）"
+description: "通过 TestFlight 加入 Lusor AI iPhone 应用测试版，登录，并让智能体在 iOS 27+（无需电脑）或 iOS 26.4+（无需 Mac 或 Xcode）上通过 Wi-Fi 使用你的 iPhone；在 iOS 17 至 26.3 上使用 Lusor for Mac + Xcode。"
+---
+
+Lusor iPhone 应用已在 TestFlight 上公开测试。在 TestFlight 中它名为 **Lusor AI**。使用公开链接即可加入，无需邀请。
+
+借助该应用，你可以与工作区中的智能体聊天，并在 iPhone 上管理它们。在 iOS 27+ 上，应用可让智能体通过 Wi-Fi 使用你的 iPhone，无需数据线或电脑。在 iOS 26.4+ 上，你可以使用 **Lusor AI**、**Workspace VPN**，并在 **Chrome 或 Edge**（浏览器 WebUSB）中通过 **Lusor Link** 完成一次有线 USB 配对，从而通过 Wi-Fi 配对，无需 Mac 或 Xcode。在 iOS 17 至 26.3（包括 iOS 26.0 至 26.3）上，需通过 **Lusor for Mac** 并配合完整 Xcode 进行配对。
+
+<Note>
+此前要求在所有 iOS 26 版本上使用 Lusor for Mac 和完整 Xcode 的指引，对于 iOS 26.4+ 已过时，因为 iOS 26.4+ 现已支持在 Chrome 或 Edge 中通过浏览器 WebUSB 进行 Wi-Fi 配对，无需 Mac。iOS 26.0 至 26.3 仍需使用 Lusor for Mac 和完整 Xcode。
+</Note>
+
+## 要求
+
+- **运行 iOS 17 或更高版本的 iPhone。** 与工作区智能体聊天在 iOS 17+ 上即可使用。让智能体通过 **Lusor AI** 控制 iPhone 且无需 Mac，需要 iOS 26.4+（浏览器 WebUSB Wi-Fi 配对）或 iOS 27+（无需电脑的 Wi-Fi 配对）。在 iOS 17 至 26.3（包括 iOS 26.0 至 26.3）上，请使用 **Lusor for Mac** 和完整 Xcode。
+- iPhone 上安装 **Apple 的 TestFlight 应用**。
+- **一个 Lusor 账号。**
+- **Wi-Fi**，用于在 iOS 26.4+ 和 iOS 27+ 上让智能体使用 iPhone。在 iOS 27+ 上，可选的 **Lusor Link** 可增加移动数据支持（**Settings**、**Enhancements**、**Persist over mobile**）。在 iOS 26.4+ 上，尚不支持蜂窝网络和关闭 Wi-Fi 的情况（目前仅支持 Wi-Fi）。
+- **Chrome 或 Edge 以及一根 USB 数据线（iOS 26.4+ 浏览器 WebUSB 路径）**，用于一次性的浏览器 WebUSB 配对步骤。iOS 26.4+ 上无需 Mac 或 Xcode，不过 **Lusor for Mac** 仍可作为可选备用方案。
+- **你的套餐中有一个空闲的手机名额**，用于让智能体使用 iPhone。与智能体聊天不需要名额。参见[套餐与额度](/zh/help/plans-and-credits)。
+
+## 安装并登录
+
+1. 在 iPhone 上安装 TestFlight。
+2. 打开 [testflight.apple.com/join/uk1zgamU](https://testflight.apple.com/join/uk1zgamU) 。页面会显示 **Join the Lusor AI beta**。
+3. 从 TestFlight 安装 **Lusor AI**。
+4. 打开 Lusor AI，使用你的 Lusor 账号登录。
+
+现在你可以在 iPhone 上与工作区中的智能体聊天并管理它们。
+
+## 让智能体使用此 iPhone
+
+### 在 iOS 27+ 上（Wi-Fi，无需电脑）
+
+1. 将 iPhone 连接到 Wi-Fi。
+2. 在 **Lusor AI** 中打开 **Devices** 标签页并开启 **Workspace VPN**。
+3. 点按 **Start setup**，并在应用提示时于设置中配对 iPhone。
+
+设置完成后，该 iPhone 会作为你自己的手机显示在 [Lusor 应用](https://app.lusor.ai) 的 **Phones** 页面中。若要让手机在移动数据下保持可达，请在 Web 应用中打开 **Devices**，选择你的 iPhone，进入 **Settings** 和 **Enhancements**，并设置 **Persist over mobile**（使用 Apple ID 登录的 **Lusor Link**）。**Lusor for Mac** 在 iOS 27+ 上也可使用，且无需 Xcode。
+
+### 在 iOS 26.4+ 上（一次性 Chrome 或 Edge USB 配对，无需 Mac）
+
+iOS 26.4+ 上无需 Mac 或 Xcode。iOS 26.4+ 上尚不支持蜂窝网络和关闭 Wi-Fi 的情况（目前仅支持 Wi-Fi）。
+
+1. 将 iPhone 连接到 Wi-Fi。
+2. 在 **Lusor AI** 中登录并开启 **Workspace VPN**。
+3. 在电脑上使用 **Chrome 或 Edge** 打开 [Lusor 应用](https://app.lusor.ai) ，并通过 USB 连接 iPhone，使用以下任一流程完成一次性配对步骤：
+   - **引导流程（Add phone，然后 iPhone）：** 在第一个界面中选择 **TestFlight App** 选项（带有 `Recommended` 和 `iOS 26+` 徽标）。选择后会打开下一个 **TestFlight App** 界面，其中包含 **TestFlight**、**QR Code** 和 **Pair iOS 26 over USB**；请选择 **Pair iOS 26 over USB**。
+   - **连接 iPhone（`/devices/connect-iphone`）：** 打开 **Pair iOS 26 for Wi-Fi**（`One-time USB`）卡片，并选择 **Pair iPhone for Wi-Fi**。如果看到不受支持的版本提示，请选择 **Pair for iOS 26 Wi-Fi**（或选择 **Download Lusor for Mac** 作为可选备用方案）。
+   - **现有手机设置：** 打开 **Devices**，选择你的 iPhone，进入 **Settings** 和 **Enhancements**，然后在 **Wi-Fi pairing (iOS 26)** 下选择 **Pair over USB**（完成后会切换为 **Paired** 徽标，旁边还有用于 **Lusor Link** 和 Apple ID 登录的 **Persist over mobile**）。
+4. 保持 iPhone 解锁，并使用 **Lusor Link** 完成一次性的浏览器 WebUSB 配对。完成后，拔下数据线，让 iPhone 保持连接 Wi-Fi 并开启 **Workspace VPN**。
+
+如果你不想使用 Chrome 或 Edge WebUSB，仍可将 **Lusor for Mac** 作为可选备用方案。参见[连接你的 iPhone](/zh/help/connect-your-iphone)。
+
+## 在 iOS 17 至 26.3 上
+
+**Lusor AI** 仍可安装在 iOS 17+ 上，以便你在 iPhone 上与工作区智能体聊天并管理它们。若要让智能体在 iOS 17 至 26.3（包括 iOS 26.0 至 26.3）上控制 iPhone，请在配备完整 Xcode 的 Apple 芯片 Mac 上通过 **Lusor Mac 应用**（**Lusor for Mac**）进行配对（初始设置使用 USB 数据线，之后使用 Wi-Fi）。参见[连接你的 iPhone](/zh/help/connect-your-iphone)。

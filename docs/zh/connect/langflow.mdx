@@ -1,0 +1,126 @@
+---
+title: "Langflow"
+description: "通过内置的 MCP Tools 组件（HTTP/SSE）连接到 https://mcp.lusor.ai/mcp 服务器，或通过 API Request 组件，立即将 Langflow 智能体和流程连接到 Lusor。"
+---
+
+无需安装任何自定义包，即可让 Langflow 智能体和可视化流程立即控制真实的 iPhone 和 Android 应用。使用 Langflow 内置的 **MCP Tools** 组件，通过 Streamable HTTP（在 Langflow 中列为 **HTTP/SSE**）暴露全部 27 个 Lusor 工作区 API 密钥工具，或者直接从 Langflow 内置的 **API Request** 组件或自定义 Python 组件调用 `https://api.lusor.ai/v1/*`。
+
+<Note>
+专用的 Lusor Langflow 组件尚未发布到 PyPI。目前可使用 Langflow 内置的 **MCP Tools** 和 **API Request** 组件连接 Langflow Cloud、Desktop 或自托管实例。
+</Note>
+
+## 前提条件
+
+- **Langflow Cloud**、**Langflow Desktop** 或**自托管 Langflow** 实例（Langflow 1.7 及更高版本默认在 **API Request** 上禁用重定向）。
+- **Lusor 工作区 API 密钥。** 在 [Lusor 应用](https://app.lusor.ai) 的 **Settings** 下进入 **API Keys** 创建密钥。密钥以 `lusor_` 开头，且仅显示一次。参见 [身份验证](/zh/authentication)。
+- **已连接的手机。** 配对您自己的 iPhone 或 Android 手机，或在 **Phones** 下添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)。单手机工作区在省略 `device` 时会使用其唯一的手机。当工作区有多部手机时，请调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入 `phone_id`（MCP）或 `device`（REST）。
+
+## 方案 1：内置 MCP Tools 组件（Streamable HTTP）
+
+Langflow 的 **MCP Tools** 组件可连接远程 Streamable HTTP MCP 服务器，并在运行时解析 Credential Global Variables，使您的 API 密钥不会出现在导出的流程 JSON 中。
+
+### 1. 创建带 `Bearer ` 前缀的 Credential Global Variable
+
+Langflow 会将 Global Variable 的原始值原样插入 `Authorization` 请求头，不会自动添加 `Bearer ` 前缀。
+
+1. 打开个人资料菜单，选择 **Settings**，然后进入 **Global Variables**，点击 **Add New**。
+2. 将 **Variable Name** 设为 `LUSOR_BEARER_TOKEN`。
+3. 将 **Type** 设为 **Credential**。
+4. 将 **Value** 设为完整的请求头值，包含字面量 `Bearer ` 前缀和空格：
+
+```text
+Bearer lusor_...
+```
+
+5. 保存该 Global Variable。
+
+### 2. 在 MCP Servers 下注册 `https://mcp.lusor.ai/mcp`
+
+1. 打开 **Settings**，进入 **MCP Servers**（或流程编辑器侧边栏中的 **MCP** 部分），点击 **Add MCP Server**。
+2. 选择 **HTTP/SSE** 模式（Langflow 使用 **HTTP/SSE** 表示 Streamable HTTP 端点）。
+3. 填写服务器字段：
+   - **Name**：`lusor`
+   - **URL**：`https://mcp.lusor.ai/mcp`
+   - **Headers**：键为 `Authorization`，值为 `LUSOR_BEARER_TOKEN`（即 Global Variable 的准确名称）
+4. 点击 **Add Server**（或 **Create Server**）。Langflow 会使用您的 API 密钥连接，并报告 **27 个工具**（远程 MCP 上的 OAuth 连接会暴露 **20 个工具**）。
+
+### 3. 在 Tool Mode 下将 `MCP Tools` 连接到智能体并验证
+
+1. 将 **MCP Tools** 组件（或已注册的 `lusor` 服务器）拖到画布上，并选择 `lusor` 作为 MCP 服务器。
+2. 在组件标题栏菜单中启用 **Tool Mode**。
+3. 将 **Tool** 留空以向智能体暴露全部 27 个工具，或选择某个具体工具（例如 `lusor_list_phones` 或 `lusor_scrape`）。
+4. 将 **Toolset** 输出端口连接到 **Agent** 组件的 **Tools** 输入端口。
+5. 打开 **Playground**，先执行一次零积分的只读检查：
+
+```text
+Call lusor_list_phones and lusor_check_connection without opening any app.
+```
+
+当手机显示 `ready` 后，测试一次读取操作，例如对 `app://settings/general/about` 调用 `lusor_scrape`（这是英文 iPhone 设置路径；在 Android 或其他语言环境下请替换为可见路径，例如 `app://settings/about-phone`）。
+
+<Note>
+Langflow 默认的 MCP 工具执行超时为 180 秒（自托管实例可通过 `LANGFLOW_MCP_TOOL_EXECUTION_TIMEOUT` 配置）。远程 MCP 的 `lusor_agent` 接受 `max_duration_seconds`，但仅用于限制运行时长，不支持 REST 的 `maxCredits`。如需强制执行 `maxCredits` 支出上限，请使用方案 2（`POST /v1/agent`）。Cloud Phone 的购买（`lusor_add_phone`）和移除（`lusor_remove_phone`）需要预览确认，擦除（`lusor_wipe_phone`）需要输入准确的手机名称。
+</Note>
+
+## 方案 2：内置 API Request 组件或自定义 Python
+
+当您需要确定性的 HTTP 调用、在 `/v1/agent` 上使用 REST 的 `maxCredits` 支出上限，或使用从 0 开始的 `/v1/interact` 直接操作时，请使用 Langflow 内置的 **API Request** 组件。
+
+### 1. 保存单独的原始 API 密钥 Global Variable
+
+由于 REST `/v1` 路由使用 `X-Api-Key` 进行身份验证（不带 `Bearer ` 前缀），请创建第二个名为 `LUSOR_API_KEY` 的 Credential Global Variable，用于保存原始的 `lusor_...` 密钥。
+
+### 2. 配置 `API Request`（`Follow Redirects: false`）
+
+1. 添加一个处于 **URL** 模式的 **API Request** 组件。
+2. 将 **Follow Redirects** 保持为 `false`（这是 Langflow 自 1.7 起默认的 SSRF 防护，同时可防止 `X-Api-Key` 在跨源重定向时被转发）。
+3. 将 **URL** 设为 `https://api.lusor.ai/v1/scrape`（或使用 `GET https://api.lusor.ai/v1/devices` / `POST https://api.lusor.ai/v1/map` 进行同步 HTTP `200` 调用）。
+4. 将 **Method** 设为 `POST`，**Headers** 设为 `{"X-Api-Key": "<LUSOR_API_KEY>", "Content-Type": "application/json"}`。
+5. 设置 **Body**（下方使用英文 iPhone 设置路径；在 Android 或其他语言环境下请替换为可见路径）：
+
+```json
+{
+  "url": "app://settings/general/about",
+  "formats": ["markdown"]
+}
+```
+
+被接受的异步启动请求会返回 HTTP `202` 和 `{ "id": "..." }`。请在自定义 Python 组件中（`httpx` 中设置 `follow_redirects=False`）按 `id` 轮询对应的 `GET` 状态路由，直到 `status` 离开 `processing`（crawl 为 `scraping`），并且在轮询期间切勿重复 POST：
+
+| 启动请求 | 对应的状态路由 | 运行中状态 | 完成后的输出字段 |
+| --- | --- | --- | --- |
+| `POST /v1/scrape` | `GET /v1/scrape/{id}` | `processing` | `markdown`、`json`、`screenshot`、`screenshots`、`metadata` |
+| `POST /v1/search`（已启用的工作区） | `GET /v1/search/{id}` | `processing` | `videos`、`recordingUrl`、`warning`、`metadata` |
+| `POST /v1/agent` | `GET /v1/agent/{id}` | `processing`（可能暂停于 `awaiting_human`） | `data`、`recordingUrl`、`creditsUsed`、`metadata` |
+| `POST /v1/crawl` | `GET /v1/crawl/{id}` | `scraping` | `data`、`completed`、`total`、`creditsUsed` |
+| `POST /v1/interact` | `GET /v1/interact/{id}` | `processing`（可能暂停于 `awaiting_human`） | `output`、`data`（配合 `formats`）、`recordingUrl`、`error` |
+
+对于 `POST /v1/interact` 的 `direct` 操作，仅使用从 0 开始的寻址方式：快照引用（`{"type": "tap", "ref": "e0", "seq": 1}`）、从 0 开始的选择器（`{"type": "tap", "text": "Search", "index": 0}`）或 `{ x, y }` 坐标。不支持旧版从 1 开始的裸 `index` 定位。如果 `GET /v1/scrape/{id}`、`GET /v1/search/{id}` 或 `GET /v1/agent/{id}` 返回 HTTP `503` `result_unavailable`，请将其视为终止性读取错误，并在启动另一次运行前检查该任务。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 连接 Langflow MCP Server 时返回 `401` | `LUSOR_BEARER_TOKEN` 缺少字面量 `Bearer ` 前缀，或请求头值与 Global Variable 名称不匹配 | 在 `LUSOR_BEARER_TOKEN` 中存储 `Bearer lusor_...`（含空格），并将 `LUSOR_BEARER_TOKEN` 作为请求头键 `Authorization` 的值。 |
+| 无法从 PyPI 安装 Lusor 包 | 专用的 Lusor Langflow 组件尚未发布到 PyPI | 目前请使用 Langflow 内置的 **MCP Tools** 组件（`https://mcp.lusor.ai/mcp`）或 **API Request** 组件。 |
+| 智能体未调用 Lusor 工具 | **Tool Mode** 未开启，或 **Toolset** 未连接到智能体的 **Tools** 端口 | 在 **MCP Tools** 标题栏菜单中开启 **Tool Mode**，并将 **Toolset** 连接到 **Tools**。 |
+| `400 device_required` 或 `unknown_device` | 工作区有多部手机，但未提供 `phone_id` / `device` | 调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入准确的手机 id。 |
+| `409 device_paused` | 目标手机已暂停，不会排队任务 | 在 Lusor 应用中恢复手机，或通过 `PATCH /v1/devices/{deviceId}` 传入 `{"paused": false}`。 |
+| `/v1/search` 返回 `400 unsupported_format` | 此工作区未启用托管视频搜索 | 确认已启用托管视频搜索，并发送 `"format": "video"`，同时将 `app` 设为 `tiktok`、`instagram` 或 `youtube`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看 Lusor MCP 服务器上的全部 20 个 OAuth 工具和 27 个 API 密钥工具。
+  </Card>
+  <Card title="身份验证" icon="key" href="/zh/authentication">
+    创建工作区 API 密钥，并查看请求头和工作区作用域规则。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    将应用屏幕读取为 Markdown、经页面校验的 JSON 字段和截图。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    查看手机安全边界、人工审批和 REST 支出上限。
+  </Card>
+</CardGroup>

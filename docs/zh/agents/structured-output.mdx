@@ -1,0 +1,98 @@
+---
+title: "结构化输出"
+description: "以你定义的 JSON 结构获取会话结果。"
+---
+
+为会话提供 JSON Schema，智能体就会按照该 Schema 以 JSON 形式返回结果。你的代码随后可以直接读取结果，无需解析自然语言文本。
+
+结构化输出适用于[未使用智能体启动的会话](/zh/agents/send-a-turn#不创建-agent-的会话)。发送给智能体的轮次不接受 schema。
+
+## 发送 schema
+
+在请求体中加入 `schema`：
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/workspaces/<workspace id>/devices/<device id>/sessions \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Find the price of a 12-pack of sparkling water in the grocery app.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "price": { "type": "number" },
+        "currency": { "type": "string" }
+      },
+      "required": ["price", "currency"]
+    }
+  }'
+```
+
+```python Python
+import os, requests
+
+r = requests.post(
+    "https://api.lusor.ai/v1/workspaces/<workspace id>/devices/<device id>/sessions",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+    json={
+        "prompt": "Find the price of a 12-pack of sparkling water in the grocery app.",
+        "schema": {
+            "type": "object",
+            "properties": {"price": {"type": "number"}, "currency": {"type": "string"}},
+            "required": ["price", "currency"],
+        },
+    },
+)
+session_id = r.json()["id"]
+```
+
+```javascript Node.js
+const res = await fetch(
+  "https://api.lusor.ai/v1/workspaces/<workspace id>/devices/<device id>/sessions",
+  {
+    method: "POST",
+    headers: { "X-Api-Key": process.env.LUSOR_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      prompt: "Find the price of a 12-pack of sparkling water in the grocery app.",
+      schema: {
+        type: "object",
+        properties: { price: { type: "number" }, currency: { type: "string" } },
+        required: ["price", "currency"],
+      },
+    }),
+  },
+);
+const { id: sessionId } = await res.json();
+```
+
+</CodeGroup>
+
+## 读取输出
+
+当会话状态为 `completed` 时，读取该会话：
+
+```bash
+curl https://api.lusor.ai/v1/sessions/<session id> \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```json
+{
+  "id": "…",
+  "status": "completed",
+  "outputSchema": { "type": "object", "properties": { … } },
+  "output": { "price": 6.49, "currency": "USD" },
+  "error": null
+}
+```
+
+`output` 遵循你提供的 schema。`outputSchema` 会回显你发送的 schema。`output` 也会出现在 `GET /v1/sessions/{id}/artifacts` 中。
+
+## 提示
+
+- 在 `prompt` 中描述任务，在 `schema` 中描述结果的结构。schema 不能替代指令。
+- 将始终需要的字段标记为 `required`。
+- 在属性上使用 `description` 说明每个字段的含义，例如你期望的货币格式。
+- `output` 仅在会话完成时填充。失败的会话会改为提供 `error`。

@@ -1,0 +1,118 @@
+---
+title: "OpenHands"
+description: "通过 Streamable HTTP (SHTTP) 将 Lusor 添加到 OpenHands CLI (~/.openhands/mcp.json) 或 Agent Canvas。"
+---
+
+OpenHands 目前可直接连接 Lusor 的远程 Streamable HTTP MCP 服务器，支持 OpenHands CLI（`openhands mcp add`）、OpenHands Agent Canvas（**Customize > MCP Servers**）以及 OpenHands Python SDK，无需任何市场扩展。
+
+## 前提条件
+
+- OpenHands CLI（`openhands`，1.0 或更高版本）、OpenHands Agent Canvas（本地或 OpenHands Cloud），或 OpenHands Python SDK。
+- 一个位于 [app.lusor.ai](https://app.lusor.ai) 的 Lusor 账号，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+
+## 在 OpenHands CLI 中添加 Lusor
+
+OpenHands CLI 1.0 及更高版本将 MCP 服务器定义以 JSON 格式存储在 `~/.openhands/mcp.json` 中（取代了早期的 TOML 配置文件）。
+
+<Steps>
+  <Step title="使用 OAuth 添加 Lusor">
+    运行一条命令，通过 Streamable HTTP 和 OAuth 注册 `lusor`：
+
+    ```bash
+    openhands mcp add lusor --transport http --auth oauth https://mcp.lusor.ai/mcp
+    ```
+
+    或直接编辑 `~/.openhands/mcp.json`：
+
+    ```json ~/.openhands/mcp.json
+    {
+      "mcpServers": {
+        "lusor": {
+          "url": "https://mcp.lusor.ai/mcp",
+          "auth": "oauth"
+        }
+      }
+    }
+    ```
+  </Step>
+  <Step title="验证注册并登录">
+    运行 `openhands mcp list`（或在 OpenHands 对话中输入 `/mcp`）确认 `lusor` 已启用。首次调用工具时，OpenHands 会打开浏览器，让你通过 Lusor 授权并选择工作区。OAuth 登录会提供 20 个工具。
+  </Step>
+  <Step title="尝试零额度的只读检查">
+    在 OpenHands 对话中提问：*"列出我的 Lusor 手机并检查连接状态。"*
+
+    预期结果：OpenHands 会调用 `lusor_list_phones` 和 `lusor_check_connection`，不消耗额度，也不会打开任何应用。
+  </Step>
+  <Step title="尝试只读屏幕读取">
+    让 OpenHands 抓取某个屏幕，例如 `app://settings/general/about`（这是英文 iPhone 设置中的路径；在 Android 或其他语言环境下请替换为实际可见的路径）。对于多步骤的智能体运行，远程 MCP 的 `lusor_agent` 接受 `max_duration_seconds`（而非 `maxCredits`），并返回一个任务 `id`，你可以用 `lusor_agent_status` 跟踪该任务。
+  </Step>
+</Steps>
+
+## 在 OpenHands Agent Canvas（UI）中添加 Lusor
+
+Agent Canvas 将 MCP 服务器及其加密凭据存储在其设置存储中（本地后端为 `~/.openhands/settings.json`）。请通过 UI 管理服务器，不要手动编辑该文件。
+
+<Steps>
+  <Step title="打开 Customize > MCP Servers">
+    在 Agent Canvas（本地或 OpenHands Cloud）中，导航到 **Customize > MCP Servers**，然后选择 **Add custom server**。
+  </Step>
+  <Step title="配置 SHTTP 和身份验证">
+    填写以下字段：
+
+    - **Server Type：** `SHTTP`（Streamable HTTP）
+    - **Server name：** `lusor`
+    - **URL：** `https://mcp.lusor.ai/mcp`
+    - **Authentication：** 选择 **OAuth** 进行浏览器登录（20 个工具），或选择 **Bearer token**，并将 [app.lusor.ai](https://app.lusor.ai) 中 **API keys** 里的工作区密钥粘贴到 **API Key**（OpenHands 会发送 `Authorization: Bearer <token>`，加密存储该密钥，并提供 27 个工具）。
+  </Step>
+</Steps>
+
+## 在 OpenHands CLI 或 Python SDK 中使用 API 密钥
+
+要在 OpenHands CLI 中使用全部 27 个 API 密钥工具，请通过 `--header` 传入 `$LUSOR_API_KEY`：
+
+```bash
+openhands mcp add lusor --transport http \
+  --header "Authorization: Bearer $LUSOR_API_KEY" \
+  https://mcp.lusor.ai/mcp
+```
+
+你的 shell 会将 `$LUSOR_API_KEY` 展开并写入用户本地的 `~/.openhands/mcp.json`。如果你不希望将静态令牌保存到磁盘，请使用上面的 `--auth oauth`。
+
+在 OpenHands Python SDK 中，将 `mcp_config` 传给 `Agent`：
+
+```python
+import os
+
+mcp_config = {
+    "mcpServers": {
+        "lusor": {
+            "url": "https://mcp.lusor.ai/mcp",
+            "headers": {
+                "Authorization": f"Bearer {os.environ['LUSOR_API_KEY']}",
+            },
+        }
+    }
+}
+```
+
+对于交互式本地 SDK 脚本，你可以将 `headers` 替换为 `"auth": "oauth"`（20 个工具）。
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 的开源 Kits 和 App Skills，让 OpenHands 遵循经过验证的移动应用工作流：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+OpenHands 还可以在其终端中运行 [Local CLI](/zh/core/local-cli) 命令（`npx lusor-ai`），操作本地 Android 手机（通过 Wi-Fi `adb connect` 和无线调试、USB `adb` 或 Android 模拟器）、本地 iPhone（通过运行 Xcode 和 WebDriverAgent 的 Mac 并使用 `--wda-url`、USB `iproxy` 或 iOS 模拟器），或 Lusor Cloud Phones。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 旧版 TOML MCP 配置未被加载 | OpenHands CLI 1.0+ 已将 MCP 配置从 TOML 迁移到 `~/.openhands/mcp.json` | 使用 `openhands mcp add lusor --transport http --auth oauth https://mcp.lusor.ai/mcp` 重新添加 Lusor，并用 `openhands mcp list` 验证。 |
+| Agent Canvas 忽略 `~/.openhands/mcp.json` | Agent Canvas 管理自己的加密设置存储 | 在 Agent Canvas 中通过 **Customize > MCP Servers > Add custom server > SHTTP** 添加 Lusor。 |
+| 在无头容器或云沙箱中无法打开 OAuth 提示 | 交互式浏览器 OAuth 需要浏览器回调 | 在 Agent Canvas 中选择 **Bearer token**，或从密钥存储中通过 `LUSOR_API_KEY` 传入 `Authorization: Bearer`。 |
+
+有关 Lusor 通过 MCP 允许哪些操作，请参阅 [连接 AI 应用](/zh/connect)。

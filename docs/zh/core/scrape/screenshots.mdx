@@ -1,0 +1,39 @@
+---
+title: "截图"
+description: "获取抓取所到达屏幕的画面，或为读取的每个屏幕各获取一张画面。"
+---
+
+在 `formats` 中请求 `"screenshot"`，即可获取该地址所到达屏幕的画面。请求 `{ "type": "screenshot", "fullPage": true }`，即可为抓取读取的每个屏幕各获取一张画面。
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/scrape \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings/general/about",
+    "formats": ["markdown", { "type": "screenshot", "fullPage": true }]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown", { type: "screenshot", fullPage: true }],
+});
+console.log(doc.screenshot, doc.screenshots?.length);
+```
+
+</CodeGroup>
+
+## 返回内容
+
+`screenshot` 是该地址所到达屏幕的 PNG 图片，在页面滚动之前拍摄。使用 `fullPage: true` 时，`screenshots` 会为读取的每个屏幕各保存一张 PNG。它们是各自独立的图片，而不是拼接成的一张图。
+
+每张图片通常是一个 `https` 链接，自读取起 24 小时内有效，且不会超过结果离开你所在套餐历史记录的时刻。再次读取该任务即可获取新的链接。无法存储的图片会以内联方式返回，形式为 `data:image/png;base64,…` URL。
+
+仅请求 `screenshot` 的抓取只读取一个屏幕，不会滚动。

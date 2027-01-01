@@ -1,0 +1,228 @@
+---
+title: "Agent"
+description: "用自然语言描述任务。AI agent 会在手机上完成任务，并以文本或符合你定义的 JSON 结构返回答案。"
+---
+
+Agent 通过一条提示词在手机上运行任务。你用自然语言说明需求，AI agent 操作手机上的应用完成任务，并通过 `data` 返回答案：文本，或你的 JSON Schema 所描述的对象。每次运行都会被记录。
+
+当任务需要判断时使用 agent：登录、搜索、填写表单，或在应用中导航以获取数据。如果你已经知道目标屏幕，[Scrape](/zh/core/scrape) 会用固定规则读取它，无需 agent。要查找 Lusor 在某个应用中已知的屏幕，请使用 [Map](/zh/core/map)。要在任务结束时的屏幕上继续操作，请通过 [Interact](/zh/interact) 发送一轮交互。
+
+没有 `app` 字段。请在提示词中指明应用。
+
+Agent 运行单个任务，之后不会保留助手。如需具有名称、模型和对话历史的持久助手，请参阅 [Agents & sessions](/zh/agents/create-an-agent)。
+
+## 运行任务
+
+Agent 是一个任务。用 `POST /v1/agent` 启动它，然后用 `GET /v1/agent/{id}` 读取结果。TypeScript SDK 的 `agent()` 会完成这两步并等待答案。
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/agent \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "In Settings, open General, then About, and read the iOS version and the model name.",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "version": { "type": "string" },
+        "model": { "type": "string" }
+      },
+      "required": ["version", "model"]
+    }
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const task = await lusor.agent({
+  prompt: "In Settings, open General, then About, and read the iOS version and the model name.",
+  schema: {
+    type: "object",
+    properties: {
+      version: { type: "string" },
+      model: { type: "string" },
+    },
+    required: ["version", "model"],
+  },
+});
+console.log(task.status, task.data, task.recordingUrl);
+```
+
+</CodeGroup>
+
+请求会立即返回 `202` 和任务 id：
+
+```json
+{
+  "id": "8b2d4f71-…",
+  "liveViewUrl": "https://…"
+}
+```
+
+持续读取任务，直到其 `status` 既不是 `processing` 也不是 `awaiting_human`。`$TASK_ID` 是启动调用返回的 `id`：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/agent/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```ts TypeScript
+const { id } = await lusor.startAgent({
+  prompt: "In Settings, open General, then About, and read the iOS version.",
+});
+
+const task = await lusor.getAgentStatus(id);
+console.log(task.status, task.data);
+```
+
+</CodeGroup>
+
+`agent()` 每 2 秒读取一次状态，并在任务结束或读到 `awaiting_human` 时停止等待。它不返回 id，因此如果要按 id 跟踪任务，请使用 `startAgent()` 启动。
+
+### 响应
+
+```json
+{
+  "success": true,
+  "status": "completed",
+  "data": { "version": "26.1", "model": "iPhone 13 Pro Max" },
+  "expiresAt": "2026-12-24T14:20:00.000Z",
+  "recordingUrl": "https://api.lusor.ai/v1/sessions/8b2d4f71-…/recording",
+  "error": null,
+  "creditsUsed": …
+}
+```
+
+字段列表见 [Results](/zh/core/agent/results)。
+
+## 以你定义的结构获取答案
+
+发送 `schema`（一个 JSON Schema），`data` 就是它所描述的对象。不发送时，`data` 是 agent 以文本形式给出的答案。详见 [以你定义的结构获取答案](/zh/core/agent/results#获取自定义结构的答案)。
+
+## 启动与状态
+
+每次 agent 调用都是一个任务：agent 工作期间会占用一部手机，因此请求会立即返回，你在结果就绪后再读取。
+
+| 步骤 | 请求 | 返回 |
+| --- | --- | --- |
+| 启动 | `POST /v1/agent` | `202`，包含 `id`；当运行可被观看时还包含 `liveViewUrl`。 |
+| 状态 | `GET /v1/agent/{id}` | `status`，随后是 `data` 或 `error`。 |
+
+`status` 的取值：
+
+| 状态 | 含义 |
+| --- | --- |
+| `processing` | 任务正在等待手机、执行中，或正在写入结果。继续读取。 |
+| `awaiting_human` | agent 停下来向人提问。问题得到回答后继续。 |
+| `completed` | 响应中包含 `data`。 |
+| `failed` | `error` 说明原因。 |
+| `cancelled` | 任务已被停止。 |
+
+第一次读到 `completed` 时响应会携带 `data`，第一次读到 `failed` 时会携带 `error`，因此你可以在第一个既不是 `processing` 也不是 `awaiting_human` 的状态处停止。
+
+任务 id 同时也是其会话 id，因此会话端点同样适用于它：
+
+- `GET /v1/sessions/{id}/events` 显示 agent 正在做什么。详见 [跟踪会话](/zh/agents/follow-a-session)。
+- `awaiting_human` 任务像其他会话一样回答。详见 [回答 agent](/zh/agents/answer-the-agent)。
+- `POST /v1/sessions/{id}/stop` 停止它。详见 [停止会话](/zh/agents/stop-a-session)。
+
+在 TypeScript SDK 中，`lusor.session(id)` 是同一运行的句柄，已填入该运行的 id：
+
+```ts
+const run = lusor.session(id);
+const { data: events } = await run.events();
+const { status } = await run.status();
+console.log(status, events.length);
+```
+
+### 观看运行过程
+
+任务运行期间，`liveViewUrl` 是一个只读观看链接，指向手机：一个无需 Lusor 登录即可打开或嵌入的播放器页面。通过它进行的点击和输入会被拒绝，任务结束后链接失效。在请求体中或状态读取的查询参数中发送 `expiresIn`（秒），可让链接更早过期。运行结束后，或手机无法提供时，响应中不会包含 `liveViewUrl`。
+
+### 手机繁忙时任务会排队
+
+一部手机一次只运行一个任务。发送到正在运行其他任务的手机上的任务会等待，状态为 `processing`，待手机空闲后开始。此时响应会携带 `metadata`，包含 `concurrencyLimited: true` 和 `concurrencyQueueDurationMs`（从你的请求到手机接手的时间）。找到空闲手机的任务没有 `metadata`。
+
+等待超过 15 分钟仍未开始的任务会以 `queue_expired` 失败，不会启动，也不会计费。
+
+### 安全重试
+
+发送一个自选值的 `Idempotency-Key` 请求头。使用相同 key 的重试会返回第一次请求的任务 id，而不会启动第二次运行。
+
+## 支出上限
+
+`maxCredits` 是一次运行最多可花费的 credits，按整个账单计算：AI、Lusor Phone 分钟数和录制分钟数合计。agent 在每次模型回复后检查总额，达到 `maxCredits` 时停止运行。在 Lusor Phone 上，一旦已计费的分钟数使剩余额度不足，手机计量器也会在 5 分钟内停止运行。任务随后以 `failed` 结束，`error` 为 `Agent reached max credits`，`stopReason` 为 `credit_limit_reached`。账单不会超过 `maxCredits`，因为超出上限的部分不计费。上限默认为 10,000 credits。发送一个数字即可替换。Internet 数据按月计费，不计入 `maxCredits`。
+
+```json
+{
+  "success": false,
+  "status": "failed",
+  "error": "Agent reached max credits",
+  "stopReason": "credit_limit_reached",
+  "creditsUsed": …
+}
+```
+
+```ts TypeScript
+const task = await lusor.agent({ prompt: "Find the cheapest flight to Lisbon", maxCredits: 200 });
+if (task.stopReason === "credit_limit_reached") console.log("stopped at", task.creditsUsed);
+```
+
+`creditsUsed` 是任务到目前为止已计费的金额，包括其 Lusor Phone 分钟数、录制分钟数以及其上的每一轮 `interact`。Lusor Phone 分钟数在运行期间每 5 分钟计费一次，其他费用在结束时计费，因此该数值在运行期间可能增长。运行结束后片刻结算。详见 [Credits and minutes](/zh/billing/credits-and-minutes)。
+
+## 选项
+
+| 字段 | 必填 | 含义 |
+| --- | --- | --- |
+| `prompt` | 是 | 任务描述，使用自然语言。最多 8,192 个字符。在此指明应用。 |
+| `schema` | 否 | 答案的 JSON Schema。此时 `data` 为该对象。详见 [Results](/zh/core/agent/results)。 |
+| `maxCredits` | 否 | 本次运行最多可花费的 credits。默认为 `10000`。详见 [支出上限](#支出上限)。 |
+| `read` | 否 | agent 读取手机屏幕的方式。`"hybrid"`（默认）读取无障碍树并与屏幕图像核对。`"tree"` 仅读取无障碍树，不使用模型。`"screen"`（beta）仅读取屏幕图像。 |
+| `device` | 工作区有多部手机时 | 要运行的手机 id。只有一部手机的工作区会使用该手机。 |
+| `workspaceId` | 否 | 工作区，用于可访问多个工作区的凭证。API key 绑定到单个工作区，可省略。 |
+| `expiresIn` | 否 | 缩短实时观看链接的有效期，单位为秒。 |
+
+agent 不认识的字段会被忽略。
+
+## 错误
+
+错误为 JSON，包含 `error` 代码和 `message`。详见 [Errors](/zh/billing/errors)。
+
+| 状态 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `bad_request` | 请求体无效：`prompt` 缺失或过长，或 `maxCredits` 不是至少为 1 的整数。 |
+| `400` | `device_required` | 工作区有多部手机，但请求未指明。`devices` 列出它们的 id。 |
+| `400` | `no_device` | 工作区没有手机。 |
+| `400` | `unknown_device` | `device` 不属于该工作区的手机。`devices` 列出它们的 id。 |
+| `401` | `unauthenticated`, `invalid_api_key` | API key 缺失、错误或已撤销。 |
+| `402` | `credits_exhausted` | 工作区 credits 已用尽。未运行任何内容。 |
+| `403` | `tenant_paused` | 账户已暂停，无法启动运行。请联系支持。 |
+| `404` | `not_found` | 在 `GET` 时：该 key 所在工作区中没有此 id 的任务。 |
+| `429` | `device_busy` | 手机正在更新，暂时无法接受任务。请稍后重试。正在运行其他任务的手机则会将任务排队。 |
+
+## 已知限制
+
+- **`data` 仅在任务完成时填充。** 失败或被停止的任务不会返回部分答案。
+- **每部手机一次只运行一个任务。** 同一部手机上的任务依次运行。要并行运行任务，请通过 `device` 将它们发送到不同手机。
+- **答案随历史记录一起过期。** 超过 `expiresAt` 后，任务的答案不再保留。
+
+## 相关
+
+<CardGroup cols={3}>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    读取已知屏幕，无需 agent。
+  </Card>
+  <Card title="Map" icon="sitemap" href="/zh/core/map">
+    列出 Lusor 在某个应用中已知的屏幕。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在此任务结束时的屏幕上继续操作。
+  </Card>
+</CardGroup>

@@ -1,0 +1,142 @@
+---
+title: "Dify"
+description: "通过 Streamable HTTP MCP 或 Dify HTTP Request 节点，将 Dify 智能体、聊天流和工作流连接到 Lusor。"
+---
+
+通过三种方式将 Dify 连接到 Lusor：安装 [Dify Marketplace 中的 Lusor 插件](https://marketplace.dify.ai/plugin/lusor-ai/lusor) ，通过 Dify 内置的 **Add MCP Server (HTTP)** 界面注册 Lusor 的远程 Streamable HTTP MCP 服务器（`https://mcp.lusor.ai/mcp`），或在 Dify **HTTP Request** 节点中使用 Secret 环境变量调用 Lusor REST API（`https://api.lusor.ai/v1`）。
+
+## 前提条件
+
+- **Dify Cloud 或自托管 Dify**，且支持内置 HTTP MCP（HTTP MCP 需要 Dify 1.6.0 或更高版本；Custom Headers 需要 Dify 1.9.0 或更高版本）。
+- **Lusor 工作区 API 密钥或 Lusor 账号。** 在 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 中创建工作区密钥，以访问全部 27 个 API 密钥 MCP 工具和 `/v1` REST 路由；或使用 OAuth 登录以访问 20 个登录 MCP 工具。参见[身份验证](/zh/authentication)。
+- **已连接的手机。** 在 **Phones** 中配对您自己的 iPhone 或 Android 手机，或添加 Cloud Android 或 Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)。
+
+## 方式 1：Dify Marketplace 中的 Lusor 插件
+
+在 Dify Cloud 或自托管 Dify 中安装 [Dify Marketplace 中的 Lusor 插件](https://marketplace.dify.ai/plugin/lusor-ai/lusor) ，即可将原生 Lusor 工具添加到您的工作流、聊天流和智能体中。
+
+### 1. 安装并授权插件
+
+1. 打开 [Dify Marketplace 上的 Lusor](https://marketplace.dify.ai/plugin/lusor-ai/lusor) ，将插件安装到您的 Dify 工作区。
+2. 在 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 中创建工作区 API 密钥，并将其填入 Lusor 插件提供方凭据中。
+3. Dify 会使用 `X-Api-Key` 请求头，通过 `GET /v1/devices` 验证该密钥。
+
+### 2. 可用的插件工具
+
+| 工具 | 端点 | 用途 |
+| --- | --- | --- |
+| `scrape` | `POST /v1/scrape`, `GET /v1/scrape/{id}` | 将一个应用界面或网页 URL 读取为 Markdown、结构化 JSON、截图或视频数据。 |
+| `search` | `POST /v1/search`, `GET /v1/search/{id}` | 在符合条件的工作区中搜索 TikTok、Instagram 或 YouTube 内的视频。 |
+| `crawl` | `POST /v1/crawl`, `GET /v1/crawl/{id}` | 从起始 `app://` 地址开始，遍历移动应用内的多个页面。 |
+| `map` | `POST /v1/map` | 从 Lusor 应用索引中列出已知的 `app://` 界面地址，无需操作手机。 |
+| `interact` | `POST /v1/interact`, `POST /v1/interact/{id}`, `GET /v1/interact/{id}`, `POST /v1/interact/{id}/stop` | 使用 `prompt`、扁平 JavaScript `phone.*` `code` 或从 0 开始的 `direct` 动作（`ref` + `seq`、从 0 开始的 `text`/`desc`/`res` 选择器，或 `x`/`y` 坐标）执行多轮交互。 |
+| `agent` | `POST /v1/agent`, `GET /v1/agent/{id}` | 运行自主移动智能体任务，可选输出 JSON Schema。 |
+
+插件源代码位于 [github.com/lusor-ai/lusor/tree/main/integrations/dify](https://github.com/lusor-ai/lusor/tree/main/integrations/dify) 。
+
+## 方式 2：内置 Add MCP Server (HTTP)
+
+Dify 可将远程 Streamable HTTP MCP 服务器中的工具直接导入 Agent 应用、Agent 节点和 Workflow Tool 节点。
+
+### 1. 注册 Lusor MCP 服务器
+
+1. 在 Dify 工作区中打开 **Tools**，然后打开 **MCP**（或 **Integrations**，然后打开 **Tools**），点击 **Add MCP Server (HTTP)**。
+2. 填写连接字段：
+   - **Server URL**：`https://mcp.lusor.ai/mcp`
+   - **Name**：`Lusor`
+   - **Server Identifier**：`lusor`（请选择一个永久的小写标识符；Dify 应用和导出的 DSL 文件通过该标识符引用工具，之后更改会破坏现有应用）
+3. 选择身份验证模式：
+   - **工作区 API 密钥（27 个工具）**：打开 **Advanced Options**，然后打开 **Custom Headers**，添加请求头 `Authorization`，值为 `Bearer <your-lusor-api-key>`。
+   - **通过 OAuth 使用 Lusor 登录（20 个工具）**：将 **Custom Headers** 留空，并使用您的 Lusor 账号完成 Dynamic Client Registration 授权。
+4. 在 **Advanced Options** 中，如果工作流需要执行手机抓取、多页爬取或多步智能体任务，请增加请求超时时间。
+5. 保存服务器，Dify 会导入 `lusor_*` 工具定义。
+
+```text Dify MCP server settings
+Server URL: https://mcp.lusor.ai/mcp
+Name: Lusor
+Server Identifier: lusor
+Advanced Options, Custom Headers:
+  Authorization: Bearer <your-lusor-api-key>
+```
+
+### 2. 运行零额度连接检查
+
+先仅将 `lusor_list_phones`（以及必要时 `lusor_check_connection`）附加到 Dify Agent 应用或 Workflow Tool 节点，并使用 `{}` 调用 `lusor_list_phones`。它会返回您工作区中的手机及在线状态，不会打开应用，也不会消耗 Lusor 额度。仅将具有变更操作或计费的 `lusor_*` 工具添加到需要它们的特定节点。
+
+### 3. 通过 MCP 运行多步手机任务
+
+在 Dify 智能体或工作流中通过远程 MCP 调用 `lusor_agent` 时：
+
+- 传入 `phone_id`（来自 `lusor_list_phones`）、`prompt`、可选的 `schema`、可选的 `wait_seconds`（最大为 `50`）以及可选的 `max_duration_seconds`。远程 MCP `lusor_agent` 不接受 `maxCredits`。
+- 从响应中读取 `id` 和 `status`。任务进行中时，`status` 为 `started`、`queued`、`running` 或 `executing`。任务完成时，`status` 为 `completed`，响应包含 `result`，以及可选的 `data`（仅在设置了 `schema` 且返回时）和可选的 `recording.urls`（仅在录制可用时；这两个字段并非总会返回）。
+- 如果任务仍处于活动状态，使用相同的 `id` 和 `wait_seconds: 50` 轮询 `lusor_agent_status`，直到 `status` 进入终态（`completed`、`failed` 或 `cancelled`）或 `awaiting_human`。切勿再次调用 `lusor_agent` 作为轮询。
+
+## 方式 3：Dify HTTP Request 节点（`/v1` REST API）
+
+当您需要确定性的工作流步骤、REST `POST /v1/agent` 上的 `maxCredits` 支出上限，或显式轮询循环且不向 LLM 暴露 MCP 工具时，请使用 Dify **HTTP Request** 节点。
+
+### 1. 将 API 密钥存储为 Secret 环境变量
+
+创建一个类型为 **Secret** 的工作流 **Environment Variable**，命名为 `LUSOR_API_KEY`，用于保存您的 `lusor_...` 密钥。Secret 变量会保持加密，并且不会包含在导出的工作流 DSL 文件中。
+
+### 2. 启动任务、解析 `id`，并轮询对应的 `GET` 路由
+
+`POST /v1/map` 会直接从应用索引返回结果，无需操作手机。`POST /v1/scrape`（读取一个应用界面或页面）、`POST /v1/crawl`（与单页抓取分开，遍历多个应用页面）、`POST /v1/search`（在符合条件的工作区中搜索视频）、`POST /v1/agent` 和 `POST /v1/interact` 会返回 HTTP `202`，其 JSON 响应体包含任务 `id`。
+
+1. 添加一个 **HTTP Request** 节点（`POST https://api.lusor.ai/v1/scrape`）。在 **Headers** 中设置 `X-Api-Key`，并使用 Dify 的 UI 变量选择器（`/`）选择您的 `LUSOR_API_KEY` Secret 环境变量。将 **Body** 设置为 JSON（此示例读取英文 iPhone 上的 Settings；在 Android 或其他语言环境下，请替换为与手机匹配的地址）：
+
+```json
+{
+  "url": "app://settings/general/about",
+  "formats": ["markdown"]
+}
+```
+
+当您的工作区有多部手机时，请包含 `"device": "<phone-id>"`。对于 REST `POST /v1/agent`，传入 `maxCredits` 以限制支出；其完成后的 `GET /v1/agent/{id}` 响应会返回可选的 `data`、`recordingUrl` 和 `creditsUsed`。对于 `POST /v1/interact`，使用从 0 开始的快照引用（`{"ref": "e0", "seq": 1}`）、从 0 开始的选择器（`{"text": "Settings", "index": 0}`）或原始 `{ "x": 540, "y": 240 }` 坐标。
+
+2. 在 `POST` HTTP Request 节点之后添加一个 Dify **Code** 节点（或 JSON 字段提取步骤），解析其 `body` 字符串并输出 `task_id`（HTTP Request 节点将 `body` 暴露为原始文本，而不是顶层 `id` 变量）：
+
+```python parse_task_id.py
+import json
+
+
+def main(body: str) -> dict[str, str]:
+    parsed = json.loads(body)
+    return {"task_id": parsed["id"]}
+```
+
+3. 在有界的 Dify **Loop** 节点内，添加一个等待步骤和一个 **HTTP Request** `GET` 节点，其 URL 以 `https://api.lusor.ai/v1/scrape/` 开头，后接从 Dify UI 变量选择器（`/`）中选择的已提取 `task_id` 变量。通过 UI 变量选择器设置相同的 `X-Api-Key` 请求头。解析 `GET` 响应的 `body` 以读取 `status`，并在 `status` 进入终态（`completed`、`failed` 或 `cancelled`）或 `awaiting_human`（适用于 `/v1/agent` 和 `/v1/interact`）时停止循环。切勿循环回到 `POST`。
+
+| 启动请求 | 状态路由 | 用途及完成时的关键字段 |
+| --- | --- | --- |
+| `POST /v1/scrape` | `GET /v1/scrape/{id}` | 单界面或单页读取（`markdown`、`json`、`screenshot`、`metadata`） |
+| `POST /v1/crawl` | `GET /v1/crawl/{id}` | 多页应用遍历（`data`、`completed`、`total`、`creditsUsed`；逐页错误位于 `GET /v1/crawl/{id}/errors`） |
+| `POST /v1/search` | `GET /v1/search/{id}` | 在符合条件的工作区中搜索视频（`videos`、`recordingUrl`、`metadata`） |
+| `POST /v1/agent` | `GET /v1/agent/{id}` | 自主手机任务，可选 `maxCredits` 上限（`data`、`recordingUrl`、`creditsUsed`、`metadata`） |
+| `POST /v1/interact` | `GET /v1/interact/{id}` | 多轮手机会话（`status`、`output`、`screen`、`seq`） |
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| 编辑服务器设置后工具停止工作 | MCP **Server Identifier** 已更改 | 重新创建或恢复原始 Server Identifier，并在受影响的 Dify 应用中重新绑定工具。 |
+| MCP 工具调用失败并返回 `401` | `Authorization` 请求头无效或缺失 | 检查 **Advanced Options**，然后检查 **Custom Headers** 中的 `Authorization: Bearer <your-lusor-api-key>`，或重新授权 OAuth。 |
+| `lusor_agent` 拒绝 `maxCredits` | `maxCredits` 属于 REST `POST /v1/agent`，不属于远程 MCP | 向 MCP `lusor_agent` 传入 `max_duration_seconds`，或从 HTTP Request 节点调用 REST `POST /v1/agent`。 |
+| `400 device_required` | 工作区有多部手机且省略了 `device` | 从 `GET /v1/devices` 或 `lusor_list_phones` 读取手机 id，并包含 `device`（REST）或 `phone_id`（MCP）。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具和 20 个 OAuth 工具。
+  </Card>
+  <Card title="身份验证" icon="key" href="/zh/authentication">
+    创建工作区 API 密钥并查看请求头作用域规则。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    将移动应用界面读取为 Markdown、JSON 字段或截图。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    配置 REST maxCredits 支出上限和手机安全边界。
+  </Card>
+</CardGroup>

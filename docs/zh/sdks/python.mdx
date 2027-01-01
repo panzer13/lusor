@@ -1,0 +1,223 @@
+---
+title: "Python SDK"
+description: "安装 lusor Python 包，完成身份验证，调用 client.web.*、Interact、Scrape、Map、Crawl 和 Agent，管理手机与会话，并处理错误。"
+---
+
+`lusor` 是 Lusor API 的 Python 客户端。它覆盖了 [API 参考](/zh/api-reference/introduction) 中的每个端点，提供带类型的请求与响应，在 `lusor.web.*` 下暴露同步的 [Web API](/zh/core/web-api) 查询，并新增了启动手机任务（`interact`、`scrape`、`crawl`、`agent`）并等待其结果的方法。字段名、状态和错误与 [TypeScript SDK](/zh/sdks/typescript) 一致，采用 snake case。
+
+## 安装
+
+该包不在 PyPI 上。请从 [lusor-ai/lusor](https://github.com/lusor-ai/lusor) 仓库的源码安装：
+
+```bash
+pip install "lusor @ git+https://github.com/lusor-ai/lusor.git#subdirectory=packages/sdk-python"
+```
+
+如需安装 wheel，请在仓库的检出目录中从 `packages/sdk-python` 构建：
+
+```bash
+cd packages/sdk-python
+uv build --wheel
+pip install dist/lusor-*.whl
+```
+
+需要 Python 3.11 或更高版本。本页描述的是 0.1.0.dev0 版本。该客户端是同步的。
+
+## 身份验证
+
+在 [Lusor 应用](https://app.lusor.ai) 的 **Settings** 下进入 **API Keys** 创建 API 密钥，并将其保存在你的服务器上。参见 [身份验证](/zh/authentication)。
+
+```python
+import os
+
+from lusor import Lusor
+
+lusor = Lusor(api_key=os.environ["LUSOR_API_KEY"])
+```
+
+一个 API 密钥属于一个工作区，因此 `workspace_id` 在任何出现的地方都是可选的。客户端在每次请求时发送该密钥，除此之外不将其保存在任何地方：客户端及其句柄的 `repr`、pickle 或副本都不包含它，任何错误也不携带它。
+
+<div id="lusor-core" />
+
+## Web 查询与手机调用
+
+`lusor.web.*` 在 10 个来源上执行同步的 `/v1/web/*` 查询，占用 0 手机分钟（参见 [Web API](/zh/core/web-api)）。对于手机操作，每个 [核心调用](/zh/core/overview) 对应一个方法：`interact`、`scrape`、`crawl` 和 `agent` 在手机上启动任务并等待其结果，而 `map` 无需打开应用即可立即列出已知的 `app://` 地址。
+
+<CodeGroup>
+
+```python Web API
+videos = lusor.web.tiktok.search(query="ai agents", limit=5)
+answer = lusor.web.ai_search.google(query="best mobile agent tools")
+print(videos.data, answer.data)
+```
+
+```python Interact
+task_id, turn = lusor.interact(
+    "app://settings",
+    code='await phone.tap({ text: "General" });',
+    formats=["markdown"],
+)
+task_id, turn = lusor.interact(task_id, prompt="Open About and read the model name.")
+print(turn.output)
+```
+
+```python Scrape
+doc = lusor.scrape("app://settings/general/about", formats=["markdown", "screenshot"])
+print(doc.markdown, doc.screenshot)
+```
+
+```python Map
+screens = lusor.map("app://settings", search="about")
+print([link.url for link in screens.links])
+```
+
+```python Crawl
+general = lusor.crawl("app://settings/general", limit=30, max_discovery_depth=1)
+for page in general.data:
+    print(page.metadata.url, page.markdown)
+```
+
+```python Agent
+task = lusor.agent("Open Settings and tell me which software version this phone runs.")
+print(task.data, task.recording_url)
+```
+
+</CodeGroup>
+
+`interact()` 返回一个二元组：任务的 id（用于下一轮或 `stop_interaction()`），以及该轮的状态。每轮发送 `prompt`、`code` 和 `direct` 中的一种。`code` 轮次使用与 [代码轮次](/zh/interact/code) 相同的 JavaScript，以字符串形式传入。只给出地址而不带这三者之一时，就是一次抓取，此时 `interact()` 返回抓取的文档。
+
+选项使用 snake case，例如 `max_screens`、`max_credits`、`max_discovery_depth` 和 `workspace_id`。SDK 会将其作为 API 的 camel case 字段发送。当工作区中有多部手机时，传入 `device` 并指定手机的 id。
+
+### 启动而不等待
+
+每个任务调用都有一对方法：一个启动任务并立即返回其 id，另一个用于后续读取：
+
+| 调用 | 启动 | 读取 |
+| --- | --- | --- |
+| Interact | `start_interact(target, ...)` | `get_interact_status(id)` |
+| Scrape | `start_scrape(url, ...)` | `get_scrape_status(id)` |
+| Crawl | `start_crawl(url, ...)` | `get_crawl_status(id)`、`get_crawl_errors(id)` |
+| Agent | `start_agent(prompt, ...)` | `get_agent_status(id)` |
+
+`stop_interaction(id)` 停止一个 Interact 任务并释放其手机。
+
+```python
+started = lusor.start_scrape("app://settings/general/about")
+status = lusor.get_scrape_status(started.id)
+print(status.status)
+```
+
+### 调用等待多久
+
+等待型调用会按间隔读取任务状态，直到任务结束。传入 `poll_interval` 和 `timeout`（单位为秒）可更改这些值。`timeout=0` 表示只要任务仍在运行就一直等待。
+
+| 调用 | 读取间隔 | 最长等待 |
+| --- | --- | --- |
+| `interact()`、`agent()`、`scrape()` | 2 秒 | 900 秒 |
+| `crawl()` | 5 秒 | 3,600 秒 |
+
+当任务状态为 `awaiting_human` 时，`agent()` 和 `interact()` 也会停止等待。等待超时会抛出 `LusorTimeoutError`。任务仍会在手机上继续运行，错误中会给出其 id 以及用于读取它的调用。
+
+```python
+doc = lusor.scrape(
+    "app://settings/privacy-&-security",
+    max_screens=20,
+    poll_interval=5,
+    timeout=1800,
+)
+print(doc.metadata.screens_read)
+```
+
+## 使用 lusor.device(id) 管理手机
+
+`lusor.device(id)` 是单部手机的句柄。它包含 API 针对该手机的所有调用，并已填入手机的工作区和 id。`lusor.devices.list()` 返回工作区中每部手机的句柄，手机的数据行位于 `info` 中。
+
+```python
+phone = lusor.device(device_id)
+
+apps = phone.list_apps().apps
+print([app.package for app in apps])
+```
+
+该句柄还可以读取和设置手机的位置、语言、身份和 Internet，例如 `set_internet_location()` 和 `rotate_ip()`，并通过 `phone.app_installs` 和 `phone.sessions` 列出其安装项和运行记录。创建句柄不会发送任何请求。它的第一次调用会读取一次 API 密钥所属的工作区；向 `lusor.device()` 传入 `workspace_id=` 可跳过该读取。参见 [Lusor Internet](/zh/phones/internet-and-static-ip)。
+
+`phone.restart()` 重启手机一次，并最多等待 300 秒使其重新连接。手机上的任何内容都不会被擦除。它返回重启进度，其中 `state` 为 `back`，若手机重启后处于锁定状态则为 `needs_unlock`。
+
+要点击、滑动、输入或读取屏幕，请通过 `interact()` 发送 `direct` 动作。它们在没有模型和脚本运行器的受跟踪任务中运行。参见 [直接轮次](/zh/interact/direct)。
+
+```python
+task_id, turn = lusor.interact(
+    device=device_id,
+    direct=[{"type": "home"}, {"type": "tap", "x": 200, "y": 640}, {"type": "screenshot"}],
+)
+lusor.interact(task_id, direct={"type": "back"})
+```
+
+## 使用 lusor.session(id) 跟踪运行
+
+`lusor.session(id)` 是单次运行的句柄，例如 Interact、Scrape、Crawl 或 Agent 任务，或一个 agent 轮次。任务的 id 同时也是其会话的 id。
+
+```python
+started = lusor.start_agent("Open Settings and tap About")
+run = lusor.session(started.id)
+
+status = run.status().status
+events = run.events().data
+print(status, len(events))
+```
+
+该句柄可以读取运行（`get()`、`status()`、`events()`、`artifacts()`、`recording()`）、回答 agent 的问题（`answer()`）、发送后续消息（`continue_()`）以及停止运行（`stop()`）。`continue_` 以下划线结尾，因为 `continue` 是 Python 关键字。请求体可以是 `lusor.rest.models` 中的模型，也可以是使用 API 自身字段名的 dict。参见 [跟踪会话](/zh/agents/follow-a-session)。
+
+```python
+run.continue_(body={"prompt": "Now open Wi-Fi"})
+```
+
+## 错误
+
+SDK 报告的每个失败都是 `LusorError`。非 2xx 状态的响应会抛出 `LusorApiError`，其中包含 `status_code`、解码后的 `body`、响应 `headers`，以及 `error`（API 的错误码，例如 `device_busy` 或 `credits_exhausted`）。
+
+```python
+import os
+
+from lusor import Lusor, LusorApiError, LusorTimeoutError
+
+lusor = Lusor(api_key=os.environ["LUSOR_API_KEY"])
+
+try:
+    lusor.scrape("app://settings/general/about")
+except LusorTimeoutError as err:
+    print("timed out:", err)
+except LusorApiError as err:
+    print(err.status_code, err.error, err.body)
+```
+
+| 错误 | 何时出现 |
+| --- | --- |
+| `LusorApiError` | API 返回了错误状态。 |
+| `LusorTimeoutError` | 请求或等待任务超时。 |
+| `LusorError` | 抓取结束时没有文档、重启失败、连接失败，或 SDK 无法解析响应。另外两个错误是它的子类。 |
+
+以 `failed` 结束的任务会在 `error` 中说明原因，该字符串以错误码开头，例如 `app_not_installed: ...`。请根据第一个冒号之前的部分进行分支判断。`agent()`、`interact()` 和 `crawl()` 会返回失败状态。`scrape()` 会抛出 `LusorError`，其消息即为该字符串。参见 [错误](/zh/billing/errors)。
+
+### 重试与超时
+
+| 客户端选项 | 默认值 | 含义 |
+| --- | --- | --- |
+| `api_key` | 无 | 你的 Lusor API 密钥。 |
+| `base_url` | `https://api.lusor.ai` | 客户端发送请求的地址。 |
+| `timeout` | 60 | 每个请求的超时时间，单位为秒。除非你另行设置，`set_internet_location()` 为 90。 |
+
+读取（`GET`）在遇到 `408`、`429`、`502`、`503` 和 `504` 时会重试，最多共 3 次尝试。重试会等待一个正数的 `Retry-After`（上限为 60 秒）；否则先等待 1 秒，再等待 2 秒。写入只发送一次，因为重复启动可能会启动第二个任务。
+
+未传入 `workspace_id` 的第一次设备调用会通过 `GET /v1/me` 读取 API 密钥所属的工作区。SDK 只发送一次该查询。瞬时的 `429` 或 `5xx` 会在第一次尝试时抛出 `LusorApiError`。传入 `workspace_id` 可跳过该查询，或自行重试该调用。
+
+超时或连接中断的启动操作可能已经启动了任务。如果你有任务的 id，请读取该任务，而不是重新启动。如果你自行重复启动，请在两次调用中传入相同的 `idempotency_key`，SDK 会将其作为 `Idempotency-Key` 请求头发送。
+
+## 此包暂未包含
+
+- `search`。
+- 异步客户端。
+
+## 参考
+
+该包的 [README](https://github.com/lusor-ai/lusor/tree/main/packages/sdk-python) 列出了所有方法。

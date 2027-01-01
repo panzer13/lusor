@@ -1,0 +1,93 @@
+---
+title: "2026 年最佳移动自动化 MCP 服务器"
+sidebarTitle: "对比移动 MCP 服务器"
+description: "对 2026 年移动自动化 MCP 服务器的坦诚对比：Lusor MCP、Callstack agent-device、Mobile Next mobile-mcp、Mobilerun 和 Appium appium-mcp。"
+---
+
+2026 年最佳移动自动化 MCP 服务器取决于你的具体任务：如果你需要远程 OAuth 或 API 密钥控制已配对的 iPhone、已配对的 Android 手机、Cloud Android 手机和 Cloud iPhone，并支持结构化应用数据提取，请选择 **Lusor MCP**（`https://mcp.lusor.ai/mcp`）；如果你需要 React Native QA、本地或云端设备自动化以及 Maestro 回放，请选择 **Callstack `agent-device`**；如果你需要轻量级的本地或云端设备桥接，请选择 **Mobile Next `mobile-mcp`**；如果你需要带托管 MCP 和托管代理任务的 Python 代理栈，请选择 **Mobilerun（`droidrun/mobilerun`）**；如果你想把现有的 Appium 测试环境封装起来，请选择 **Appium `appium-mcp`**（`appium/appium-mcp`）。Lusor 将托管远程 MCP 服务器（20 个 OAuth 工具或 27 个 API 密钥工具）与开源 `phone-cli`（原生零 Xcode 的 iOS 27+ 本地控制，外加 stdio 或回环 Streamable HTTP MCP）以及 `npx lusor-ai`（通过共享的 `InteractEngine` 提供扁平的 `phone.*` 脚本）结合在一起。
+
+## 移动 MCP 服务器对比
+
+下表中每个竞品行都反映了各项目经过验证的公开文档。
+
+| 服务器 | 设置与手机 | 代理运行时与确定性脚本 | 屏幕读取与引用（Android + iOS） | 屏幕录制与应用数据及应用内视频提取 | 主要定位 |
+| --- | --- | --- | --- | --- | --- |
+| **Lusor MCP**（`https://mcp.lusor.ai/mcp` + `phone-cli` / `npx lusor-ai`） | 远程 HTTP MCP，支持已配对的 iPhone（iOS 27+ Wi-Fi TestFlight 测试版，无需电脑；iOS 26.4+ 通过 **Lusor AI** 加一次性 Chrome/Edge 浏览器 WebUSB 配对，无需 Mac 或 Xcode；或 iOS 17 至 26.3 通过 Apple 芯片上的 Lusor for Mac 加 Xcode）、已配对的 Android 12+（Lusor Launcher）、订阅制 Cloud Android（按月 $40/月，或按年计费 $32/月，即 $384/年）、按量付费 Cloud Android（每开机分钟 20 积分），或 Cloud iPhone（新购按月 $80/月，或按年计费 $65/月，即 $780/年）。本地 `phone-cli`（CLI + stdio/回环 Streamable HTTP MCP，无需账号或 Mac）可原生控制 Android（通过 Wi-Fi、USB 或模拟器使用 `adb`）和真实的 iOS 27+ iPhone（通过 USB、Wi-Fi 或 Tailscale，无需 Xcode）；只有 iOS 27 之前的 iPhone、已启动的 iOS 模拟器，或使用 `npx lusor-ai` 的本地 iPhone 运行才需要 Xcode WDA（Android 无需账号或 Mac）。 | 支持。Pi 运行时（`ExtensionFactory` + `codemode`）、`@lusor/pi-phone-use`，以及通过 `@lusor/sdk` 在同一 `InteractEngine` 上执行确定性的 `--code` / `--direct` 轮次。 | 支持。扁平的 `phone.*` 动词（`phone.tap`、`phone.type`、`phone.snapshot()`、`phone.wait`），支持声明式 `{ text }`、`{ desc }`、`{ id }` 或 `{ describe }` 目标，以及跨 Android 和 iOS 的带代际 `{ ref, seq }` 引用和 `StaleRefError`。 | 托管会话默认录制视频；本地 CLI 使用 `--record` 录制。还提供应用数据 `scrape`、`crawl`、`map`、托管视频应用 `search`（在已启用的工作区上），以及通过 `--formats video` 进行应用内视频提取（iPhone 使用 ReplayKit H.264 并带应用音频；Android 视频片段）。 | 移动应用数据与闭环代理自动化 |
+| **Callstack `agent-device`** | CLI、MCP 服务器和 Node 客户端，可驱动本地和云端的 Android 与 iOS 设备及模拟器。 | 无内置代理运行时或 codemode。导出 `.ad` 和 Maestro YAML 回放。 | 部分支持。提供 `@e2` 无障碍引用和 `--settle` 差异；使用自己的 Node API（`client.apps.open`、`interactions.press`）。 | 支持屏幕录制和回放导出。无 `scrape`、`crawl`、`map` 或应用内视频/音频提取。 | 编码代理 QA、React Native 调试和 CI 验证 |
+| **Mobile Next `mobile-mcp`** | MCP 服务器，带 `/mobile-mirror` 终端窗格，用于本地真机、模拟器和云设备。 | 无内置代理运行时或确定性 SDK。 | 提供结构化 UI 输出、元素引用和坐标点击（`mobile_click_on_screen_at_coordinates`），但没有脚本 API。 | 支持保存屏幕录制（`mobile_start_screen_recording` / `mobile_stop_screen_recording`）、设备控制、日志和崩溃报告。无 `scrape`、`crawl`、`map` 或应用内视频提取。 | 面向真机、模拟器和云手机的轻量级 MCP 桥接 |
+| **Mobilerun（`droidrun/mobilerun`）** | 云手机集群，带托管 MCP、托管代理任务、终端 CLI（`mobilerun agent run`）和本地 Python 工具。 | 部分支持。托管代理任务加自定义 Python `@tool` 扩展（`tools=` / `mobilerun-agents` 0.2.x，适用于 Mobilerun Framework 2.0），支持 JSONL 宏回放（可选带保护恢复）；无编码代理运行时或实时 codemode REPL。 | 自定义 Python 调用（`phone.tap_text()`、`agent.do()`、`agent.expect()`）；JSONL 宏回放支持可选的保护恢复，但没有带代际的 `{ ref, seq }` 快照引用。 | 在运行目录中保存屏幕/视频运行录制，并支持基于提示的 Pydantic `output_schema=` 提取。无 `scrape`、`crawl`、`map` 或应用内视频提取。 | 通用移动代理、托管 MCP 和云手机集群 |
+| **Appium `appium-mcp`（`appium/appium-mcp`）** | 连接到本地或远程 Appium 服务器，或运行 Android 和 iOS Appium 驱动。 | 无内置代理运行时；向外部 LLM 暴露 WebDriver 会话命令。 | Android 和 iOS 上的 XML 页面源、WebDriver 定位器和 AI 定位器。默认 XML 页面源为每个元素携带大量属性，除非使用 `ignoreUnimportantViews` 等驱动设置进行裁剪，否则消耗的 token 远多于紧凑的屏幕树。 | 支持 MP4 屏幕录制。无 `scrape`、`crawl`、`map` 或应用内视频提取。 | 将现有 Appium、XCUITest 或 UiAutomator2 测试套件桥接到 MCP 客户端 |
+
+## 何时选择其他工具
+
+- **选择 Callstack `agent-device`**：当你的主要工作流是 React Native 调试、针对自有应用的本地或云端 CI 验证、屏幕录制，或导出 Maestro YAML 测试回放时。你也可以通过 `agent-device plugins add @lusor/agent-device` 直接从 `agent-device` 驱动 Lusor Cloud Android 和 iOS 设备以及已配对的工作区手机；参见 [Callstack `agent-device` 指南](/zh/connect/agent-device)。
+- **选择 Mobile Next `mobile-mcp`**：当你想要一个面向真机、模拟器或云手机的轻量级 MCP 桥接，并支持结构化 UI 输出、坐标点击、屏幕录制、设备日志、崩溃报告和终端屏幕镜像时。
+- **选择 Mobilerun（`droidrun/mobilerun`）**：当你的技术栈以 Python 为主，并且想要它的托管 MCP、托管代理任务、终端 CLI（`mobilerun agent run`）、Python `@tool` 扩展（`tools=` / `mobilerun-agents` 0.2.x，适用于 Mobilerun Framework 2.0）以及 Pydantic `output_schema=` 辅助工具时。
+- **选择 Appium `appium-mcp`（`appium/appium-mcp`）**：当你的团队已经维护 Appium、XCUITest 或 UiAutomator2 测试基础设施，并希望在这些驱动之上获得带 AI 定位器和 MP4 屏幕录制的 MCP 客户端时。
+
+## 连接 Lusor MCP
+
+将 `https://mcp.lusor.ai/mcp` 添加到任何远程 MCP 客户端，并使用你的 Lusor 账号登录。对于通用远程 MCP 客户端中的 API 密钥认证，请在客户端的标头设置中配置 `Authorization: Bearer $LUSOR_API_KEY`（仅设置 `LUSOR_API_KEY` 不会发送该标头）。
+
+<CodeGroup>
+
+```bash Claude Code
+claude mcp add --transport http lusor https://mcp.lusor.ai/mcp
+```
+
+```bash Codex CLI
+codex mcp add lusor --url https://mcp.lusor.ai/mcp
+codex mcp login lusor
+```
+
+```json Cursor (.cursor/mcp.json)
+{
+  "mcpServers": {
+    "lusor": {
+      "url": "https://mcp.lusor.ai/mcp"
+    }
+  }
+}
+```
+
+```bash Local CLI (no Lusor account)
+npx lusor-ai devices
+npx lusor-ai scrape app://settings --formats markdown
+```
+
+</CodeGroup>
+
+对于 Web、桌面和移动客户端（Claude、ChatGPT、Grok、Perplexity），将 `https://mcp.lusor.ai/mcp` 添加为自定义连接器，或从 [ChatGPT 应用目录](/zh/connect/chatgpt) 安装 Lusor。全部 16 个客户端指南请参见 [连接 AI 应用](/zh/connect)。
+
+### OAuth（20 个工具）与 API 密钥（27 个工具）
+
+Lusor 根据 MCP 客户端的认证方式强制执行严格的工具边界：
+
+- **使用 Lusor 登录（OAuth）提供 20 个工具：** `lusor_scrape`、`lusor_search`、`lusor_map`、`lusor_crawl`、`lusor_check_crawl_status`、`lusor_interact`、`lusor_interact_stop`、`lusor_agent`、`lusor_agent_status`、`lusor_agent_reply`、`lusor_stop`、`lusor_list_phones`、`lusor_get_phone`、`lusor_connect_phone`、`lusor_check_connection`、`lusor_screenshot`、`lusor_screen_state`、`lusor_phone_action`、`lusor_extra_credits` 和 `lusor_report_issue`。AI 应用永远不会看到静态密钥，计费、API 密钥、成员、保险库密钥和手机购买保持被阻止状态。
+- **工作区 API 密钥（`Authorization: Bearer $LUSOR_API_KEY`）提供 27 个工具：** 上述 20 个工具加上 `lusor_add_phone`、`lusor_remove_phone`、`lusor_wipe_phone`、`lusor_install_app`、`lusor_list_app_installs`、`lusor_api_ref` 和 `lusor_api_call`。在 OAuth 连接上，这 7 个工具会拒绝执行且不会启动任何操作。
+
+通过 Lusor MCP 运行的托管代理会话默认录制视频和分步截图。本地 CLI 运行（`npx lusor-ai`）仅在你传入 `--record` 时才会在你的电脑上录制 `recording.mp4` 和 `steps.json`。
+
+## 基准测试说明
+
+在 2026 年 11 月 9 日的 Lusor 生产版本（DeepSeek V4.1 Flash，低推理强度）上，Lusor Harness 在 Mobilerun 的 AndroidWorld 评分器分支上得分 116/116，在 Google 原始评分器上得分 114/116，每个任务的中位耗时为 48.2 秒，全部 116 个任务的总模型成本为 $2.95。`lusor-ai/lusor` 中的开源 CLI 和本地运行器是单独的发布版本，尚未进行基准测试。参见 [AndroidWorld 结果](/zh/benchmarks/androidworld-results)。
+
+## 常见问题
+
+### 哪些移动端 MCP 服务器可以远程配合 Claude 网页版、Claude Desktop 和 ChatGPT 使用？
+
+Lusor MCP 以托管式 Streamable HTTP 服务器形式运行在 `https://mcp.lusor.ai/mcp`，支持 OAuth 登录，因此 Claude 和 ChatGPT 等网页端与移动端客户端可以直接访问你已配对的 iPhone、已配对的 Android 手机、Cloud Android 手机或 Cloud iPhone。仅支持本地运行的 stdio MCP 服务器需要本地宿主进程，无法直接作为远程云连接器添加。
+
+### 我可以在没有 Mac 的情况下通过 MCP 自动化 iPhone 吗？
+
+可以。在 iOS 27+ 上，你可以使用 `phone-cli` 在本地实现；在 iOS 26.4+ 或 Cloud iPhone 上，则可以通过 Lusor Cloud 远程实现。在本地且无需 Lusor 账号的情况下，`phone-cli`（`phone mcp`）可通过 USB、Wi-Fi 或 Tailscale 原生驱动真实的 iOS 27+ iPhone，无需 Mac、Xcode 或 WebDriverAgent。通过 Lusor Cloud，iOS 27+ 可在 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）中通过 Wi-Fi 配对，无需数据线或电脑；iOS 26（iOS 26.4+）可通过 Wi-Fi 配合 **Lusor AI**、**Workspace VPN**，并在 Chrome 或 Edge 中通过 **Lusor Link** 完成一次有线 USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi；**Lusor for Mac** 为可选项）；Cloud iPhone 则运行托管式 iOS 27，无需本地硬件。在 iOS 17 至 26.3 上，将 iPhone 与 Lusor Cloud 配对需要一台搭载完整 Xcode 的 Apple 芯片 Mac 和 [Lusor for Mac](/zh/help/connect-your-iphone)（初始设置需使用 USB 数据线，之后使用 Wi-Fi）。在本地，Xcode WebDriverAgent 仅在以下情况下运行于 Mac：iOS 27 之前的 iPhone、已启动的 iOS 模拟器，或使用 `npx lusor-ai` 的本地 iPhone 运行；非 Mac 主机仍可通过 `--wda-url` 连接到该外部运行器。
+
+### Lusor MCP 与 Appium `appium-mcp` 有何不同？
+
+Appium `appium-mcp`（`appium/appium-mcp`）从 Appium 服务器或驱动中提供 WebDriver 命令、AI 定位器、MP4 屏幕录制和 XML 页面源码，适合复用现有 XCUITest 或 UiAutomator2 测试套件的团队。默认的 XML 页面源码会为每个元素携带大量属性，除非进行裁剪，否则会比紧凑的屏幕树消耗更多 token。Lusor MCP 则通过一个远程端点返回紧凑的屏幕树、带代际的 `{ ref, seq }` 快照引用、经页面校验的 JSON 提取（`scrape`）、多屏幕 `crawl`，以及闭环 `agent` 任务。
+
+### 使用 MCP 是否必须购买 Cloud Phone？
+
+不需要。将你自己的 iPhone 或 Android 手机与 Lusor 配对是免费的（占用套餐中的一个手机名额），可让你的 MCP 客户端在你已登录的应用内操作。Cloud Phone 为可选项，适用于并行运行、干净擦除（仅限订阅制 Cloud Android 和 Cloud iPhone，不适用于按量付费）以及区域 IP 或 GPS：订阅制 Cloud Android 按月计费为每月 $40，按年计费为每月 $32（每年 $384）；按量付费 Cloud Android 按开机分钟数计费，每分钟 20 积分；Cloud iPhone 新购价格为按月计费每月 $80，按年计费每月 $65（每年 $780）。参见[你自己的手机与 Lusor Cloud Phone 对比](/zh/phones/personal-vs-cloud)。
+
+最后更新：2026-12-30

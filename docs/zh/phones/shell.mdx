@@ -1,0 +1,78 @@
+---
+title: "Shell"
+description: "在 Lusor Phone 上运行受限的 Android shell 命令，作为最后手段。"
+---
+
+`POST …/shell` 会在 Lusor Phone 上运行一条 Android shell 命令。仅当没有任何[直接操作](/zh/interact/direct)能完成任务时才使用它。
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/shell \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "command": "input keyevent 224" }'
+```
+
+```python Python
+import os, requests
+
+URL = f"https://api.lusor.ai/v1/workspaces/{os.environ['WS']}/devices/{os.environ['DEVICE']}/shell"
+r = requests.post(URL, headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+                  json={"command": "input keyevent 224"})
+print(r.status_code, r.json())
+```
+
+```javascript Node.js
+const URL = `https://api.lusor.ai/v1/workspaces/${process.env.WS}/devices/${process.env.DEVICE}/shell`;
+const r = await fetch(URL, {
+  method: "POST",
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY, "Content-Type": "application/json" },
+  body: JSON.stringify({ command: "input keyevent 224" }),
+});
+console.log(r.status, await r.json());
+```
+
+</CodeGroup>
+
+`command` 的长度为 1 到 4096 个字符。
+
+## 无输出
+
+响应只说明命令是否已运行，**不**包含命令的输出。
+
+| 字段 | 含义 |
+| --- | --- |
+| `ok` | 命令是否成功运行。 |
+| `status` | 命令的状态。 |
+| `commandId` | 此命令的 ID。 |
+| `durationMs` | 命令耗时（已知时）。 |
+
+要查看命令的效果，请使用 `state` 或 `screenshot` [直接操作](/zh/interact/direct)读取屏幕。
+
+## 被拒绝的命令
+
+每条命令在发送前都会对照拒绝模式列表进行检查。被拒绝的命令会返回 `403`，并带有 `error: "denied"` 以及说明原因的消息。该命令永远不会到达手机。
+
+命令中任何位置出现以下内容都会被拒绝：
+
+- Shell 操作符：`|`、`;`、`&`、`$(` 和反引号。每个请求只发送一条命令。
+
+被拒绝的命令包括：
+
+- 重启或重置手机（`reboot`、`wipe`、恢复出厂设置）以及更改其电源状态。
+- `su`，以及启动其他 shell，例如 `bash` 或 `busybox`。
+- 递归删除（任何形式的 `rm -r`）、原始磁盘写入、格式化，以及将系统重新挂载为可写。
+- 安装软件包（`pm install`），以及移除 Lusor 应用。
+- 更改只读系统属性、全局设置或内容提供程序，以及原始服务调用。
+- 网络工具，例如 `nc`、`telnet` 和 `ssh`。
+
+该列表可能会增加。请针对任何命令都可能返回 `403` 的情况进行开发。
+
+## 审计
+
+每次尝试都会被记录，无论命令是已运行还是被拒绝，记录内容包括工作区、API 密钥、手机和完整命令。不要在命令中放入机密信息。
+
+## 计费
+
+在 Lusor Phone 上，使用 API 密钥的 shell 命令会像其他直接操作一样消耗 Lusor Phone 分钟数，并且可能因相同的 `402`、`409` 和 `503` 错误而被拒绝。请参阅 [Lusor Phone 分钟数](/zh/billing/credits-and-minutes#lusor-phone-分钟数)。

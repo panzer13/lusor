@@ -1,0 +1,83 @@
+---
+title: "Zed"
+description: "在 settings.json 的 context_servers 下将 Lusor 添加为 Zed 的远程上下文服务器，并使用内置的 MCP OAuth。"
+---
+
+Zed 原生支持连接 `settings.json` 中 `context_servers` 下的远程 Streamable HTTP MCP 服务器。当远程服务器未配置 `Authorization` 请求头时，Zed 会在浏览器中运行标准的 MCP OAuth 流程。
+
+## 前提条件
+
+- 已安装 [Zed](https://zed.dev) 。
+- 拥有 [app.lusor.ai](https://app.lusor.ai) 上的 Lusor 账号，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+
+## 通过 OAuth 将 Lusor 添加到 Zed
+
+<Steps>
+  <Step title="通过界面或 settings.json 添加远程服务器">
+    在 Zed 中打开 **Settings > AI > MCP Servers**（或在命令面板中运行 `agent: open settings`），点击 **Add Server**，选择 **Add Remote Server**，然后输入 `https://mcp.lusor.ai/mcp`。
+
+    或者在命令面板中运行 `zed: open settings file`，并在 `context_servers` 下添加 `lusor`：
+
+    ```json settings.json
+    {
+      "context_servers": {
+        "lusor": {
+          "url": "https://mcp.lusor.ai/mcp"
+        }
+      }
+    }
+    ```
+
+    Zed 从顶层的 `context_servers` 读取 MCP 服务器，而不是 `mcpServers`。
+  </Step>
+  <Step title="使用 Lusor 登录">
+    由于未配置 `Authorization` 请求头，Zed 会在首次连接时提示你通过 OAuth 向 Lusor 进行身份验证。在浏览器中登录 Lusor 并选择你的工作区。OAuth 登录会开放 20 个工具。
+  </Step>
+  <Step title="尝试一次零额度的只读检查">
+    在 Zed Agent Panel 中提问：*"列出我的 Lusor 手机，并检查每台是否就绪。"*
+
+    预期结果：Zed 会调用 `lusor_list_phones` 和 `lusor_check_connection`，不消耗任何额度，并列出每台手机的名称、id 和在线状态，且不会打开任何应用。
+  </Step>
+  <Step title="尝试一次只读屏幕读取">
+    让 Zed 读取某个屏幕，例如 `app://settings/general/about`（这是英文 iPhone 设置中的路径；在 Android 或其他语言环境下请替换为实际可见的路径）。对于多步骤运行，远程 MCP 的 `lusor_agent` 接受 `max_duration_seconds`（而不是 `maxCredits`），并返回一个任务 `id`，你可以通过 `lusor_agent_status` 跟踪该任务。
+  </Step>
+</Steps>
+
+## 改用 API 密钥
+
+优先使用上面的 OAuth 登录方式，这样 `settings.json` 中不会存储静态 API 密钥。如果你需要全部 27 个 API 密钥工具（20 个登录工具，加上 7 个 Lusor Phone 管理工具和 `/v1` API 工具），请在版本控制之外的个人用户 `settings.json` 中添加 `headers` 块（切勿将 API 密钥提交到项目的 `.zed/settings.json`）：
+
+```json settings.json
+{
+  "context_servers": {
+    "lusor": {
+      "url": "https://mcp.lusor.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer <YOUR_LUSOR_API_KEY>"
+      }
+    }
+  }
+}
+```
+
+在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 页面创建工作区密钥。参见[身份验证](/zh/authentication)。
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 开源的 Kits 和 App Skills，让 Zed 遵循经过验证的移动端工作流：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+Zed 的终端还可以针对本地 Android 手机（通过 Wi-Fi `adb connect` 和无线调试、USB `adb` 或 Android 模拟器）、本地 iPhone（通过运行 Xcode 的 Mac 并使用 `--wda-url` 运行 WebDriverAgent、USB `iproxy` 或 iOS 模拟器）或 Lusor Cloud Phones 运行[本地 CLI](/zh/core/local-cli) 命令（`npx lusor-ai`）。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| `lusor` 未出现在 MCP Servers 中 | 条目被放在了 `mcpServers` 下，而不是 `context_servers` 下 | 将 `lusor` 对象移到 `settings.json` 顶层的 `context_servers` 下。 |
+| 长时间抓取或等待在 60 秒时超时 | Zed 的 `context_server_timeout` 默认为 `60` 秒 | 在 `settings.json` 中调高 `context_server_timeout`（最高 `600` 秒），并使用 `wait_seconds: 50` 轮询 `lusor_agent_status`。 |
+| 调用返回 `401 Unauthorized` | OAuth 授权已过期或 API 密钥已被撤销 | 在 **Settings > AI > MCP Servers** 中重新验证 `lusor`，或替换用户 `settings.json` 中的密钥。 |
+
+参见[连接 AI 应用](/zh/connect)，了解 Lusor 通过 MCP 允许哪些操作。

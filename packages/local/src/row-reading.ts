@@ -5,10 +5,14 @@ interface RowReading {
 
 const MAX_EDITS = 2, EDIT_SHARE = 0.15;
 const ICON_WORD = /^[a-z]{1,3}$/;
+const WORD_TOKEN = /(?:[a-z0-9]|(?<=\d)[.,:/'-](?=\d)|(?<![a-z0-9])[.,](?=\d))+/g;
+const NUMBER_TOKEN = /(?<![a-z0-9])[.,]\d+|\d+(?:[.,:/'-]\d+)*/g;
 
 export function rowReading(texts: readonly string[]): RowReading {
-  const words = texts.join(" ").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  return { words, digits: words.join("").replace(/\D/g, "") };
+  const normalized = texts.join(" ").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const words = normalized.match(WORD_TOKEN) ?? [];
+  const digits = (normalized.match(NUMBER_TOKEN) ?? []).join(" ");
+  return { words, digits };
 }
 
 const edits = (a: string, b: string): number => {

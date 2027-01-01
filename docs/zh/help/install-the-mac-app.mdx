@@ -1,0 +1,52 @@
+---
+title: "安装 Mac 应用"
+description: "下载 Lusor for Mac，登录并保持应用为最新版本。"
+---
+
+Lusor Mac 应用（**Lusor for Mac**）可将你自己的 iPhone 连接到 Lusor，并运行与你在 [app.lusor.ai](https://app.lusor.ai) 上使用的相同的应用。只有在连接运行 iOS 17 至 25 的 iPhone 时才需要它。在 iOS 27+ 上，可通过 [Lusor AI](/zh/help/install-the-iphone-app) 通过 Wi-Fi 配对，无需数据线或电脑。在 iOS 26（iOS 26.4+）上，可通过 **Lusor AI** 通过 Wi-Fi 配对，并使用 Chrome 或 Edge 浏览器通过 **Lusor Link** 进行一次性的 WebUSB 配对（无需 Mac 或 Xcode），也可以将 **Lusor for Mac** 作为可选的后备方案。Lusor Phone 可直接在浏览器中的 app.lusor.ai 上使用。
+
+## 要求
+
+- 一台搭载 Apple 芯片的 Mac。Mac 应用无法在 Intel Mac 上运行。
+- 一个 Lusor 账号。你可以在设置应用时创建账号。
+- 要连接运行 iOS 17 至 25 的 iPhone，还需要完整的 Xcode，并在 Xcode 中登录 Apple ID。在 iOS 27+ 上，Lusor for Mac 无需 Xcode 即可使用。请参阅[连接你的 iPhone](/zh/help/connect-your-iphone#要求)。
+
+## 安装
+
+<Steps>
+  <Step title="下载应用">
+    下载 [Lusor for Mac](https://releases.lusor.ai/mac/Lusor-latest.dmg) 。应用中的 **Add phone** → **Personal iPhone** 下也有相同的链接，标记为 **Download Lusor for Mac**。
+  </Step>
+  <Step title="将其移到应用程序文件夹">
+    打开下载的文件，将 **Lusor** 拖入你的 **Applications** 文件夹。
+  </Step>
+  <Step title="打开 Lusor 并登录">
+    从 Applications 打开 Lusor。在 **Sign in to Lusor** 页面上，选择 **Continue in browser**。浏览器会打开，供你登录或创建账号。完成后，Mac 应用会自动继续。
+  </Step>
+  <Step title="选择你的 iPhone 所属位置">
+    如果你属于多个组织，Lusor 会询问 **Which organization?**，然后询问 **Which workspace?**。设置完成后，你的 iPhone 会加入该工作区。
+  </Step>
+</Steps>
+
+要继续使用 iPhone，请按照[连接你的 iPhone](/zh/help/connect-your-iphone)操作。
+
+## 菜单栏菜单
+
+Lusor 会在 Mac 菜单栏中放置一个图标。其菜单会显示你的 iPhone 是否已连接，并包含以下项目：
+
+| 项目 | 作用 |
+| --- | --- |
+| **Open Lusor** | 打开应用窗口。 |
+| **Find iPhones…** | 查找连接到此 Mac 的 iPhone，以便设置另一台 iPhone。 |
+| **Reconnect iPhone** | 在 iPhone 停止连接或需要处理时，尝试重新连接。 |
+| **Pause iPhone** | 阻止智能体使用 iPhone：**Pause for 1 hour**、**Pause until tomorrow** 或 **Pause until I resume**。 |
+| **Check for Updates…** | 检查应用是否有新版本。 |
+| **Quit Lusor** | 退出应用。Lusor 关闭期间，智能体无法访问你的 iPhone。 |
+
+## 账号页面在浏览器中打开
+
+在 Mac 应用中，**Members**、**Billing**、**Connectors** 和 **API Keys** 会在浏览器中的 app.lusor.ai 上打开，而不是在应用内打开。这些项目标记为 **Open Lusor Web**。
+
+## 更新
+
+Lusor 会在启动时以及之后每隔几小时检查更新。更新准备好后，你会收到通知，菜单栏项目会变为 **Install Lusor *version* and Restart…**。只有在你选择该项目时才会安装更新，因为重启会停止 iPhone 上正在运行的任何智能体任务。

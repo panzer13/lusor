@@ -1,0 +1,38 @@
+---
+title: "Perplexity"
+description: "将 Lusor 作为自定义远程连接器添加到 Perplexity。"
+---
+
+自定义远程连接器适用于 Perplexity Pro、Max 和 Enterprise。在 Enterprise 组织中，管理员需先开启 **允许成员添加自定义连接器**。
+
+<Steps>
+  <Step title="添加连接器">
+    打开侧边栏中的 **Plugins**（如果还看不到 Plugins，请打开 **Customize → Connectors**）。选择 **Add custom → Add MCP connector**，然后选择 **Remote**。
+  </Step>
+  <Step title="填写表单">
+    | 字段 | 值 |
+    | --- | --- |
+    | 名称 | `Lusor` |
+    | MCP 服务器 URL | `https://mcp.lusor.ai/mcp` |
+    | 身份验证（位于 **Advanced** 下） | OAuth |
+    | 传输方式 | Streamable HTTP |
+
+    客户端 ID 和密钥留空。Perplexity 会自行向 Lusor 注册。勾选确认项并选择 **Add**。
+  </Step>
+  <Step title="登录">
+    选择 Lusor 卡片开始登录。登录 Lusor 并选择你的工作区。
+  </Step>
+  <Step title="试一试">
+    向 Perplexity 提问：*"使用 Lusor，列出我的手机。"*
+  </Step>
+</Steps>
+
+## 作为插件安装
+
+Perplexity 也可以从 GitHub 将 Lusor 作为插件导入。在 Plugins 页面选择 **Add custom → Upload plugin or skill**，导入 `https://github.com/lusor-ai/plugins/tree/main/plugins/lusor`，然后连接它添加的 Lusor 连接器。
+
+## 组织连接器
+
+管理员打开 **Organization settings → Connectors**，选择 **Custom connector** 并填写相同的字段。新建的组织连接器默认处于关闭状态：将其开启后成员即可使用，成员随后使用各自的 Lusor 账号登录。
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。

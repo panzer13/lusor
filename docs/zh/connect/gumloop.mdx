@@ -1,0 +1,143 @@
+---
+title: "Gumloop"
+description: "通过 Add Custom MCP 将 Lusor 的远程 MCP 服务器连接到 Gumloop 智能体，读取并操控真实的 iPhone 和 Android 应用。"
+---
+
+通过 Gumloop 的 **Add Custom MCP** 流程，使用 Lusor 的实时远程 Streamable HTTP MCP 服务器 `https://mcp.lusor.ai/mcp`，将 Lusor 连接到 Gumloop 智能体。
+
+```
+https://mcp.lusor.ai/mcp
+```
+
+Lusor 目前以 Custom MCP 服务器的形式接入 Gumloop，尚未列入 Gumloop 的预置连接器目录。智能体通过 Gumloop 调用 Custom MCP 服务器，因此身份验证和自定义请求头在所有模型上的工作方式一致。
+
+## 前提条件
+
+- **Gumloop 工作区。** 在 Gumloop 中拥有 **Customize**、**Connectors** 和 **Add Custom MCP** 的访问权限，或在 Gumloop Enterprise 的 **Connectors & MCP** 下拥有 **Proxied MCPs** 的访问权限。
+- **Lusor 工作区 API 密钥。** 在 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 下创建密钥。仅将其保存在 Gumloop 的个人或团队凭据存储中，切勿放入提示词、工作流输入或受版本控制的配置中。API 密钥可访问 27 个工具：上述 20 个工具，外加 7 个用于 Cloud Phone 生命周期、目录应用安装和 `/v1` API 访问的工具。
+- **已连接的手机（首次检查时可省略）。** 即使未配对任何手机，也可以验证工具发现并调用 `lusor_list_phones`，且不消耗任何 Lusor 额度（与 Gumloop 平台或模型用量分开计费）。准备好运行应用任务后，可通过 [Lusor Launcher](/zh/help/connect-your-android) 配对您自己的 Android 12 或更高版本手机，通过 [Lusor AI](/zh/help/install-the-iphone-app) 以 Wi-Fi 配对 iOS 27+ iPhone（无需电脑），通过 **Lusor AI** 加一次性 Chrome 或 Edge USB 配对来以 Wi-Fi 配对 iOS 26（iOS 26.4+）iPhone（无需 Mac 或 Xcode），通过 [Lusor for Mac](/zh/help/connect-your-iphone) 配对 iOS 17 至 25 iPhone，或添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)（Cloud Android 或 Cloud iPhone）。
+
+## 将 Lusor 添加为 Custom MCP 服务器
+
+按照 Gumloop 的 [Custom MCP servers](https://docs.gumloop.com/nodes/mcp/custom_mcp_servers) 流程操作：
+
+<Steps>
+  <Step title="在 Gumloop 中打开 Connectors">
+    在左侧边栏选择 **Customize**，然后打开 **Connectors** 标签页。在 **My Connectors** 中，点击目录工具栏右侧的 **Add Custom MCP**，打开 **Connect MCP Server** 对话框。
+  </Step>
+  <Step title="输入 Lusor 的 MCP 服务器 URL">
+    在 **MCP Server URL** 中输入 `https://mcp.lusor.ai/mcp`，然后点击 **Connect**。
+
+    ```text
+    https://mcp.lusor.ai/mcp
+    ```
+  </Step>
+  <Step title="配置 API Key / Credentials">
+    在 **Configure** 对话框中，打开 **Authentication** 下拉菜单并选择 **API Key / Credentials**。
+
+    在 Gumloop 的凭据表单中使用以下两种方式之一，切勿在两个字段中都填写 `Authorization`，因为大小写不同可能导致两个值都被发送：
+
+    - **Access Token / API Key：** 粘贴您的 Lusor 工作区 API 密钥。Gumloop 会在每次请求中发送 `Authorization: Bearer <token>`。
+    - **Additional Header：** 点击 **Add Header**，将请求头名称设为 `Authorization`，值设为 `Bearer <your-lusor-api-key>`。
+
+    ```text Header format (store the key in Gumloop Credentials, never in prompts)
+    Authorization: Bearer <your-lusor-api-key>
+    ```
+
+    选择个人或团队凭据范围并保存。
+
+    <Note>
+    由于 `https://mcp.lusor.ai/mcp` 声明了 OAuth 2.0 发现，Gumloop 在检查该 URL 时可能会在 **Detected Auth** 下显示 **OAuth 2.0**。请按上文所示使用 **API Key / Credentials**，以获得文档所述的 27 工具 API 密钥配置。Lusor MCP 上的 OAuth 登录仅开放 20 个工具，且本指南未在 Gumloop 内对其进行端到端验证。
+    </Note>
+  </Step>
+  <Step title="将 Lusor 附加到 Gumloop 智能体">
+    打开 **Agent** 标签页，在 **What I do** 下选择 **Connectors**，点击 **Add connector**，在 **Add Connectors** 中搜索已保存的 **Lusor** MCP 服务器，点击其旁边的 **+**，然后点击 **Save**。
+  </Step>
+  <Step title="无需手机即可验证连接">
+    在打开任何应用之前，先执行只读的 `lusor_list_phones` 检查：
+
+    ```text Connection check prompt
+    Call lusor_list_phones without opening any app, and show each phone's id, platform, online state, and status.
+    ```
+
+    **预期结果。** 智能体会发现 Lusor 的工具并返回您工作区中的手机；如果尚未连接手机，则返回空手机列表及配对步骤。此过程不消耗任何 Lusor 额度，也不会打开任何应用。Gumloop 平台和模型用量由 Gumloop 单独计费。
+  </Step>
+</Steps>
+
+## 在 Gumloop Enterprise 上进行组织级设置
+
+企业管理员可以将 Lusor 配置为 Proxied MCP，为整个组织一次性完成设置：
+
+1. 打开 **Settings**，进入 **Connectors & MCP**，选择 **Proxied MCPs**，然后点击 **Connect**。
+2. 如果提示选择 **Connection type**，选择 **Public URL** 并输入 `https://mcp.lusor.ai/mcp`。
+3. 在 **Authentication** 下选择 **API Key / Credentials**，在 Gumloop 的凭据存储中输入您的工作区密钥并保存。组织的 Custom 角色、Guardrails 和凭据可见性规则仍然适用。
+
+## 可选工作流配方：移动应用检查结果发送到 Slack 或 Notion
+
+当 Lusor 工作区中有在线且空闲的手机就绪时，在同一 Gumloop 智能体上同时附加 Lusor 和指定的 Slack、Notion 或电子邮件连接器。针对有边界的智能体运行，调整以下模板指令：
+
+```text Optional Gumloop agent workflow
+1. Call lusor_list_phones first. Use only the explicit phone_id you selected, and verify it is online and idle. If that phone is offline or busy, or if the target is ambiguous, stop and report the phone status. Do not buy or add a phone.
+2. Call lusor_agent ONCE with phone_id, prompt, schema, and max_duration_seconds set to 120 (runtime cap only, not a credit cap; paid calls use Lusor credits):
+   Prompt: "Open <your-installed-app>, search for <target-item>, and return the in-app price, member discount, and stock status as JSON."
+   Schema fields: inAppPrice (string), memberDiscount (string), and inStock (boolean).
+3. While status is started, queued, running, or executing, call lusor_agent_status with the same id and wait_seconds 50. Repeat only lusor_agent_status until it leaves those active states; never call lusor_agent again for the same task.
+4. If status is awaiting_human, failed, or cancelled, stop and report the status, question, or error. Passwords and verification codes are entered only in the Lusor app, never in chat or lusor_agent_reply.
+5. Only when status is completed, send only the selected non-sensitive fields from data (inAppPrice, memberDiscount, inStock) to your designated Slack channel or Notion database. Never forward screenshots or private recording links.
+```
+
+对于已知屏幕的单屏读取，请使用 `lusor_scrape` 并传入 `app://` 地址，而不是 `lusor_agent`。对于已打开屏幕上的多轮步骤，请使用 `lusor_interact`。
+
+## 工具访问与安全
+
+- **工作区范围与运行时限制。** 工作区 API 密钥可访问 27 个工具，范围限定于一个 Lusor 工作区，Lusor API 会检查每次调用。远程 `lusor_agent` 接受 `max_duration_seconds`，仅用于限制运行时长，而非额度消耗。付费调用会消耗工作区额度（订阅制 Cloud Phone 还会消耗 Lusor Phone 分钟数）。
+- **Lusor 内置确认机制。** `lusor_add_phone` 和 `lusor_remove_phone` 会先返回价格报价，在通过 `confirm_preview_id` 确认之前不会做任何更改。`lusor_wipe_phone` 要求提供手机的准确名称。`lusor_report_issue` 会在发送前预览草稿。`lusor_api_call` 仅能访问您的工作区密钥所允许的、已文档化的 `/v1/` 路由，不会在工具输出中暴露密钥，也无法绕过具名的清除或报告确认。
+- **密钥与输出卫生。** 仅将 Lusor API 密钥保存在 Gumloop 凭据中，切勿放入提示词、工作流输入或转发的输出中。密码和验证码请求只能在 Lusor 应用中应答，切勿通过 `lusor_agent_reply` 应答。仅转发 `data` 中选定的非敏感字段，切勿将截图或私人录制发送到外部连接器。
+- **Gumloop 保留的请求头。** Gumloop 会在活动轮次期间自动发送 `X-Gumloop-Session-Id` 和 `X-Gumloop-Turn-Id` 用于关联，且不允许通过 **Additional Header** 覆盖它们。
+
+## 故障排查
+
+| 症状 | 可能原因 | 解决方法 |
+| --- | --- | --- |
+| Gumloop 无法连接到服务器 | URL 拼写错误或多余的路径段 | 确认 **MCP Server URL** 完全为：`https://mcp.lusor.ai/mcp`。 |
+| `401 Unauthorized` | `Authorization` 请求头缺失、已撤销或重复 | 在 `app.lusor.ai` 的 **API keys** 下重新生成工作区密钥。仅使用 **Access Token / API Key** 或在 **Additional Header** 下使用一个 `Authorization` 请求头，不要两者同时使用。 |
+| 智能体忽略 Lusor 工具 | 连接器未附加到智能体，或提示词不明确 | 打开 **Agent** 标签页，确认 **Lusor** 已保存在 **What I do** 下的 **Connectors** 中，并在提示词中明确写出 `lusor_list_phones`。 |
+| `device_required` 或手机离线错误 | 工作区中有多部手机，或目标手机离线 | 先调用 `lusor_list_phones` 或 `lusor_check_connection`，并向 `lusor_agent`、`lusor_scrape` 或 `lusor_interact` 传入明确的在线且空闲的 `phone_id`。 |
+| 截图无法在聊天中显示 | 无痕聊天或超出图片限制 | 在无痕聊天之外运行。Gumloop 每个工具结果最多显示四张 PNG、JPEG、非动画 GIF 或 WebP 图片，宽高至少 8 px，每张最大 10 MB 且不超过 2400 万像素。 |
+
+## 常见问题
+
+### Lusor 是否列入 Gumloop 的预置连接器目录？
+
+尚未列入。目前请在 Gumloop 的 **Customize**、**Connectors** 和 **Add Custom MCP** 下，使用 `https://mcp.lusor.ai/mcp` 连接 Lusor。
+
+### 自定义请求头在 Gumloop 的所有模型上都能用吗？
+
+可以。智能体通过 Gumloop 调用 Custom MCP 服务器，因此 **Access Token / API Key** 和 **Additional Header** 设置在所有模型上的工作方式一致。
+
+### Lusor MCP 上的 API Key / Credentials 与 OAuth 有什么区别？
+
+API 密钥可访问 27 个工具：上述 20 个工具，外加 7 个用于 Cloud Android 手机生命周期（`lusor_add_phone`、`lusor_remove_phone`、`lusor_wipe_phone`）、Cloud Android 和 Cloud iPhone 目录应用安装（`lusor_install_app`、`lusor_list_app_installs`）以及 `/v1` API 访问（`lusor_api_ref`、`lusor_api_call`）的工具。OAuth 登录仅开放 20 个工具。本指南使用 **API Key / Credentials**，因为它覆盖全部 27 个工具，且不依赖 Gumloop 中未经证实的 OAuth 交接。
+
+### Gumloop 智能体可以控制哪些手机？
+
+与您的 API 密钥关联的工作区中的任何手机：您自己的 Android 12 或更高版本手机，通过 [Lusor Launcher](/zh/help/connect-your-android) 配对；您自己的 iOS 27+ iPhone，通过 [Lusor AI](/zh/help/install-the-iphone-app) 以 Wi-Fi 配对；您自己的 iOS 26（iOS 26.4+）iPhone，通过 **Lusor AI** 加一次性 Chrome 或 Edge USB 配对来以 Wi-Fi 配对（无需 Mac）；iOS 17 至 25 iPhone，通过 [Lusor for Mac](/zh/help/connect-your-iphone) 配对；或托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)（Cloud Android 或 Cloud iPhone）。
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 20 个 OAuth 工具、全部 27 个 API 密钥工具以及工作区边界。
+  </Card>
+  <Card title="Agent" icon="robot" href="/zh/core/agent">
+    向 Lusor Agent 传入提示词、JSON schema 和运行选项。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在已打开的应用屏幕上执行多轮提示词、代码或直接操作。
+  </Card>
+  <Card title="安全与人工审批" icon="shield-check" href="/zh/core/safety-and-human-approvals">
+    查看工作区控制、Vault 密钥和实时视图接管。
+  </Card>
+</CardGroup>
+
+最后更新：2026-12-22

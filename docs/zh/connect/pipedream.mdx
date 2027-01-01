@@ -1,0 +1,172 @@
+---
+title: "Pipedream"
+description: "Pipedream Workflows 已于 2026 年 12 月 4 日下线，并于 2026 年 12 月 17 日弃用。本页为迁移参考，介绍如何将 Lusor @lusor/sdk 和 REST 步骤迁移到 n8n、Make、Activepieces 或直接使用 @lusor/sdk。"
+---
+
+<Warning>
+Pipedream Workflows 已于 **2026 年 12 月 4 日**下线，并于 **2026 年 12 月 17 日**正式弃用，Workflows 数据计划于 **2027 年 4 月 30 日**删除。Pipedream Connect 不能直接替代 Pipedream Workflows。请勿在 Pipedream Workflows 上构建新的 Lusor 自动化；请使用下方仍在运营的工作流平台或直接使用 `@lusor/sdk` 代码。
+</Warning>
+
+本页为迁移参考，面向需要在 **2027 年 4 月 30 日**之前将现有调用 Lusor 的 Pipedream Workflows 迁出 Pipedream 的团队。
+
+## Lusor 自动化的可用替代方案
+
+选择一个仍在运营的工作流运行器，或直接调用 `@lusor/sdk`：
+
+- **[n8n](/zh/connect/n8n)：** 使用内置的 HTTP Request 节点运行启动、等待、轮询循环，将内置 MCP Client 节点连接到 `https://mcp.lusor.ai/mcp`，或在自托管 n8n 上安装 `n8n-nodes-lusor` 社区节点。
+- **[Make](/zh/connect/make)：** 将 Make 内置的 **MCP Client** 连接到 `https://mcp.lusor.ai/mcp`，或使用 **HTTP > Make a request**、**Tools > Sleep** 以及去重的 `GET` 状态读取来调用 `/v1` 路由。
+- **[Activepieces](/zh/connect/activepieces)：** 在 Activepieces Cloud 或自托管部署中使用内置的 **HTTP**、**Delay**、TypeScript **Code** 和 **MCP Client** 组件。
+- **[`@lusor/sdk`](/zh/sdks/typescript)：** 直接在你自己的服务、cron 任务或 worker 中运行相同的 TypeScript 或 Node.js `@lusor/sdk` 代码，无需托管工作流封装。
+
+## 将现有 Lusor 工作流迁出 Pipedream
+
+如果你的团队此前在 Pipedream Workflows 中运行 Lusor，请在 **2027 年 4 月 30 日**之前导出步骤逻辑，并将凭据和轮询循环迁移到上述任一仍在运营的平台。
+
+### 1. 将 `LUSOR_API_KEY` 移出 Pipedream Environment Variables
+
+1. 从 [Lusor 应用](https://app.lusor.ai) 的 **Settings** > **API Keys** 中获取你的 `lusor_...` 工作区密钥（或在迁移期间轮换密钥）。参见 [身份验证](/zh/authentication)。
+2. 将密钥存储在新运行器的密钥存储中（n8n Credentials、Make HTTP API key keychain、Activepieces Connections 或运行时环境变量），不要硬编码在源码中。
+3. 对于拥有多部手机的工作区，从 `GET /v1/devices`（或 `lusor.devices.list()`）读取手机 ID，并在每个任务请求中显式传入 `device`。
+
+### 2. 将 Node.js `@lusor/sdk` 步骤移植为独立的 Node.js 或 Bun 脚本
+
+此前在 Pipedream `defineComponent` 步骤中导入 `@lusor/sdk` 的代码，只需移除 `defineComponent` 包装即可直接移植为独立的 Node.js 或 Bun 脚本。对于 Activepieces 的 TypeScript **Code** 步骤，请参阅 [Activepieces 指南](/zh/connect/activepieces)，了解导出的 `code(inputs)` 入口点、映射的密钥输入以及返回结果。
+
+#### 只读连接检查（`lusor.devices.list`）
+
+在运行应用任务之前，以零 Lusor 额度成本确认迁移后的密钥和手机 ID：
+
+```typescript
+import { Lusor } from "@lusor/sdk";
+
+const lusor = new Lusor({ apiKey: process.env.LUSOR_API_KEY });
+const devices = await lusor.devices.list();
+console.log(devices.map((d) => ({ id: d.id, name: d.name, platform: d.platform, status: d.status })));
+```
+
+#### 抓取屏幕或运行 agent 任务
+
+下方示例路径 `app://settings/general/about` 会在英文版 iPhone 上打开 Settings。字面量 `app://` 路径与该手机平台和语言下的可见屏幕标题匹配，因此在 Android 或其他语言环境下请替换为对应的可见路径（例如 Android Settings 显示 "About phone" 时使用 `app://settings/about-phone`）。
+
+```typescript
+import { Lusor } from "@lusor/sdk";
+
+const lusor = new Lusor({ apiKey: process.env.LUSOR_API_KEY });
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown"],
+});
+console.log({
+  status: doc.status,
+  markdown: doc.markdown,
+  metadata: doc.metadata,
+});
+```
+
+如需运行带额度上限的自主 agent 任务，请调用 `lusor.agent({ prompt, maxCredits })`（或使用 `maxCredits` 调用 `POST https://api.lusor.ai/v1/agent`）。
+
+### 3. 替换 `$.flow.delay` 和 `pd.flow.delay` 轮询循环
+
+现有 Pipedream 工作流中调用 `POST`、使用 `$.flow.delay`（Node.js）或 `pd.flow.delay`（Python）暂停、并在后续步骤中读取 `GET` 的逻辑，可直接映射到 n8n、Make 或 Activepieces 中的 Wait/Sleep/Delay 步骤：
+
+- **只启动一次（`POST`）：** 将 `POST` 放在任何重试或轮询循环之外，避免重复启动手机任务。始终保留 `redirect: "manual"`（Node.js）或 `allow_redirects=False`（Python），确保 `X-Api-Key` 不会跨源跟随重定向。
+- **替换 `$.flow.delay`：** 在 `POST` 启动与 `GET` 状态读取之间，使用 n8n 的 **Wait**、Make 的 **Tools > Sleep** 或 Activepieces 的 **Delay > Delay For**。
+- **替换旧版 `$.send.http()`：** 如果导出的工作流使用了 `$.send.http()`，请改用 `@lusor/sdk`、标准 `fetch`、Python 的 `requests`/`httpx` 或目标平台的同步 HTTP 步骤，以便接收 HTTP `202` 任务 `id`。
+- **按任务 ID 轮询 `GET`：** 检查下方对应的状态路由，直到 `status` 离开 `processing`（crawl 为 `scraping`）。将 `/v1/scrape/{id}`、`/v1/search/{id}` 或 `/v1/agent/{id}` 上的 HTTP `503` `result_unavailable` 视为终止性读取错误，不要重新 `POST`。
+
+独立的 Node.js 或 Bun REST 示例（对于 Activepieces 的 TypeScript **Code** 步骤，请使用导出的 `code(inputs)` 入口点、映射的密钥输入以及返回结果，详见 [Activepieces 指南](/zh/connect/activepieces)）：
+
+```typescript
+const startRes = await fetch("https://api.lusor.ai/v1/scrape", {
+  method: "POST",
+  headers: {
+    "X-Api-Key": process.env.LUSOR_API_KEY ?? "",
+    "Content-Type": "application/json",
+  },
+  redirect: "manual",
+  body: JSON.stringify({
+    // English-language iPhone Settings path; substitute visible path on Android or other languages
+    url: "app://settings/general/about",
+    formats: ["markdown"],
+  }),
+});
+if (!startRes.ok) {
+  throw new Error(`Lusor start failed: HTTP ${startRes.status}`);
+}
+const { id } = (await startRes.json()) as { id: string };
+
+// After a wait step in your target runner, poll GET by task id without re-POSTing:
+const pollRes = await fetch(`https://api.lusor.ai/v1/scrape/${encodeURIComponent(id)}`, {
+  method: "GET",
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY ?? "" },
+  redirect: "manual",
+});
+if (pollRes.status === 503) {
+  console.log({ id, status: "result_unavailable" });
+} else {
+  console.log(await pollRes.json());
+}
+```
+
+每个端点对应的状态路由如下：
+
+| 启动请求 | 对应状态路由 | 运行中状态 | 完成后的输出字段 |
+| --- | --- | --- | --- |
+| `POST /v1/scrape` | `GET /v1/scrape/{id}` | `processing` | `markdown`、`json`、`screenshot`、`screenshots`、`metadata` |
+| `POST /v1/search`（已启用该功能的工作区） | `GET /v1/search/{id}` | `processing` | `videos`、`recordingUrl`、`warning`、`metadata` |
+| `POST /v1/agent` | `GET /v1/agent/{id}` | `processing`（可能暂停于 `awaiting_human`） | `data`、`recordingUrl`、`creditsUsed`、`metadata` |
+| `POST /v1/crawl` | `GET /v1/crawl/{id}` | `scraping` | `data`、`completed`、`total`、`creditsUsed` |
+| `POST /v1/interact` | `GET /v1/interact/{id}` | `processing`（可能暂停于 `awaiting_human`） | `output`、`data`（配合 `formats`）、`recordingUrl`、`error` |
+
+对于 `POST /v1/interact` 的 `direct` 操作，仅支持从 0 开始的寻址方式：快照引用（`{"type": "tap", "ref": "e0", "seq": 1}`）、从 0 开始的选择器（`{"type": "tap", "text": "Search", "index": 0}`）或 `{ x, y }` 坐标。不支持旧版从 1 开始的裸 `index` 寻址。
+
+### 4. 移植 Python 步骤
+
+使用 `requests` 和 `os.environ["LUSOR_API_KEY"]` 的 Python 步骤可直接移植为独立的 Python worker 或框架工具：
+
+```python
+import os
+import requests
+
+
+def map_settings():
+    headers = {
+        "X-Api-Key": os.environ["LUSOR_API_KEY"],
+        "Content-Type": "application/json",
+    }
+    res = requests.post(
+        "https://api.lusor.ai/v1/map",
+        headers=headers,
+        json={"url": "app://settings"},
+        allow_redirects=False,
+        timeout=30,
+    )
+    res.raise_for_status()
+    return res.json()
+```
+
+## 常见迁移问题
+
+| 现象 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 现有 Pipedream 工作流不再执行 | Pipedream Workflows 已于 2026 年 12 月 4 日下线，并于 2026 年 12 月 17 日弃用 | 在 2027 年 4 月 30 日之前导出步骤，并迁移到 [n8n](/zh/connect/n8n)、[Make](/zh/connect/make)、[Activepieces](/zh/connect/activepieces) 或独立的 [`@lusor/sdk`](/zh/sdks/typescript)。不要指望 Pipedream Connect 替代 Workflows。 |
+| 迁移后出现 `401 unauthenticated` 或 `invalid_api_key` | 未在目标运行器的密钥存储中重新创建 `LUSOR_API_KEY` | 将有效的 `lusor_...` 密钥存入新运行器的凭据存储，并检查 `X-Api-Key` 请求头的位置。 |
+| 出现 `400 device_required` 或 `unknown_device` | 工作区有多部手机但未传入 `device` | 通过 `GET /v1/devices` 或 `lusor.devices.list()` 读取手机 ID，并包含 `device`。 |
+| 出现 `409 device_paused` | 目标手机已暂停，不会排队任务 | 在 Lusor 应用中恢复手机，或通过 `PATCH /v1/devices/{deviceId}` 传入 `{"paused": false}`。 |
+| `/v1/search` 上出现 `400 unsupported_format` | 该工作区未启用托管视频搜索 | 确认已启用托管视频搜索，并发送 `"format": "video"`，同时将 `app` 设为 `tiktok`、`instagram` 或 `youtube`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="n8n" icon="diagram-project" href="/zh/connect/n8n">
+    通过 HTTP Request 轮询、MCP Client 或 n8n-nodes-lusor 在 n8n 中运行 Lusor。
+  </Card>
+  <Card title="Make" icon="gears" href="/zh/connect/make">
+    通过 MCP Client 或 HTTP > Make a request 配合 Tools > Sleep 在 Make 中运行 Lusor。
+  </Card>
+  <Card title="Activepieces" icon="puzzle-piece" href="/zh/connect/activepieces">
+    在 Activepieces Cloud 或自托管流程中使用 HTTP、Delay、Code 和 MCP Client 运行 Lusor。
+  </Card>
+  <Card title="TypeScript SDK" icon="code" href="/zh/sdks/typescript">
+    直接从 Node.js、Bun 或 TypeScript 调用 @lusor/sdk。
+  </Card>
+</CardGroup>

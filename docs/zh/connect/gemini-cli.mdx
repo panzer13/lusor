@@ -1,0 +1,82 @@
+---
+title: "Gemini CLI"
+description: "使用 gemini mcp add 或 settings.json 将 Lusor 作为远程 Streamable HTTP MCP 服务器添加到 Gemini CLI。"
+---
+
+Gemini CLI 可连接远程 Streamable HTTP MCP 服务器，并自动发现 Lusor 的 OAuth 登录端点。
+
+## 前提条件
+
+- 已在终端中安装并可正常使用 [Gemini CLI](https://geminicli.com) 。
+- 拥有 [app.lusor.ai](https://app.lusor.ai) 上的 Lusor 账号，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+
+## 将 Lusor 添加到 Gemini CLI
+
+<Steps>
+  <Step title="添加服务器">
+    ```bash
+    gemini mcp add --scope user --transport http lusor https://mcp.lusor.ai/mcp
+    ```
+
+    `--scope user` 会将 Lusor 保存到 `~/.gemini/settings.json`，对所有项目生效。省略 `--scope user` 则仅保存到当前项目的 `.gemini/settings.json`（项目设置需要在 Gemini CLI 中信任该文件夹）。
+  </Step>
+  <Step title="登录">
+    启动 `gemini` 并运行：
+
+    ```text
+    /mcp auth lusor
+    ```
+
+    在浏览器中登录 Lusor，并选择 Gemini CLI 应使用其手机的工作区。
+  </Step>
+  <Step title="验证连接">
+    在终端中检查已注册的服务器：
+
+    ```bash
+    gemini mcp list
+    ```
+
+    预期结果：`lusor` 显示为已配置的 HTTP 服务器，且 Gemini CLI 中的 `/mcp` 显示 `lusor` 已连接，并带有其 20 个登录工具。
+  </Step>
+  <Step title="尝试只读检查">
+    在 Gemini CLI 会话中提问：*"列出我的 Lusor 手机。"*
+
+    预期结果：Gemini CLI 调用 `lusor_list_phones`，并报告每台手机的名称、id 和在线状态，不会打开任何应用。
+  </Step>
+</Steps>
+
+## 手动配置
+
+将以下内容放入 `~/.gemini/settings.json`（用户级）或 `.gemini/settings.json`（项目级）以通过 OAuth 连接。Streamable HTTP 请使用 `httpUrl`，因为 Gemini CLI 将 `url` 保留给旧版 SSE：
+
+```json ~/.gemini/settings.json
+{
+  "mcpServers": {
+    "lusor": {
+      "httpUrl": "https://mcp.lusor.ai/mcp"
+    }
+  }
+}
+```
+
+请使用 OAuth 登录（`/mcp auth lusor`），不要在命令行中传递明文 API 密钥，也不要在 `settings.json` 或仓库配置中写入静态 `Authorization` 请求头。对于需要工作区 API 密钥的无人值守运行，请使用 [Local CLI](/zh/core/local-cli)（`--cloud`）或 [TypeScript SDK](/zh/sdks/typescript)，并从密钥管理器或运行时环境中加载 `LUSOR_API_KEY`。
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 的开源 Kits 和 App Skills，让 Gemini CLI 遵循经过验证的移动端工作流：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+Gemini CLI 还可以直接针对本地 Android 手机、iPhone、模拟器、仿真器或 Lusor Cloud Phones 运行 [Local CLI](/zh/core/local-cli) 命令（`npx lusor-ai`）。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| `/mcp` 中 `lusor` 显示为 **Disconnected** | 配置使用了 `"url"` 而非 `"httpUrl"`，或 `settings.json` 中的 JSON 无效 | 在 `settings.json` 中将 `"url"` 改为 `"httpUrl"`，检查 JSON 语法，然后运行 `/mcp refresh`。 |
+| 项目 `.gemini/settings.json` 被忽略 | 该工作区文件夹未在 Gemini CLI 中标记为受信任 | 在 Gemini CLI 中将该文件夹标记为受信任，或使用 `--scope user` 将条目移至 `~/.gemini/settings.json`。 |
+| 调用失败并返回 `401 Unauthorized` | OAuth 会话已过期 | 在 Gemini CLI 中运行 `/mcp auth lusor`，重新完成浏览器登录。 |
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。

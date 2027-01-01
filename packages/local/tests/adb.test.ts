@@ -308,7 +308,9 @@ fi`);
     expect(readCalls().map((c) => c.slice(3))).toEqual([
       ["getprop", "ro.build.version.sdk"],
       ["input", "keycombination", "113", "123"],
-      ["input", "text", text],
+      ["input", "text", "abcdefghijkl"],
+      ["input", "text", "mnopqrstuvwx"],
+      ["input", "text", "yz"],
     ]);
   });
 
@@ -317,6 +319,72 @@ fi`);
     const result = await driver.dispatch({ verb: "type", params: { text: "draft", clear: false, append_at_end: true } });
     expect(result).toMatchObject({ answered: true, reply: { ok: false } });
     expect(readCalls().filter((c) => c[3] === "input").map((c) => c[4])).toEqual(["keycombination"]);
+  });
+
+  const DELETE_ALL = ["keyevent", ...Array<string>(200).fill("67")];
+
+  test.each(["31", "32"])("clearing a field on Android 12/12L (API %s) never invokes keycombination", async (sdk) => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-api-" + sdk, `if [ "$4" = getprop ]; then echo ${sdk}; fi`);
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keyevent", "123"],
+      DELETE_ALL,
+    ]);
+  });
+
+  test("clearing a field on Android 13+ selects all with Ctrl+A and deletes once", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-api-33", 'if [ "$4" = getprop ]; then echo 33; fi');
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "29"],
+      ["keyevent", "67"],
+    ]);
+  });
+
+  test("clearing a field falls back to 200 deletes when Ctrl+A is rejected", async () => {
+    const { driver, readCalls } = makeArgvAdbStub(
+      "clear-combo-rejected",
+      'if [ "$4" = getprop ]; then echo 33; fi\nif [ "$4" = input ] && [ "$5" = keycombination ]; then exit 1; fi',
+    );
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "29"],
+      ["keyevent", "123"],
+      DELETE_ALL,
+    ]);
+  });
+
+  test("clearing a field still tries Ctrl+A when the SDK level cannot be read", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-no-sdk", 'if [ "$4" = getprop ]; then exit 1; fi');
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "29"],
+      ["keyevent", "67"],
+    ]);
+  });
+
+  // The SDK probe gets the driver's own 15 s per-call timeout, so this waits for it on purpose:
+  // a wedged getprop must not cost the caller the clear it asked for.
+  test("clearing a field still tries Ctrl+A when the SDK probe never answers", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-sdk-hangs", 'if [ "$4" = getprop ]; then exec sleep 60; fi');
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "29"],
+      ["keyevent", "67"],
+    ]);
+  }, 30_000);
+
+  test("a type with clear: true on Android 12 empties the field before typing", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-type-api-31", 'if [ "$4" = getprop ]; then echo 31; fi');
+    expect(await driver.dispatch({ verb: "type", params: { text: "draft", clear: true } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keyevent", "123"],
+      DELETE_ALL,
+      ["text", "draft"],
+    ]);
   });
 
   test("a targeted retype after clearing still focuses the field without moving to the end", async () => {
@@ -334,10 +402,35 @@ fi`);
     expect(calls()).toEqual([]);
   });
 
+  test("refuses tab characters before running adb across type, type_secret, targeted fill, long ASCII, and Unicode", async () => {
+    const target = { bounds: { left: 32, top: 208, right: 688, bottom: 296 } };
+    const cases: Array<{ verb: "type" | "type_secret"; params: Record<string, unknown> }> = [
+      { verb: "type", params: { text: "a\tb c", clear: true, target } },
+      { verb: "type", params: { text: "a\tb", clear: false, append_at_end: true, target } },
+      { verb: "type", params: { text: "longer_than_twelve\tchars", clear: true } },
+      { verb: "type", params: { text: "caf\u00e9\tlatte" } },
+      { verb: "type", params: { text: "secret_flag\t123456", secret: true, clear: true, target } },
+      { verb: "type_secret", params: { text: "secret_verb\t123456", clear: true, target } },
+    ];
+    for (const { verb, params } of cases) {
+      const out = await send(verb, params);
+      expect(out).toEqual({
+        answered: true,
+        reply: {
+          ok: false,
+          verb,
+          exit_code: 1,
+          error: `${verb}: text may not contain tab characters (\\t) because Tab moves focus out of the field; use key/press "tab" instead`,
+        },
+      });
+    }
+    expect(calls()).toEqual([]);
+  });
+
   test("passes shell metacharacters as one escaped argument", async () => {
-    const out = await send("type", { text: "a;b $(reboot)" });
+    const out = await send("type", { text: "a;b $(id)" });
     expect(out).toMatchObject({ answered: true, reply: { ok: true } });
-    expect(calls()).toEqual([["-s", "emulator-5554", "shell", "input", "text", "a\\;b%s\\$\\(reboot\\)"]]);
+    expect(calls()).toEqual([["-s", "emulator-5554", "shell", "input", "text", "a\\;b%s\\$\\(id\\)"]]);
   });
 
   test("keeps a literal %s apart from a typed space", async () => {
@@ -976,7 +1069,34 @@ describe("AdbDriver Unicode/Hangul typing and ClipHelper fallback", () => {
     ]);
   });
 
-  test("pastes long non-secret ASCII lines (>=24 chars) via clipboard", async () => {
+  test("pastes non-secret ASCII lines of 12 to 23 chars (including Lusor Eval C WithSkill) via clipboard", async () => {
+    const { driver: stub, readCalls } = makeAdbStub("adb-ascii-medium", 'if [ "$4" = getprop ]; then echo 33; fi');
+    const short11 = "12345678901";
+    const exact12 = "123456789012";
+    const query22 = "Lusor Eval C WithSkill";
+    expect(await stub.dispatch({ verb: "type", params: { text: short11 } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    expect(await stub.dispatch({ verb: "type", params: { text: exact12 } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    expect(await stub.dispatch({ verb: "type", params: { text: query22 } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    expect(readCalls()).toEqual([
+      ["-s", "emulator-5554", "shell", "input", "text", short11],
+      ["-s", "emulator-5554", "shell", "'cmd'", "'clipboard'", "'set-text'", `'${exact12}'`],
+      ["-s", "emulator-5554", "shell", "getprop", "ro.build.version.sdk"],
+      ["-s", "emulator-5554", "shell", "input", "keycombination", "113", "50"],
+      ["-s", "emulator-5554", "shell", "'cmd'", "'clipboard'", "'set-text'", `'${query22}'`],
+      ["-s", "emulator-5554", "shell", "input", "keycombination", "113", "50"],
+    ]);
+  });
+
+  test("pastes long non-secret ASCII lines (>=12 chars) via clipboard", async () => {
     const { driver: stub, readCalls } = makeAdbStub("adb-ascii-long", "exit 0");
     const text = "A long ASCII sentence that should paste in one action.";
     expect(await stub.dispatch({ verb: "type", params: { text } })).toMatchObject({
@@ -990,7 +1110,7 @@ describe("AdbDriver Unicode/Hangul typing and ClipHelper fallback", () => {
     ]);
   });
 
-  test("keeps long ASCII type_secret strictly on adb shell input text without touching clipboard", async () => {
+  test("keeps long ASCII type_secret strictly on chunked adb shell input text without touching clipboard", async () => {
     const { driver: stub, readCalls } = makeAdbStub("adb-ascii-long-secret", "exit 0");
     const secretText = "super-long-ascii-secret-password-over-24-chars";
     expect(await stub.dispatch({ verb: "type_secret", params: { text: secretText } })).toMatchObject({
@@ -998,11 +1118,14 @@ describe("AdbDriver Unicode/Hangul typing and ClipHelper fallback", () => {
       reply: { ok: true },
     });
     expect(readCalls()).toEqual([
-      ["-s", "emulator-5554", "shell", "input", "text", "super\\-long\\-ascii\\-secret\\-password\\-over\\-24\\-chars"],
+      ["-s", "emulator-5554", "shell", "input", "text", "super\\-long\\-a"],
+      ["-s", "emulator-5554", "shell", "input", "text", "scii\\-secret\\-"],
+      ["-s", "emulator-5554", "shell", "input", "text", "password\\-ove"],
+      ["-s", "emulator-5554", "shell", "input", "text", "r\\-24\\-chars"],
     ]);
   });
 
-  test("keeps long ASCII type with secret: true strictly on adb shell input text without touching clipboard", async () => {
+  test("keeps long ASCII type with secret: true strictly on chunked adb shell input text without touching clipboard", async () => {
     const { driver: stub, readCalls } = makeAdbStub("adb-ascii-long-secret-flag", "exit 0");
     const secretText = "super-long-ascii-secret-password-over-24-chars";
     expect(await stub.dispatch({ verb: "type", params: { text: secretText, secret: true } })).toMatchObject({
@@ -1010,11 +1133,14 @@ describe("AdbDriver Unicode/Hangul typing and ClipHelper fallback", () => {
       reply: { ok: true },
     });
     expect(readCalls()).toEqual([
-      ["-s", "emulator-5554", "shell", "input", "text", "super\\-long\\-ascii\\-secret\\-password\\-over\\-24\\-chars"],
+      ["-s", "emulator-5554", "shell", "input", "text", "super\\-long\\-a"],
+      ["-s", "emulator-5554", "shell", "input", "text", "scii\\-secret\\-"],
+      ["-s", "emulator-5554", "shell", "input", "text", "password\\-ove"],
+      ["-s", "emulator-5554", "shell", "input", "text", "r\\-24\\-chars"],
     ]);
   });
 
-  test("falls back cleanly to input text when clipboard paste fails on long pure-ASCII lines", async () => {
+  test("chunks input text cleanly when clipboard paste fails on pure-ASCII lines", async () => {
     const { driver: stub, readCalls } = makeAdbStub(
       "adb-ascii-clip-fallback",
       `if [ "$3" = "shell" ] && [ "$4" = "'cmd'" ] && [ "$5" = "'clipboard'" ]; then\n`
@@ -1030,7 +1156,35 @@ describe("AdbDriver Unicode/Hangul typing and ClipHelper fallback", () => {
     });
     expect(readCalls()).toEqual([
       ["-s", "emulator-5554", "shell", "'cmd'", "'clipboard'", "'set-text'", `'${text}'`],
-      ["-s", "emulator-5554", "shell", "input", "text", "Long%spure%sASCII%sfallback%sline%sover%s24%schars"],
+      ["-s", "emulator-5554", "shell", "input", "text", "Long%spure%sAS"],
+      ["-s", "emulator-5554", "shell", "input", "text", "CII%sfallback"],
+      ["-s", "emulator-5554", "shell", "input", "text", "%sline%sover%s2"],
+      ["-s", "emulator-5554", "shell", "input", "text", "4%schars"],
+    ]);
+  });
+
+  test("preserves %s space escapes and literal %s splits across 12-char chunk boundaries", async () => {
+    const { driver: stub, readCalls } = makeAdbStub("adb-ascii-chunk-boundaries", "exit 0");
+    expect(await stub.dispatch({ verb: "type", params: { text: "12345678901 abcdef", secret: true } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    expect(await stub.dispatch({ verb: "type", params: { text: "Lusor Eval C WithSkill", secret: true } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    expect(await stub.dispatch({ verb: "type", params: { text: "123456789012%sxyz", secret: true } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    expect(readCalls()).toEqual([
+      ["-s", "emulator-5554", "shell", "input", "text", "12345678901%s"],
+      ["-s", "emulator-5554", "shell", "input", "text", "abcdef"],
+      ["-s", "emulator-5554", "shell", "input", "text", "Lusor%sEval%sC"],
+      ["-s", "emulator-5554", "shell", "input", "text", "%sWithSkill"],
+      ["-s", "emulator-5554", "shell", "input", "text", "123456789012"],
+      ["-s", "emulator-5554", "shell", "input", "text", "\\%"],
+      ["-s", "emulator-5554", "shell", "input", "text", "sxyz"],
     ]);
   });
 
@@ -1414,6 +1568,133 @@ describe("AdbDriver capture of a screen that does not go idle", () => {
   test("names the cause when the second dump fails too", async () => {
     const out = await capture("adb-not-idle-twice", `echo "${IDLE}"`);
     expect(out).toMatchObject({ answered: false, status: 503, error: expect.stringContaining("could not get idle state") });
+  });
+
+  test("falls back directly to a single-window compressed file dump on not-idle and removes the file", async () => {
+    const xml = '<hierarchy rotation="0"><node package="demo.app" bounds="[0,0][300,300]" text="Recovered" /></hierarchy>';
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-not-idle-compressed-ok",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ] && [ "$5" = "dump" ] && [ "$6" = "--compressed" ]; then\n`
+        + `  printf 'UI hierchary dumped to: %s\\n' "$7"\n`
+        + `elif [ "$3" = "exec-out" ] && [ "$4" = "cat" ]; then\n`
+        + `  printf '%s\\n' '${xml}'\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    if (!out.answered) throw new Error(out.error);
+    expect(out.reply.nodes?.map((n) => n.text)).toEqual(["Recovered"]);
+
+    const all = readCalls();
+    const fileDumps = all.filter((c) => c[2] === "shell" && c[3] === "uiautomator" && c[4] === "dump");
+    expect(fileDumps).toHaveLength(1);
+    expect(fileDumps[0]?.[5]).toBe("--compressed");
+    const dumpPath = fileDumps[0]?.[6] ?? "";
+    expect(dumpPath).toMatch(/^\/data\/local\/tmp\/lusor-ui-[0-9a-f-]{36}\.xml$/);
+    expect(fileDumps[0]).not.toContain("--windows");
+
+    const catIdx = all.findIndex((c) => c[2] === "exec-out" && c[3] === "cat" && c[4] === dumpPath);
+    const rmIdx = all.findIndex((c) => c[2] === "shell" && c[3] === "rm" && c[4] === "-f" && c[5] === dumpPath);
+    expect(catIdx).toBeGreaterThan(-1);
+    expect(rmIdx).toBeGreaterThan(catIdx);
+  });
+
+  test("preserves distinct fallback error detail alongside not-idle and skips cat when dump fails", async () => {
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-not-idle-compressed-denied",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf 'Permission denied\\n' >&2\n`
+        + `  exit 1\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    expect(out).toMatchObject({ answered: false, status: 503 });
+    if (out.answered) throw new Error("expected capture to fail");
+    expect(out.error).toContain("could not get idle state");
+    expect(out.error).toContain("Permission denied");
+
+    const all = readCalls();
+    expect(all.some((c) => c[2] === "exec-out" && c[3] === "cat")).toBe(false);
+    const fileDump = all.find((c) => c[2] === "shell" && c[3] === "uiautomator" && c[4] === "dump");
+    expect(fileDump?.[5]).toBe("--compressed");
+    const dumpPath = fileDump?.[6] ?? "";
+    expect(all).toContainEqual(["-s", "emulator-5554", "shell", "rm", "-f", dumpPath]);
+  });
+
+  test("preserves cat error detail alongside not-idle when reading the compressed dump fails", async () => {
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-not-idle-cat-failed",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf 'UI hierchary dumped to: %s\\n' "$7"\n`
+        + `elif [ "$3" = "exec-out" ] && [ "$4" = "cat" ]; then\n`
+        + `  printf 'cat: Permission denied\\n' >&2\n`
+        + `  exit 1\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    expect(out).toMatchObject({ answered: false, status: 503 });
+    if (out.answered) throw new Error("expected capture to fail");
+    expect(out.error).toContain("could not get idle state");
+    expect(out.error).toContain("Permission denied");
+
+    const all = readCalls();
+    const fileDump = all.find((c) => c[2] === "shell" && c[3] === "uiautomator" && c[4] === "dump");
+    const dumpPath = fileDump?.[6] ?? "";
+    expect(all).toContainEqual(["-s", "emulator-5554", "shell", "rm", "-f", dumpPath]);
+  });
+
+  test("stops before cat on exit-0 uppercase ERROR not-idle without duplicating fallback detail", async () => {
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-not-idle-exit0-uppercase",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    expect(out).toMatchObject({ answered: false, status: 503 });
+    if (out.answered) throw new Error("expected capture to fail");
+    expect(out.error).toContain("could not get idle state");
+    expect(out.error).not.toContain("fallback:");
+    expect(readCalls().some((c) => c[2] === "exec-out" && c[3] === "cat")).toBe(false);
+  });
+
+  test("retries once with --compressed when no-active-window uncompressed fallback hits not-idle", async () => {
+    const noActive = '<displays><display id="0"><window id="10" layer="1" active="false" type="TYPE_APPLICATION">'
+      + '<hierarchy rotation="0"><node package="demo.app" bounds="[0,0][300,300]" text="Background" /></hierarchy>'
+      + '</window></display></displays>';
+    const compressedXml = '<hierarchy rotation="0"><node package="demo.app" bounds="[0,0][300,300]" text="Compressed" /></hierarchy>';
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-no-active-uncompressed-not-idle",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' '${noActive}'\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ] && [ "$5" = "dump" ] && [ "$6" = "--compressed" ]; then\n`
+        + `  printf 'UI hierchary dumped to: %s\\n' "$7"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ] && [ "$5" = "dump" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "exec-out" ] && [ "$4" = "cat" ]; then\n`
+        + `  printf '%s\\n' '${compressedXml}'\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    if (!out.answered) throw new Error(out.error);
+    expect(out.reply.nodes?.map((n) => n.text)).toEqual(["Compressed"]);
+
+    const all = readCalls();
+    const fileDumps = all.filter((c) => c[2] === "shell" && c[3] === "uiautomator" && c[4] === "dump");
+    expect(fileDumps).toHaveLength(2);
+    const dumpPath = fileDumps[0]?.[5] ?? "";
+    expect(dumpPath).toMatch(/^\/data\/local\/tmp\/lusor-ui-[0-9a-f-]{36}\.xml$/);
+    expect(fileDumps[0]).toEqual(["-s", "emulator-5554", "shell", "uiautomator", "dump", dumpPath]);
+    expect(fileDumps[1]).toEqual(["-s", "emulator-5554", "shell", "uiautomator", "dump", "--compressed", dumpPath]);
+    expect(all).toContainEqual(["-s", "emulator-5554", "exec-out", "cat", dumpPath]);
+    expect(all).toContainEqual(["-s", "emulator-5554", "shell", "rm", "-f", dumpPath]);
   });
 });
 

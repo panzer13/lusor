@@ -1,0 +1,155 @@
+---
+title: "连接你的 Android 手机"
+description: "使用 Lusor Launcher 应用逐步设置你自己的 Android 手机，让智能体可以使用它。"
+---
+
+完成这些步骤后，你的 Android 手机将在 **Phones** 页面显示为你自己的手机，工作区中的智能体也可以使用它。
+
+你的手机通过 **Lusor Launcher** 连接，这是一个安装在手机上的小型应用。在手机上它被称为 **Lusor**。通常不需要电脑数据线或 Mac。智能体通过该应用的无障碍服务查看屏幕，并进行点击、输入和滑动操作。设置大约需要一分钟。
+
+## 前提条件
+
+- **运行 Android 12 或更高版本的 Android 手机**，并连接 Wi-Fi 或移动数据。
+- **一台已登录 Lusor 的电脑**，用于批准手机的登录代码：在浏览器中打开 [app.lusor.ai](https://app.lusor.ai) ，或使用 Lusor Mac 应用。
+- **你的套餐中有一个空闲的手机名额。** 你的手机占用一个名额。请参阅[套餐与额度](/zh/help/plans-and-credits)。
+
+## 在 Lusor 应用中开始
+
+1. 在 [Lusor 应用](https://app.lusor.ai) 中打开 **Phones** 页面，选择 **Add phone**。
+2. 选择 **Personal Android**。保持此窗口打开：稍后你需要在这里输入手机上的代码。
+
+## 安装 Lusor Launcher
+
+1. 在你的 Android 手机上，用浏览器打开 **lusor.ai/android**。Lusor Launcher 应用将开始下载。
+2. 打开下载的文件。当 Android 询问时，允许从此来源安装应用，然后点击 **Install**。
+3. 打开你刚刚安装的 **Lusor** 应用。
+
+Lusor Launcher 会自动保持更新。新版本准备好后，它会显示 **Update available** 通知，并在 Lusor 屏幕上显示 **Update now** 按钮。点击任意一个即可安装。
+
+首次更新时，Android 会要求你允许 Lusor 安装应用。点击 **Settings**，开启 **Allow permission**，然后返回。Google Play Protect 也可能建议扫描该应用：点击 **Scan app**，然后点击 **Install**。
+
+### 如果 Android 提示 App blocked to protect your device
+
+1. 改为通过 USB 从 Mac 安装 Lusor。请参阅[从 Mac 安装](#从-mac-安装)。从 Mac 安装不会触发此检查。
+2. 或者在安装期间暂停 Play Protect：打开 Play Store，点击你的头像，然后进入 **Play Protect** → 设置齿轮，关闭 **Scan apps with Play Protect**。安装 Lusor 后，再重新开启。
+
+## 从 Mac 安装
+
+你也可以通过 USB 数据线，从 Lusor Mac 应用将 Lusor 安装到手机上。
+
+你需要：
+
+- **在 Apple 芯片 Mac 上安装 [Lusor Mac 应用](/zh/help/install-the-mac-app)**，并登录你的工作区。
+- **Mac 上安装 Android 的 adb 工具。** Mac 应用不包含这些工具。请使用 Homebrew（`brew install android-platform-tools`）或 Android SDK 安装。
+- **一根用于连接手机的 USB 数据线。**
+
+1. 在手机上打开 **Settings** → **About phone**，连续点击 **Build number** 七次。在三星手机上，它位于 **Software information** → **Build number**。这会开启开发者选项。
+2. 打开 **Settings** → **System** → **Developer options**（在三星手机上为 **Settings** → **Developer options**，位于底部），然后开启 **USB debugging**。
+3. 在 Mac 应用运行的情况下，解锁手机并将其插入 Mac。
+4. 当手机询问 **Allow USB debugging?** 时，允许此 Mac 进行调试。
+5. 在 Mac 上，菜单栏中的 Lusor 菜单会询问 **Add *your phone* to Lusor?**。选择 **Add**。Mac 应用会在手机上安装 Lusor 并打开它。
+6. 继续执行[登录](#登录)。
+
+## 登录
+
+1. 在手机上点击 **Sign in**。手机将显示一个八位字符的代码。
+2. 在你的电脑上，进入 **Add phone** → **Personal Android**，在 **Enter the code from Lusor Launcher** 下输入该代码，然后选择 **Confirm**。浏览器会打开 login.lusor.ai 以确认。
+
+   你也可以在 Lusor Mac 应用中通过 **Add phone** 输入代码，或直接在 **login.lusor.ai/device** 确认。
+3. 等待手机显示 **Signed in**。
+
+初次使用 Lusor？改为在手机上点击 **New to Lusor? Create an account**，然后在输入代码的页面创建账户。
+
+## 将手机添加到工作区
+
+1. 在 **Add this phone to a workspace** 中，选择手机要加入的工作区。
+2. 检查 **Phone name**。你可以随时在 Lusor 的 **Phones** 中重命名或移除手机。
+3. 点击 **Add phone**。
+
+## 开启 Lusor agent
+
+智能体使用 **Lusor agent** 无障碍服务来查看屏幕、点击和输入。
+
+1. 点击 **Open Lusor agent in Accessibility**。
+2. 点击 **Installed apps** → **Lusor agent**，将其开启，然后点击 **Allow**。
+
+### 如果 Android 提示 Restricted setting
+
+Android 会阻止从浏览器安装的应用开启此开关，并且只有在你尝试开启一次后，才会提供允许的方法。
+
+1. 点击一次 **Lusor agent**。当 Android 提示 **Restricted setting** 时，点击 **OK**。
+2. 打开 **Settings** → **Apps** → **Lusor**，点击右上角的 **⋮**，选择 **Allow restricted settings**，然后确认。
+3. 返回并再次开启 **Lusor agent**。
+
+Lusor Launcher 会在需要时显示这些步骤，并在允许受限设置后自动返回。
+
+## 允许 Lusor 在后台运行
+
+1. 在 **Let Lusor run in the background** 中，当 Android 询问时点击 **Allow**。Android 会暂停空闲手机上的应用，此设置可让手机保持可连接状态。
+2. 在三星手机上，还要将 Lusor 添加到 **Never sleeping apps**。Lusor Launcher 提供了前往该设置的链接。
+
+## 允许 Lusor 显示在其他应用上层
+
+1. 在 **Allow Lusor over other apps** 中，点击 **Open settings**。
+2. 在列表中找到 **Lusor** 并将其开启。在三星手机上，此选项称为 **Appear on top**。
+
+开启后，Lusor Launcher 会自动返回，手机将显示 **Ready for agents**。它也会出现在 Lusor 应用的 **Phones** 页面中。
+
+你可以锁定手机并将其放下。请保持无障碍中的 **Lusor agent** 开启。
+
+## 使用手机
+
+- **实时视图和录制**在你自己的 Android 手机上可用。手机锁定时实时视图会暂停，解锁后恢复。
+- **它不消耗 Lusor Phone 分钟数。** 在你自己的手机上使用智能体时，AI 工作会消耗额度，但不消耗 Lusor Phone 分钟数。
+- **互联网和位置设置不适用。** 你的手机使用自己的连接。这些设置适用于 [Lusor Phones](/zh/help/lusor-phones)。
+- 智能体工作时，手机会显示 **Agent working**。触摸屏幕可能会中断智能体，因此请改为在 Lusor 中实时观看。要从手机结束本次运行，点击 **Stop this run**。
+
+## 完全访问权限（可选）
+
+在 **Ready for agents** 屏幕上点击 **Unlock full access** 可增加应用安装和更多设备控制功能。它使用手机的无线调试，因此需要开发者选项和 Wi-Fi。Lusor Launcher 会引导你完成三个步骤：开启开发者选项、开启无线调试，以及使用 Android 显示的六位代码进行配对。
+
+Lusor 在手机内部连接无线调试。它从不要求你连接电脑。如果 Wi-Fi 关闭，智能体仍可通过 Lusor agent 继续使用手机。
+
+### 开启开发者选项
+
+Android 将无线调试放在开发者选项中。
+
+1. 点击 **Open About phone**，或打开 **Settings** → **About phone**。
+2. 连续点击 **Build number** 七次。在三星手机上，它位于 **Software information** → **Build number**。
+3. 如果 Android 询问，请输入你的 PIN。
+
+开发者选项开启后，Lusor Launcher 会自动继续。
+
+### 开启无线调试
+
+1. 点击 **Open Developer options**，或打开 **Settings** → **System** → **Developer options**。
+2. 开启 **Wireless debugging**。
+3. 为此 Wi-Fi 网络点击 **Allow**。勾选 **Always allow on this network**，以便重启后仍可继续使用。
+
+### 将 Lusor 与无线调试配对
+
+Android 只会显示一次六位配对代码。你需要将其输入到 Lusor 通知中，因此请保持代码屏幕打开。
+
+1. 点击 **Open Wireless debugging**，然后点击 **Pair device with pairing code**。
+2. 下拉 Lusor 通知 **Enter the Wi-Fi pairing code shown on screen**，然后输入代码。
+
+如果 Lusor Launcher 提示 Lusor 的通知已关闭，请先开启通知：代码需要通过通知输入。配对完成后，Lusor 会启动其智能体连接，手机将再次显示 **Ready for agents**。
+
+## 移除手机
+
+- 在 Lusor 应用中，打开 **Phones** 页面上的手机菜单，选择 **Remove phone…**，然后选择 **Remove phone**。这会释放其手机名额。
+- 或者在手机上，点击 Lusor Launcher 中的 **Remove this phone**。
+
+要再次使用该手机，请打开 Lusor Launcher 并重新将其添加到工作区。
+
+## 故障排除
+
+| 你看到的内容 | 处理方法 |
+| --- | --- |
+| **That code expired** 或 **Sign-in was declined** | 点击 **Get a new code**，然后在电脑上输入新代码。 |
+| **Lusor agent is off** | 在无障碍中重新开启 **Lusor agent**。在开启之前，智能体无法使用手机。 |
+| **This phone is disconnected** | 检查手机是否在线，然后打开 Lusor Launcher。它会自动重新连接。 |
+| **This phone was removed from the workspace** | 在 Lusor Launcher 中重新将手机添加到工作区。 |
+| **Update Lusor to continue** | 通过 **Update available** 通知安装更新，或从 lusor.ai/android 重新下载。 |
+| 手机在 **Phones** 页面显示 **Offline** | 在手机上打开 Lusor Launcher。它会显示需要执行的操作。 |
+| Android 提示 **App blocked to protect your device** | 从 Mac 安装 Lusor，或在安装期间暂停 Play Protect。请参阅[如果 Android 提示 App blocked to protect your device](#如果-android-提示-app-blocked-to-protect-your-device)。 |

@@ -4,6 +4,86 @@ Full release notes are on [GitHub Releases](https://github.com/lusor-ai/lusor/re
 The SDK keeps its own changelog in [`packages/sdk/CHANGELOG.md`](packages/sdk/CHANGELOG.md),
 with the same versions as [`@lusor/sdk`](https://www.npmjs.com/package/@lusor/sdk) on npm.
 
+## 0.7.34 (2026-12-30)
+
+### Added
+
+- **Verified YouTube Android guides (`skills/youtube`).** Added verified English and Korean YouTube Android guides for search filters, video descriptions, comments, and player controls (`SKILL.md`, `SKILL.ko.md`, and `references/android-*.md`) with a live Android verification pass. [#215](https://github.com/lusor-ai/lusor/pull/215) by [@jaggureddy11](https://github.com/jaggureddy11).
+- **Community Yelp Android skill (`skills-unverified/yelp`).** Added the Yelp Android community skill for search, comparisons, and map navigation. [#212](https://github.com/lusor-ai/lusor/pull/212) by [@natasha-tullos](https://github.com/natasha-tullos).
+- **Canonical `chrome:v1` app-map screen fingerprinting (`packages/local`, `apps/agent-service`).** Upgraded app-map screen fingerprinting to canonical `chrome:v1` (`packages/local/src/screen-fingerprint.ts`) with golden test vectors so stable screen chrome hashes consistently across runs.
+- **Sticky-overlay occlusion detection on Android snapshots (`crates/lusor-drivers`).** Added in-memory sticky-overlay occlusion detection (`occluded_by_later_element` and `compute_occluders` in `crates/lusor-drivers/src/interact.rs`) to identify Android snapshot elements covered by later sticky overlays with no extra ADB calls. Reported by [@jaggureddy11](https://github.com/jaggureddy11) in [lusor-ai/phone-cli#40](https://github.com/lusor-ai/phone-cli/issues/40).
+
+### Changed
+
+- **Public README comparison matrix and feature overview (`README.md`, `README.ko.md`).** Upgraded the comparison matrix across English and Korean READMEs, updated the Mobilerun comparison row, and surfaced prompt caching, Vault secrets, and zero telemetry.
+- **Spotify Android sign-up guides (`skills/spotify`).** Updated English and Korean Spotify skill guides (`SKILL.md`, `SKILL.ko.md`, and `references/sign-in-and-guest-gates*.md`) with explicit free sign-up steps, observed sign-up screens, and date override guidance.
+- **Documentation updates (`docs/`).** Added the native Lusor Zapier app guide in English and Korean (`docs/connect/zapier.mdx`, `docs/ko/connect/zapier.mdx`), published the December 30, 2026 English and Korean docs changelog (`docs/changelog.mdx`, `docs/ko/changelog.mdx`), and fixed broken cross-page anchors and Korean MCP URL links.
+
+### Fixed
+
+- **Non-clickable screen header taps (`packages/local`, `apps/agent-service`).** Added `isNonInteractiveHeaderTarget` and `preferInteractiveMatches` in `packages/local/src/interact-engine.ts` and `apps/agent-service/src/extensions/device-tools.ts` so unindexed `text` or `desc` taps prefer interactive controls and avoid tapping non-clickable toolbar headers when an open keyboard hides a submit button.
+- **Physical display size in Android Helper DEX snapshots (`apps/android-engine`, `crates/lusor-drivers`).** Updated `UiCapture.java` (`apps/android-engine`) and `crates/lusor-drivers/src/uiautomator.rs` to report the rotation-adjusted physical display size instead of the focused accessibility root's bounding extent, so popup windows, Spinner dropdowns, and tall scroll containers do not report distorted screen sizes. Reported by [@jaggureddy11](https://github.com/jaggureddy11) in [lusor-ai/phone-cli#39](https://github.com/lusor-ai/phone-cli/issues/39) and [lusor-ai/phone-cli#41](https://github.com/lusor-ai/phone-cli/issues/41).
+- **Android media key dispatch (`crates/lusor-drivers`).** Routed Android media keys (`play_pause`, `media_play`, `media_pause`, `media_next`, `media_prev`, `rewind`, `fast_forward`) through `cmd media_session dispatch` with automatic `input keyevent` fallback in `crates/lusor-drivers/src/adb.rs`. Reported by [@jaggureddy11](https://github.com/jaggureddy11) in [lusor-ai/phone-cli#42](https://github.com/lusor-ai/phone-cli/issues/42).
+- **Cold `type --res` resolution and cross-turn continuity (`crates/lusor-drivers`).** Hardened `InteractEngine::resolve_selector` in `crates/lusor-drivers/src/interact.rs` with `id/<name>` resource-id shorthand, one fast retry on empty, chrome-only, or IME-only `NotFound` reads, and expanded Android continuity chrome filtering. Reported by [@jaggureddy11](https://github.com/jaggureddy11) in [lusor-ai/phone-cli#43](https://github.com/lusor-ai/phone-cli/issues/43).
+- **Android `uiautomator dump` idle-state failure hints (`crates/lusor-drivers`).** Surfaced an actionable error hint and error detection in `crates/lusor-drivers/src/adb.rs` when `uiautomator dump` prints `ERROR: could not get idle state.` with exit code 0 on moving media screens. [lusor-ai/phone-cli#32](https://github.com/lusor-ai/phone-cli/pull/32) by [@FUNGI432](https://github.com/FUNGI432).
+- **WDA HTTP 404 diagnostic hint (`crates/lusor-drivers`).** Added a clear HTTP 404 diagnostic hint in `crates/lusor-drivers/src/wda.rs` clarifying that `--wda-url` requires Lusor's `apps/ios-wda` runner (`/state` and `/inputs/launch`) rather than stock Appium WebDriverAgent. Reported by [@Christopher4113](https://github.com/Christopher4113) in [#217](https://github.com/lusor-ai/lusor/pull/217).
+- **Cloud walk tap ref and seq dispatch (`crates/lusor-drivers`).** Updated `crates/lusor-drivers/src/interact.rs` to dispatch server-issued `ref` and `seq` values on cloud walk taps for `stale_ref` safety.
+
+## 0.7.33 (2026-12-30)
+
+### Changed
+
+- **Rust CLI `0.2.12` (`crates/lusor-cli`).** Bumped `lusor-cli` to `0.2.12` in the source release so `lusor --version` distinguishes builds containing the loopback host validation fix. The npm `lusor-ai` package remains at `0.2.11`.
+- **Community app skill (`skills-unverified/shop`).** Updated the Shop Android community skill. [#210](https://github.com/lusor-ai/lusor/pull/210) by [@chetansaini53](https://github.com/chetansaini53).
+
+### Security
+
+- **Loopback host validation in Rust CLI (`crates/lusor-cli`).** Replaced prefix-based `127.` host matching in `is_loopback_host` (`crates/lusor-cli/src/lib.rs`) with exact `localhost` matching and parsed `IpAddr::is_loopback` validation, canonicalized resolved cloud origins in `doctor`, and bypassed environment HTTP proxies on permitted plaintext loopback requests in `doctor` and `skills` so domains starting with `127.` cannot pass loopback checks for plaintext HTTP API or skill archive requests. Reported by [@rohitsux](https://github.com/rohitsux).
+
+### Fixed
+
+- **Android horizontal tab input refusal (`packages/local`, `crates/lusor-drivers`, `crates/lusor-cli`).** Rejected horizontal tab (`\t`) characters upfront before tapping, clearing, or typing on Android in `AdbDriver`, `AndroidEngineDriver`, `lusor-drivers` (`validate_android_text`), and `lusor-cli`, directing callers to `key` or `press` `tab` instead of shifting focus out of the active field while keeping Apple text typing unchanged. Reported by [@juanjosezap](https://github.com/juanjosezap) in [lusor-ai/phone-cli#33](https://github.com/lusor-ai/phone-cli/issues/33).
+- **Decimal and numeric boundaries in `RowReading` (`packages/local`).** Preserved numeric token and decimal boundaries in `rowReading` and `sameReading` (`packages/local/src/row-reading.ts`) so distinct numeric values such as `Storage 1.25 GB` and `Storage 12.5 GB` do not collapse to identical digits and match as equal. Reported by [@AkhilTrivediX](https://github.com/AkhilTrivediX).
+
+## 0.7.32 (2026-12-30)
+
+### Added
+
+- **Indian lakh and crore shorthand number verification (`packages/local`, `apps/agent-service`).** Extended `ShownNumbers` (`packages/local/src/shown-numbers.ts`) to recognize unambiguous Indian `lakh`/`lac`, rupee-prefixed `L`, `crore`/`crores`, and compound `Cr` plus `L`/`lakh` amounts with exact decimal scaling in verified JSON scrapes, while keeping standalone abbreviated `Cr` out of crore matching to avoid false matches on bank credit amounts. [#203](https://github.com/lusor-ai/lusor/pull/203) by [@devazya](https://github.com/devazya).
+
+### Fixed
+
+- **Android identical-bounds sibling overlay labels (`crates/lusor-drivers`).** Extended display-only label recovery (`recover_control_names` and `parse_uiautomator_internal` in `crates/lusor-drivers/src/uiautomator.rs`) across plain ADB XML and Android Helper DEX captures so unnamed clickable Android controls with no descendant label also check identical-bounds non-actionable sibling overlay nodes, while skipping actionable, editable, password, focused, and page-sized siblings. Reported in [lusor-ai/phone-cli#29](https://github.com/lusor-ai/phone-cli/issues/29).
+
+## 0.7.31 (2026-12-30)
+
+### Fixed
+
+- **Plain-ADB ASCII typing reliability (`packages/local`, `crates/lusor-drivers`).** Lowered the clipboard-paste threshold to 12 characters in `AdbDriver` (`packages/local/src/drivers/adb.ts`) and 16 characters in `AdbClient::text` (`crates/lusor-drivers/src/adb.rs`), and split fallback `adb shell input text` calls into 12-character chunks (with 50 ms pacing in Rust drivers) so medium and long ASCII strings do not drop characters on Android. Reported by [@Anas-Saifi](https://github.com/Anas-Saifi) in [lusor-ai/phone-cli#28](https://github.com/lusor-ai/phone-cli/issues/28).
+- **Guarded `swipe_catch` hazard detection (`crates/lusor-drivers`).** Marked clickable Android `TextView` elements at the catch point as `end_on_control` and treated empty UI trees as `end_not_readable`.
+
+## 0.7.30 (2026-12-30)
+
+### Fixed
+
+- **Android `clearFocused` SDK guard on Android 12 and older (`packages/local`).** Guarded `input keycombination` Ctrl+A in `AdbDriver.clearFocused` (`packages/local/src/drivers/adb.ts`) behind an Android 13 (API 33) SDK check so Android 12 and older builds skip the broken keycombination call and fall back to `KEYCODE_MOVE_END` plus `KEYCODE_DEL` instead of typing a literal `a` and leaving existing text intact. [#201](https://github.com/lusor-ai/lusor/pull/201) by [@rohitsux](https://github.com/rohitsux).
+- **Android button and row display names in Rust drivers (`crates/lusor-drivers`).** Extended display-only label recovery (`recover_control_name` and `recover_control_names` in `crates/lusor-drivers/src/uiautomator.rs`) to name unnamed clickable Android buttons and multi-child rows by prioritizing title `TextView` nodes, readable `TextView` nodes, and `ImageView` descriptions while skipping password or editable fields, scroll or page containers, and nested interactive controls. [lusor-ai/phone-cli#27](https://github.com/lusor-ai/phone-cli/pull/27) by [@SakifAzwad](https://github.com/SakifAzwad); fixes [lusor-ai/phone-cli#26](https://github.com/lusor-ai/phone-cli/issues/26).
+
+## 0.7.29 (2026-12-30)
+
+### Added
+
+- **MIT `--humanize` natural touch motion (`apps/android-engine`, `packages/local`, `packages/cli`, `apps/agent-service`, `apps/android-app`, `crates/lusor-drivers`).** Added opt-in natural touch motion (jittered taps, curved swipes, and paced typing, plus `swipe_catch` in `crates/lusor-drivers`) across the Android engine, `AndroidEngineDriver`, `lusor-local`, `lusor` CLI (`--humanize` or `LUSOR_HUMANIZE=1`), Android companion app, and Rust drivers. Local Android CLI runs use the local Android engine DEX (`apps/android-engine/out/classes.dex` or `LUSOR_ANDROID_ENGINE_DEX`) and fall back to standard `adb` input with a warning when unavailable.
+- **Native MIT Zapier integration app (`integrations/zapier`).** Added the Lusor Zapier Developer Platform app with workspace API-key authentication, dynamic phone selection, `Run Phone Task` (supporting `max_credits`, retry handling, raw task responses, and clear auth or pause errors), and `Get Phone Task Result` actions.
+
+### Changed
+
+- **Legacy documentation redirects and direct-turn migration guidance (`docs/`).** Added 40 HTTP 301 redirects in `docs/docs.json` for retired `/api-reference/deviceverbs/*`, `/api-reference/devices/*`, and legacy Korean routes, and added direct-turn migration notes in English and Korean `docs/interact/direct.mdx`.
+
+### Fixed
+
+- **Unnamed Android clickable wrapper labels in Rust drivers (`crates/lusor-drivers`).** Recovered display names for unnamed clickable Android containers from a single inert same-bounds direct `TextView` or `ImageView` child in `crates/lusor-drivers/src/uiautomator.rs` so interactive snapshots show readable labels instead of bare `view` entries. [lusor-ai/phone-cli#20](https://github.com/lusor-ai/phone-cli/pull/20) by [@r-scheele](https://github.com/r-scheele).
+
 ## 0.7.28 (2026-12-30)
 
 ### Breaking Changes

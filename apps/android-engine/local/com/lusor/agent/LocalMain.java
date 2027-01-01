@@ -34,11 +34,11 @@ public final class LocalMain {
 
     private static final String USAGE =
             "usage: LocalMain [--help|-h|help] | ping | display | clock | capture | "
-            + "tap <x> <y> [hold_ms] | "
-            + "swipe <x1> <y1> <x2> <y2> [duration_ms] | "
+            + "tap [--humanize] <x> <y> [hold_ms] | "
+            + "swipe [--humanize] <x1> <y1> <x2> <y2> [duration_ms] | "
             + "swipe-catch <x1> <y1> <x2> <y2> [duration_ms [after_ms [hold_ms [back_px]]]] | "
             + "held-drag <x1> <y1> <x2> <y2> [duration_ms [hold_ms]] | "
-            + "key <code|back|home|recents|enter|del> | type <text> | clear | serve-stdin | "
+            + "key <code|back|home|recents|enter|del> | type [--humanize] <text> | clear | serve-stdin | "
             + "(serve|--serve) [--socket <name>|--stdio] [--idle-secs <N>] [--client-timeout-ms <N>]";
 
     private LocalMain() {}
@@ -226,30 +226,48 @@ public final class LocalMain {
                     throw new IllegalArgumentException("usage: " + cmd);
                 }
                 return new ParsedCli(cmd, req, false, false);
-            case "tap":
-                if (args.length < 3 || args.length > 4) {
-                    throw new IllegalArgumentException("usage: tap <x> <y> [hold_ms]");
+            case "tap": {
+                CliHumanizeArgs parsed = stripHumanizeFlag(args);
+                String[] pos = parsed.positional;
+                if (pos.length < 2 || pos.length > 3) {
+                    throw new IllegalArgumentException("usage: tap [--humanize] <x> <y> [hold_ms]");
                 }
-                req.put("x", parseCliNonNegativeDouble("x", args[1]));
-                req.put("y", parseCliNonNegativeDouble("y", args[2]));
-                if (args.length == 4) {
-                    req.put("hold_ms", parseCliExactLong("hold_ms", args[3],
-                            TapGesture.MIN_HOLD_MS, TapGesture.MAX_HOLD_MS));
+                req.put("x", parseCliNonNegativeDouble("x", pos[0]));
+                req.put("y", parseCliNonNegativeDouble("y", pos[1]));
+                if (pos.length == 3) {
+                    long holdMs = parseCliExactLong("hold_ms", pos[2],
+                            TapGesture.MIN_HOLD_MS, TapGesture.MAX_HOLD_MS);
+                    if (parsed.humanize) {
+                        throw new IllegalArgumentException(
+                                "tap: humanize cannot be combined with count > 1 or hold_ms");
+                    }
+                    req.put("hold_ms", holdMs);
+                }
+                if (parsed.humanize) {
+                    req.put("humanize", true);
                 }
                 return new ParsedCli("tap", req, false, false);
-            case "swipe":
-                if (args.length < 5 || args.length > 6) {
-                    throw new IllegalArgumentException("usage: swipe <x1> <y1> <x2> <y2> [duration_ms]");
+            }
+            case "swipe": {
+                CliHumanizeArgs parsed = stripHumanizeFlag(args);
+                String[] pos = parsed.positional;
+                if (pos.length < 4 || pos.length > 5) {
+                    throw new IllegalArgumentException(
+                            "usage: swipe [--humanize] <x1> <y1> <x2> <y2> [duration_ms]");
                 }
-                req.put("x1", parseCliNonNegativeDouble("x1", args[1]));
-                req.put("y1", parseCliNonNegativeDouble("y1", args[2]));
-                req.put("x2", parseCliNonNegativeDouble("x2", args[3]));
-                req.put("y2", parseCliNonNegativeDouble("y2", args[4]));
-                if (args.length == 6) {
-                    req.put("duration_ms", parseCliExactLong("duration_ms", args[5],
+                req.put("x1", parseCliNonNegativeDouble("x1", pos[0]));
+                req.put("y1", parseCliNonNegativeDouble("y1", pos[1]));
+                req.put("x2", parseCliNonNegativeDouble("x2", pos[2]));
+                req.put("y2", parseCliNonNegativeDouble("y2", pos[3]));
+                if (pos.length == 5) {
+                    req.put("duration_ms", parseCliExactLong("duration_ms", pos[4],
                             1, Gesture.MAX_SWIPE_DURATION_MS));
                 }
+                if (parsed.humanize) {
+                    req.put("humanize", true);
+                }
                 return new ParsedCli("swipe", req, false, false);
+            }
             case "swipe-catch":
             case "swipe_catch":
                 if (args.length < 5 || args.length > 9) {
@@ -299,20 +317,59 @@ public final class LocalMain {
                 req.put("key", args[1]);
                 LocalDaemon.parseKeyCode(req);
                 return new ParsedCli("key", req, false, false);
-            case "type":
-                if (args.length != 2) {
-                    throw new IllegalArgumentException("usage: type <text>");
+            case "type": {
+                CliHumanizeArgs parsed = stripHumanizeFlag(args);
+                String[] pos = parsed.positional;
+                if (pos.length != 1) {
+                    throw new IllegalArgumentException("usage: type [--humanize] <text>");
                 }
-                if (args[1].length() > MAX_TYPE_CHARS) {
+                String text = pos[0];
+                if (text.length() > MAX_TYPE_CHARS) {
                     throw new IllegalArgumentException(
                             "type text exceeds maximum length of " + MAX_TYPE_CHARS + " characters");
                 }
-                req.put("text", args[1]);
+                if (parsed.humanize && HumanizedMotion.textTooLongForHumanize(text.length())) {
+                    throw new IllegalArgumentException(
+                            "type: text too long for humanized typing ("
+                                    + text.length() + " > " + HumanizedMotion.MAX_HUMANIZED_TEXT_CHARS
+                                    + "); split it or send without humanize");
+                }
+                req.put("text", text);
+                if (parsed.humanize) {
+                    req.put("humanize", true);
+                }
                 return new ParsedCli("type", req, false, false);
+            }
             default:
                 throw new IllegalArgumentException(
                         "unknown command: " + LocalDaemon.shortToken(cmd) + " (" + USAGE + ")");
         }
+    }
+
+    private static final class CliHumanizeArgs {
+        final String[] positional;
+        final boolean humanize;
+
+        CliHumanizeArgs(String[] positional, boolean humanize) {
+            this.positional = positional;
+            this.humanize = humanize;
+        }
+    }
+
+    private static CliHumanizeArgs stripHumanizeFlag(String[] args) {
+        boolean humanize = false;
+        java.util.List<String> pos = new java.util.ArrayList<>(args.length - 1);
+        for (int i = 1; i < args.length; i++) {
+            if ("--humanize".equals(args[i])) {
+                if (humanize) {
+                    throw new IllegalArgumentException("duplicate flag '--humanize'");
+                }
+                humanize = true;
+            } else {
+                pos.add(args[i]);
+            }
+        }
+        return new CliHumanizeArgs(pos.toArray(new String[0]), humanize);
     }
 
     private static LocalDaemon.Config parseServeFlags(String[] args) {
@@ -459,6 +516,19 @@ public final class LocalMain {
                         TapGesture.MIN_INTERVAL_MS, TapGesture.MAX_INTERVAL_MS);
                 Long holdMs = LocalDaemon.optExactLong(req, "hold_ms",
                         TapGesture.MIN_HOLD_MS, TapGesture.MAX_HOLD_MS);
+                boolean humanize = LocalDaemon.optStrictBoolean(req, "humanize", false);
+                if (humanize && ((count != null && count > 1) || holdMs != null)) {
+                    throw new IllegalArgumentException(
+                            "tap: humanize cannot be combined with count > 1 or hold_ms");
+                }
+                if (humanize) {
+                    HumanizedInput.humanizedTap(x, y);
+                    JSONObject resp = ok("tap");
+                    resp.put("x", x);
+                    resp.put("y", y);
+                    resp.put("humanize", true);
+                    return resp;
+                }
                 if (count != null || intervalMs != null || holdMs != null) {
                     TapGesture gesture = TapGesture.of(
                             count == null ? null : count.doubleValue(),
@@ -486,9 +556,15 @@ public final class LocalMain {
                 Long suppliedDuration = LocalDaemon.optExactLong(
                         req, "duration_ms", 1, Gesture.MAX_SWIPE_DURATION_MS);
                 long durationMs = suppliedDuration != null ? suppliedDuration : Gesture.DEFAULT_SWIPE_DURATION_MS;
-                InputInjector.swipe(x1, y1, x2, y2, durationMs);
+                boolean humanize = LocalDaemon.optStrictBoolean(req, "humanize", false);
+                if (humanize) {
+                    HumanizedInput.humanizedSwipe(x1, y1, x2, y2, durationMs);
+                } else {
+                    InputInjector.swipe(x1, y1, x2, y2, durationMs);
+                }
                 JSONObject resp = ok("swipe");
                 resp.put("duration_ms", durationMs);
+                if (humanize) resp.put("humanize", true);
                 return resp;
             }
             case "swipe-catch":
@@ -556,7 +632,16 @@ public final class LocalMain {
                             "type text exceeds maximum length of " + MAX_TYPE_CHARS + " characters");
                 }
                 boolean secret = LocalDaemon.optStrictBoolean(req, "secret", false);
-                InputInjector.TypeResult result = InputInjector.typeStrict(text, secret);
+                boolean humanize = LocalDaemon.optStrictBoolean(req, "humanize", false);
+                if (humanize && HumanizedMotion.textTooLongForHumanize(text.length())) {
+                    throw new IllegalArgumentException(
+                            "type: text too long for humanized typing ("
+                                    + text.length() + " > " + HumanizedMotion.MAX_HUMANIZED_TEXT_CHARS
+                                    + "); split it or send without humanize");
+                }
+                InputInjector.TypeResult result = humanize
+                        ? HumanizedInput.humanizedTypeStrict(text, secret)
+                        : InputInjector.typeStrict(text, secret);
                 if (!result.ok()) {
                     JSONObject resp = error("type", result.injected > 0
                             ? "partial text delivery"
@@ -568,6 +653,7 @@ public final class LocalMain {
                 JSONObject resp = ok("type");
                 resp.put("injected", result.injected);
                 resp.put("expected", result.expected);
+                if (humanize) resp.put("humanize", true);
                 return resp;
             }
             case "clear": {

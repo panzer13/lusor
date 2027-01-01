@@ -1,0 +1,102 @@
+---
+title: "位置与时区"
+description: "读取并设置 Lusor Phone 向应用上报的 GPS 位置和时区。"
+---
+
+Lusor Phone 会向其中的应用上报 GPS 位置和时区。默认情况下，两者都跟随手机的 Internet 出口 IP。你也可以自行设置这些值。
+
+这些路由仅适用于 Phone 套餐下的 Lusor Phone。其他任何手机都会返回 `409 not_managed_phone`。
+
+## 模式
+
+| `mode` | 位置与时区的来源 |
+| --- | --- |
+| `auto` | 手机的 Internet 出口 IP。每次 IP 变化后都会重新应用。 |
+| `override` | 你通过 `PUT …/geo` 设置的值。它们会在重启和 IP 变化后保持不变，直到你清除它们，或手机被擦除或移除。 |
+
+覆盖值可以与出口 IP 的国家或时区不一致。这是允许的。
+
+## 读取设置
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/geo \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `mode` | `auto` 或 `override`。 |
+| `latitude`、`longitude` | 手机最近一次被赋予的位置。尚不清楚时为 `null`。 |
+| `timezone` | IANA 时区名称，例如 `Europe/Paris`。 |
+| `apply` | 仅覆盖模式有值，否则为 `null`。表示手机是否已收到覆盖值。 |
+
+`apply.state` 的取值如下：
+
+| `state` | 含义 |
+| --- | --- |
+| `pending` | 已存储，但尚未下发给手机。 |
+| `applied` | 手机已收到。 |
+| `held` | 正在等待，并附带 `reason`。`lifecycle` 表示手机正在重启或重置，覆盖值会在该过程结束后应用。 |
+| `failed` | 手机未接受。`error` 为 `geo_apply_failed`。再次发送 `PUT` 即可重试。 |
+
+## 设置位置
+
+`PUT …/geo`，需提供全部三个字段：
+
+| 字段 | 含义 |
+| --- | --- |
+| `latitude` | -90 到 90 度。存储到六位小数。 |
+| `longitude` | -180 到 180 度。存储到六位小数。 |
+| `timezone` | IANA 时区名称，例如 `Europe/Paris`。 |
+
+<CodeGroup>
+
+```bash cURL
+curl -X PUT https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/geo \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "latitude": 48.8566, "longitude": 2.3522, "timezone": "Europe/Paris" }'
+```
+
+```python Python
+import os, requests
+
+URL = f"https://api.lusor.ai/v1/workspaces/{os.environ['WS']}/devices/{os.environ['DEVICE']}/geo"
+H = {"X-Api-Key": os.environ["LUSOR_API_KEY"]}
+
+r = requests.put(URL, headers=H, json={
+    "latitude": 48.8566, "longitude": 2.3522, "timezone": "Europe/Paris",
+})
+print(r.status_code, r.json())
+```
+
+```javascript Node.js
+const URL = `https://api.lusor.ai/v1/workspaces/${process.env.WS}/devices/${process.env.DEVICE}/geo`;
+
+const r = await fetch(URL, {
+  method: "PUT",
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY, "Content-Type": "application/json" },
+  body: JSON.stringify({ latitude: 48.8566, longitude: 2.3522, timezone: "Europe/Paris" }),
+});
+console.log(r.status, await r.json());
+```
+
+</CodeGroup>
+
+更改会立即存储，并在后台下发给手机，通常在一分钟内完成。通过 `GET …/geo` 读取 `apply.state` 即可查看何时生效。
+
+API 密钥可以在其所属工作区中设置和清除位置。在应用中，管理员和成员可以执行此操作。
+
+## 恢复为自动模式
+
+`DELETE …/geo` 会清除覆盖值。位置和时区将重新跟随出口 IP，并立即应用。在未设置任何值时执行清除不会产生任何变化。
+
+## 错误
+
+| 状态码 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `geo_override_invalid` | 纬度、经度或时区超出范围，或时区不是 IANA 时区名称。 |
+| `409` | `not_managed_phone` | 不是 Phone 套餐下的 Lusor Phone。 |
+| `409` | `phone_busy` | 手机正在重启或重置。请在手机就绪后重试。 |
+| `409` | `phone_not_ready` | 手机尚未完成设置，或已被移除。 |
+| `504` | `geo_change_queued` | 手机上正在运行另一项操作。你的更改已排队，仍会生效。可通过 `GET …/geo` 读回结果。 |

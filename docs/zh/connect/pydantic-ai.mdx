@@ -1,0 +1,205 @@
+---
+title: "PydanticAI"
+description: "通过 MCPToolset（v2）或 MCPServerStreamableHTTP（v1）将 PydanticAI 智能体连接到 Lusor 的 Streamable HTTP MCP，或将 Lusor /v1 端点封装为带类型的 Python 工具。"
+---
+
+使用已发布的 PyPI 包，有两种自包含的方式将 PydanticAI 智能体连接到 Lusor：通过 `pydantic_ai.mcp.MCPToolset`（PydanticAI v2）或 `MCPServerStreamableHTTP`（PydanticAI v1）挂载 Lusor 的远程 Streamable HTTP MCP 服务器（`https://mcp.lusor.ai/mcp`），或者将基于 `httpx` 的带类型 Python 函数直接传入 `Agent(tools=[...])` 以调用 `https://api.lusor.ai/v1`。
+
+## 前置条件
+
+- 当前 PydanticAI v2 需要 Python 3.11 或更高版本（Python 3.10 最高只能解析到 v2.54），并安装 `pydantic-ai-slim[mcp,google]>=2.0.0`（PydanticAI v1 则使用 `>=1.0.0,<2.0.0`），以及 `httpx`。仅使用 MCP 时只安装 `pydantic-ai-slim[mcp]`，若要使用 `RUN_AGENT=1` 运行 Gemini 轮次，则需包含 `[google]`（或你选择的模型提供商 extra）。
+- 从 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 获取 Lusor 工作区 API 密钥，并从密钥管理器或运行时环境加载为 `LUSOR_API_KEY`（不要将密钥写入 shell 历史、仓库文件或静态请求头）。参见 [身份验证](/zh/authentication)。
+- 在 **Phones** 下至少连接一台手机：已配对的个人 iPhone 或 Android 手机，或 Cloud Android / Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)。
+- 当你显式启用模型驱动的 `agent.run()` 轮次时，需在运行时环境中配置模型提供商 API 密钥。
+
+安装已发布的包（仅使用 MCP 时 `[mcp]` 即可；`[google]` 为 `RUN_AGENT=1` 添加 Gemini）：
+
+```bash
+pip install "pydantic-ai-slim[mcp,google]>=2.0.0" httpx
+```
+
+从密钥管理器或未纳入版本控制的 `.env` 文件加载 `LUSOR_API_KEY`（以及运行智能体轮次时的模型提供商密钥）。
+
+## 方案 1：Streamable HTTP MCP（`MCPToolset` / `MCPServerStreamableHTTP`）
+
+使用 `Authorization: Bearer <key>` 对 `https://mcp.lusor.ai/mcp` 进行身份验证后，会暴露 27 个工作区 API 密钥工具（交互式客户端中的 OAuth 登录会暴露 20 个工具）。PydanticAI 2.0 用 `MCPToolset` 和 `load_mcp_toolsets()` 取代了 `MCPServerStreamableHTTP`，两者都继承 `AbstractToolset.filtered()`。
+
+从最小化的只读允许列表（`lusor_list_phones` 和 `lusor_check_connection`）开始，这样智能体在首次运行时无法调用会修改状态或产生费用的手机工具。将 `agent.run()` 置于 `RUN_AGENT=1` 之后，使模型执行保持显式启用。
+
+```python pydantic_ai_mcp.py
+from __future__ import annotations
+
+import asyncio
+import os
+
+from pydantic_ai import Agent
+import pydantic_ai.mcp as pydantic_mcp
+
+READ_ONLY_TOOLS = {"lusor_list_phones", "lusor_check_connection"}
+
+
+def create_lusor_mcp_toolset(api_key: str):
+    headers = {"Authorization": f"Bearer {api_key}"}
+    if hasattr(pydantic_mcp, "MCPToolset"):
+        toolset = pydantic_mcp.MCPToolset("https://mcp.lusor.ai/mcp", headers=headers)
+    else:
+        toolset = pydantic_mcp.MCPServerStreamableHTTP(
+            url="https://mcp.lusor.ai/mcp",
+            headers=headers,
+        )
+    return toolset.filtered(lambda _ctx, tool_def: tool_def.name in READ_ONLY_TOOLS)
+
+
+async def main() -> None:
+    api_key = os.environ["LUSOR_API_KEY"].strip()
+    if not api_key:
+        raise ValueError("Set LUSOR_API_KEY in your environment.")
+
+    toolset = create_lusor_mcp_toolset(api_key)
+
+    # Opt in explicitly before constructing a model provider or running a turn
+    if os.environ.get("RUN_AGENT") == "1":
+        model = os.environ.get("PYDANTIC_AI_MODEL", "google:gemini-2.5-flash")
+        agent = Agent(
+            model,
+            instructions=(
+                "You control real iPhone and Android phones through Lusor MCP tools. "
+                "Report concise, verified answers."
+            ),
+            toolsets=[toolset],
+        )
+        async with agent:
+            result = await agent.run("Call lusor_list_phones without opening any app.")
+            print(result.output)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+务必进入 `async with agent:`，以便 PydanticAI 干净地打开和关闭 MCP Streamable HTTP 会话。仅将 `READ_ONLY_TOOLS` 扩展到该角色所需的确切工具名称（例如 `lusor_scrape`、`lusor_interact`、`lusor_agent` 和 `lusor_agent_status`）。
+
+通过远程 MCP，`lusor_agent` 接受 `phone_id`、`prompt`、可选的 `schema`、可选的 `wait_seconds`（最大 `50`）以及可选的 `max_duration_seconds`。远程 MCP 的 `lusor_agent` 不接受 `maxCredits`。使用相同的 `id` 和 `wait_seconds: 50` 轮询 `lusor_agent_status`，直到 `status` 进入终态（`completed`、`failed` 或 `cancelled`）或 `awaiting_human`，切勿再次调用 `lusor_agent` 作为轮询。Cloud Phone 的购买和移除工具在做出任何更改前会返回预览确认，而 `lusor_wipe_phone` 需要手机的准确名称。
+
+## 方案 2：基于 `httpx` 的带类型 Python REST 工具
+
+当你需要显式参数模式、`POST /v1/agent` 上的 REST `maxCredits` 费用上限、默认设备选择，或有界 GET 轮询且不暴露 MCP 工具时，可将普通的带类型 Python 函数传入 `Agent(tools=[...])`。
+
+```python lusor_rest_tools.py
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any
+
+import httpx
+
+
+def build_lusor_tools(api_key: str, default_device: str | None = None):
+    headers = {"X-Api-Key": api_key}
+    pinned = default_device.strip() if default_device and default_device.strip() else None
+
+    def lusor_list_devices() -> str:
+        """List connected phones in the Lusor workspace."""
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=30.0,
+            follow_redirects=False,
+        ) as client:
+            response = client.get("/v1/devices")
+            response.raise_for_status()
+            return json.dumps(response.json())
+
+    def lusor_scrape(url: str, device: str | None = None) -> str:
+        """Read one app screen as Markdown via POST /v1/scrape and bounded GET polling.
+
+        For example, app://settings/general/about is an English-language iPhone Settings path;
+        on Android or other languages, substitute an address that matches the phone.
+        """
+        payload: dict[str, Any] = {"url": url.strip(), "formats": ["markdown"]}
+        chosen = device.strip() if device and device.strip() else pinned
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/scrape", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(60):
+                status = client.get(f"/v1/scrape/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Scrape {task_id} still processing")
+
+    def lusor_agent(prompt: str, max_credits: int | None = None, device: str | None = None) -> str:
+        """Run an autonomous natural-language task on a phone via POST /v1/agent."""
+        payload: dict[str, Any] = {"prompt": prompt.strip()}
+        if max_credits is not None:
+            payload["maxCredits"] = max_credits
+        chosen = device.strip() if device and device.strip() else pinned
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/agent", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(120):
+                status = client.get(f"/v1/agent/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Agent task {task_id} still processing")
+
+    return [lusor_list_devices, lusor_scrape, lusor_agent]
+
+
+if __name__ == "__main__":
+    key = os.environ["LUSOR_API_KEY"].strip()
+    tools = build_lusor_tools(key, default_device=os.environ.get("LUSOR_DEVICE_ID"))
+    print("Registered REST tools:", [fn.__name__ for fn in tools])
+    print("Devices:", tools[0]())
+```
+
+保持 `follow_redirects=False`，以免 `X-Api-Key` 在重定向中泄露，并在 HTTP `202` 之后仅轮询匹配的 `GET` 路由。当工作区有多台手机时，传入可选的 `device`。在 `POST /v1/interact` 上，使用从 0 开始的快照引用（`{"ref": "e0", "seq": 1}`）、从 0 开始的选择器（`text`、`desc`、`res`，可选 `index`），或 `{"x": 540, "y": 240}` 坐标；旧版从 1 开始的裸 `index` 定位会被拒绝。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复 |
+| --- | --- | --- |
+| `MCPServerStreamableHTTP` 出现 `ImportError` | 运行的是 PydanticAI v2（`>=2.0.0`），它已用 `MCPToolset` 取代该类 | 从 `pydantic_ai.mcp` 导入 `MCPToolset`，或如上所示用 `hasattr(pydantic_mcp, "MCPToolset")` 分支处理。 |
+| MCP 或 REST 请求返回 `401` | `LUSOR_API_KEY` 缺失、已撤销或格式错误 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 下验证 `LUSOR_API_KEY`。MCP 使用 `Authorization: Bearer`，`/v1` 使用 `X-Api-Key`。 |
+| `400 device_required` | 工作区存在多台手机且省略了 `device` | 调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入目标手机 id。 |
+| `lusor_agent` 通过 MCP 拒绝 `maxCredits` | 远程 MCP 使用 `max_duration_seconds`，而非 `maxCredits` | 通过 MCP 传入 `max_duration_seconds`，或在 Python 工具中调用 REST `POST /v1/agent` 以使用 `maxCredits`。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API 密钥 MCP 工具和只读检查。
+  </Card>
+  <Card title="Python SDK" icon="code" href="/zh/sdks/python">
+    需要时从源码安装带类型的 Python 客户端。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    使用从 0 开始的快照引用和选择器驱动多轮手机会话。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    设置 REST maxCredits 费用上限并查看手机安全边界。
+  </Card>
+</CardGroup>

@@ -34,6 +34,7 @@ public final class LocalDaemonTest {
 
     public static void main(String[] args) throws Exception {
         testBackwardCompatibleCliParsing();
+        testHumanizeCliAndProtocol();
         testServeFlagValidation();
         testStdioProtocolAndOperations();
         testMalformedAndOversizedLines();
@@ -103,6 +104,132 @@ public final class LocalDaemonTest {
         assertThrowsIllegalArg(() -> LocalMain.parseCliArgs(new String[]{"ping", "extra"}), "extra arg");
         assertThrowsIllegalArg(() -> LocalMain.parseCliArgs(new String[]{"tap", "-1", "10"}), "negative x");
         pass("testBackwardCompatibleCliParsing");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void testHumanizeCliAndProtocol() throws Exception {
+        LocalMain.ParsedCli tapH1 = LocalMain.parseCliArgs(new String[]{"tap", "--humanize", "120", "340"});
+        assertEquals("tap", tapH1.op, "tap --humanize op");
+        assertEquals(Boolean.TRUE, tapH1.req.get("humanize"), "tap --humanize flag");
+
+        LocalMain.ParsedCli tapH2 = LocalMain.parseCliArgs(new String[]{"tap", "120", "340", "--humanize"});
+        assertEquals(Boolean.TRUE, tapH2.req.get("humanize"), "tap trailing --humanize");
+
+        assertThrowsIllegalArg(
+                () -> LocalMain.parseCliArgs(new String[]{"tap", "--humanize", "120", "340", "600"}),
+                "tap --humanize with hold_ms");
+        assertThrowsIllegalArg(
+                () -> LocalMain.parseCliArgs(new String[]{"tap", "--humanize", "--humanize", "120", "340"}),
+                "tap duplicate --humanize");
+
+        LocalMain.ParsedCli swipeH = LocalMain.parseCliArgs(
+                new String[]{"swipe", "--humanize", "500", "1500", "500", "400", "250"});
+        assertEquals("swipe", swipeH.op, "swipe --humanize op");
+        assertEquals(Boolean.TRUE, swipeH.req.get("humanize"), "swipe --humanize flag");
+        assertEquals(250L, swipeH.req.get("duration_ms"), "swipe --humanize duration");
+
+        LocalMain.ParsedCli typeH = LocalMain.parseCliArgs(new String[]{"type", "--humanize", "hello"});
+        assertEquals("type", typeH.op, "type --humanize op");
+        assertEquals("hello", typeH.req.get("text"), "type --humanize text");
+        assertEquals(Boolean.TRUE, typeH.req.get("humanize"), "type --humanize flag");
+
+        LocalMain.ParsedCli typeH2 = LocalMain.parseCliArgs(new String[]{"type", "hello", "--humanize"});
+        assertEquals("hello", typeH2.req.get("text"), "type trailing --humanize text");
+        assertEquals(Boolean.TRUE, typeH2.req.get("humanize"), "type trailing --humanize flag");
+
+        assertThrowsIllegalArg(
+                () -> LocalMain.parseCliArgs(new String[]{"type", "--humanize"}),
+                "type --humanize missing text");
+
+        StringBuilder s750 = new StringBuilder();
+        for (int i = 0; i < HumanizedMotion.MAX_HUMANIZED_TEXT_CHARS; i++) s750.append('a');
+        String exact750 = s750.toString();
+        String over751 = exact750 + "b";
+
+        LocalMain.ParsedCli type750 = LocalMain.parseCliArgs(new String[]{"type", "--humanize", exact750});
+        assertEquals(Boolean.TRUE, type750.req.get("humanize"), "type 750 allowed");
+        assertThrowsIllegalArg(
+                () -> LocalMain.parseCliArgs(new String[]{"type", "--humanize", over751}),
+                "type 751 with --humanize rejected");
+
+        FakeBackend backend = new FakeBackend();
+        LocalDaemon daemon = new LocalDaemon(new LocalDaemon.Config(null, true, 0, 5000), backend);
+
+        StringBuilder input = new StringBuilder();
+        input.append("{\"id\":\"v\",\"op\":\"version\"}\n");
+        input.append("{\"id\":\"t_h\",\"op\":\"tap\",\"args\":{\"x\":100,\"y\":200,\"humanize\":true}}\n");
+        input.append("{\"id\":\"t_h1\",\"op\":\"tap\",\"args\":{\"x\":100,\"y\":200,\"count\":1,\"humanize\":true}}\n");
+        input.append("{\"id\":\"t_bad_c\",\"op\":\"tap\",\"args\":{\"x\":100,\"y\":200,\"count\":2,\"humanize\":true}}\n");
+        input.append("{\"id\":\"t_bad_h\",\"op\":\"tap\",\"args\":{\"x\":100,\"y\":200,\"hold_ms\":500,\"humanize\":true}}\n");
+        input.append("{\"id\":\"t_bad_b\",\"op\":\"tap\",\"args\":{\"x\":100,\"y\":200,\"humanize\":\"yes\"}}\n");
+        input.append("{\"id\":\"sw_h\",\"op\":\"swipe\",\"args\":{\"x1\":500,\"y1\":1600,\"x2\":500,\"y2\":400,\"duration_ms\":250,\"humanize\":true}}\n");
+        input.append("{\"id\":\"ty_h\",\"op\":\"type\",\"args\":{\"text\":\"hello\",\"humanize\":true}}\n");
+        input.append("{\"id\":\"ty_hs\",\"op\":\"type\",\"args\":{\"text\":\"pw\",\"secret\":true,\"humanize\":true}}\n");
+        input.append("{\"id\":\"ty_750\",\"op\":\"type\",\"args\":{\"text\":\"").append(exact750).append("\",\"humanize\":true}}\n");
+        input.append("{\"id\":\"ty_751_h\",\"op\":\"type\",\"args\":{\"text\":\"").append(over751).append("\",\"clear\":true,\"humanize\":true}}\n");
+        input.append("{\"id\":\"ty_751_p\",\"op\":\"type\",\"args\":{\"text\":\"").append(over751).append("\"}}\n");
+        input.append("{\"id\":\"bye\",\"op\":\"shutdown\"}\n");
+
+        StringWriter sw = new StringWriter();
+        daemon.serveStdio(new BufferedReader(new StringReader(input.toString())), new PrintWriter(sw));
+        String[] lines = sw.toString().trim().split("\n");
+        assertEquals(13, lines.length, "expected 13 replies");
+
+        Map<String, Object> rVer = DaemonJson.parseStrictObject(lines[0]);
+        Map<String, Object> verData = (Map<String, Object>) rVer.get("data");
+        assertEquals(Boolean.TRUE, verData.get("humanize"), "version humanize=true");
+        List<Object> caps = (List<Object>) verData.get("capabilities");
+        assertTrue(caps.contains("humanize"), "version capabilities includes humanize");
+
+        Map<String, Object> rTapH = DaemonJson.parseStrictObject(lines[1]);
+        assertEquals(Boolean.TRUE, rTapH.get("ok"), "humanized tap ok");
+        assertEquals(Boolean.TRUE, ((Map<String, Object>) rTapH.get("data")).get("humanize"), "tap data humanize");
+
+        Map<String, Object> rTapH1 = DaemonJson.parseStrictObject(lines[2]);
+        assertEquals(Boolean.TRUE, rTapH1.get("ok"), "humanized tap count=1 ok");
+
+        Map<String, Object> rTapBadC = DaemonJson.parseStrictObject(lines[3]);
+        assertEquals(Boolean.FALSE, rTapBadC.get("ok"), "humanized tap count>1 rejected");
+        assertEquals("tap: humanize cannot be combined with count > 1 or hold_ms",
+                rTapBadC.get("error"), "tap count>1 error");
+
+        Map<String, Object> rTapBadH = DaemonJson.parseStrictObject(lines[4]);
+        assertEquals(Boolean.FALSE, rTapBadH.get("ok"), "humanized tap hold_ms rejected");
+        assertEquals("tap: humanize cannot be combined with count > 1 or hold_ms",
+                rTapBadH.get("error"), "tap hold_ms error");
+
+        Map<String, Object> rTapBadB = DaemonJson.parseStrictObject(lines[5]);
+        assertEquals(Boolean.FALSE, rTapBadB.get("ok"), "non-boolean humanize rejected");
+
+        Map<String, Object> rSwipeH = DaemonJson.parseStrictObject(lines[6]);
+        assertEquals(Boolean.TRUE, rSwipeH.get("ok"), "humanized swipe ok");
+        assertEquals(Boolean.TRUE, ((Map<String, Object>) rSwipeH.get("data")).get("humanize"), "swipe data humanize");
+
+        Map<String, Object> rTypeH = DaemonJson.parseStrictObject(lines[7]);
+        assertEquals(Boolean.TRUE, rTypeH.get("ok"), "humanized type ok");
+        assertEquals(Boolean.TRUE, ((Map<String, Object>) rTypeH.get("data")).get("humanize"), "type data humanize");
+
+        Map<String, Object> rTypeHS = DaemonJson.parseStrictObject(lines[8]);
+        assertEquals(Boolean.TRUE, rTypeHS.get("ok"), "humanized secret type ok");
+
+        Map<String, Object> rType750 = DaemonJson.parseStrictObject(lines[9]);
+        assertEquals(Boolean.TRUE, rType750.get("ok"), "humanized type 750 ok");
+
+        Map<String, Object> rType751H = DaemonJson.parseStrictObject(lines[10]);
+        assertEquals(Boolean.FALSE, rType751H.get("ok"), "humanized type 751 rejected");
+        assertEquals("type: text too long for humanized typing (751 > 750); split it or send without humanize",
+                rType751H.get("error"), "type 751 error");
+        assertTrue(!backend.events.contains("clear"), "clear must not run when humanized type length rejected");
+
+        Map<String, Object> rType751Plain = DaemonJson.parseStrictObject(lines[11]);
+        assertEquals(Boolean.TRUE, rType751Plain.get("ok"), "plain type 751 allowed");
+
+        assertTrue(backend.events.contains("tap:100.0,200.0:null:h=true"), "backend received humanized tap");
+        assertTrue(backend.events.contains("swipe:250:h=true"), "backend received humanized swipe");
+        assertTrue(backend.events.contains("type:5:s=false:h=true"), "backend received humanized type");
+        assertTrue(backend.events.contains("type:2:s=true:h=true"), "backend received humanized secret type");
+        assertTrue(backend.events.contains("type:751:s=false:h=false"), "backend received plain 751 type");
+        pass("testHumanizeCliAndProtocol");
     }
 
     private static void testServeFlagValidation() {
@@ -194,10 +321,14 @@ public final class LocalDaemonTest {
         Map<String, Object> rState = DaemonJson.parseStrictObject(lines[2]);
         assertEquals(Boolean.TRUE, rState.get("ok"), "state ok");
         assertEquals("1", ((DaemonJson.JsonNumber) rState.get("seq")).raw, "state seq=1");
+        Map<String, Object> stateCapture = (Map<String, Object>) ((Map<String, Object>) rState.get("data")).get("capture");
+        assertEquals("com.android.settings", stateCapture.get("package_name"), "state capture package_name");
 
         Map<String, Object> rSnap = DaemonJson.parseStrictObject(lines[3]);
         assertEquals(Boolean.TRUE, rSnap.get("ok"), "snapshot ok");
         assertEquals("2", ((DaemonJson.JsonNumber) rSnap.get("seq")).raw, "snapshot seq=2");
+        Map<String, Object> snapCapture = (Map<String, Object>) ((Map<String, Object>) rSnap.get("data")).get("capture");
+        assertEquals("com.android.settings", snapCapture.get("package_name"), "snapshot capture package_name");
 
         Map<String, Object> rTap = DaemonJson.parseStrictObject(lines[4]);
         assertEquals("3", ((DaemonJson.JsonNumber) rTap.get("seq")).raw, "tap seq=3");
@@ -208,7 +339,8 @@ public final class LocalDaemonTest {
 
         Map<String, Object> rType = DaemonJson.parseStrictObject(lines[6]);
         assertEquals(Boolean.TRUE, rType.get("ok"), "type ok");
-        assertTrue(backend.events.contains("clear") && backend.events.contains("type:5"), "clear + type");
+        assertTrue(backend.events.contains("clear") && backend.events.contains("type:5:s=false:h=false"),
+                "clear + type");
 
         Map<String, Object> rKey1 = DaemonJson.parseStrictObject(lines[10]);
         assertEquals("4", ((DaemonJson.JsonNumber) ((Map<String, Object>) rKey1.get("data")).get("key_code")).raw, "back=4");
@@ -604,23 +736,28 @@ public final class LocalDaemonTest {
         public DaemonJson.RawJson capture(CaptureOpts opts) throws InterruptedException {
             if (captureDelayMs > 0) Thread.sleep(captureDelayMs);
             events.add("capture");
-            return new DaemonJson.RawJson("{\"screen_dimensions\":{\"width\":1080,\"height\":2400},\"nodes\":[]}");
+            return new DaemonJson.RawJson(
+                    "{\"package_name\":\"com.android.settings\",\"screen_dimensions\":{\"width\":1080,\"height\":2400},\"nodes\":[]}");
         }
 
         @Override
-        public Map<String, Object> tap(float x, float y, Long count, Long intervalMs, Long holdMs) {
-            events.add("tap:" + x + "," + y + ":" + holdMs);
+        public Map<String, Object> tap(float x, float y, Long count, Long intervalMs, Long holdMs, boolean humanize) {
+            events.add("tap:" + x + "," + y + ":" + holdMs + ":h=" + humanize);
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("x", x);
             m.put("y", y);
+            if (humanize) {
+                m.put("humanize", true);
+                return m;
+            }
             if (count != null) m.put("count", count);
             if (holdMs != null) m.put("hold_ms", holdMs);
             return m;
         }
 
         @Override
-        public void swipe(float x1, float y1, float x2, float y2, long durationMs) {
-            events.add("swipe:" + durationMs);
+        public void swipe(float x1, float y1, float x2, float y2, long durationMs, boolean humanize) {
+            events.add("swipe:" + durationMs + ":h=" + humanize);
         }
 
         @Override
@@ -642,11 +779,11 @@ public final class LocalDaemonTest {
         }
 
         @Override
-        public TypeOutcome type(String text, boolean secret) {
+        public TypeOutcome type(String text, boolean secret, boolean humanize) {
             if ("FAIL_SECRET_VALUE".equals(text)) {
                 return new TypeOutcome(3, text.length());
             }
-            events.add("type:" + text.length());
+            events.add("type:" + text.length() + ":s=" + secret + ":h=" + humanize);
             return new TypeOutcome(text.length(), text.length());
         }
 

@@ -1,0 +1,361 @@
+---
+title: "直接回合"
+description: "发送精确的手机操作，例如点击、滑动、输入或打开应用，无需智能体模型，也无需脚本。"
+---
+
+`direct` 回合会完全按照你发送的内容执行手机操作：单个操作，或最多 100 个按顺序执行的操作列表。没有智能体模型读取屏幕，也不会启动脚本，因此一个回合消耗 0 积分。当你自己的代码或自己的 AI 智能体决定每一步时使用它，例如关闭弹窗、打开应用、通过快照 ref 或选择器点击或填写元素，或截取屏幕截图。
+
+直接回合在交互任务中运行，与 [prompt](/zh/interact/prompt) 或 [code](/zh/interact/code) 回合类似。任务有一个 id，其首次运行会记录并返回一个 `liveViewUrl`。`prompt`、`code` 和 `direct` 回合可以在同一个 id 上依次执行。
+
+<Note>
+`direct` 的 TypeScript 和 Python SDK 调用将在下一个 SDK 版本中提供。在此之前，请使用 REST API 发送 `direct`。
+</Note>
+
+## 启动任务
+
+向 `POST /v1/interact` 发送 `direct` 且不带 `url`，操作会在手机当前显示的屏幕上运行。当工作区中有多台手机时，用 `device` 指定手机。
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "device": "'"$DEVICE"'",
+    "direct": [
+      { "type": "openApp", "app": "com.android.settings" },
+      { "type": "wait", "ms": 800 },
+      { "type": "state" }
+    ]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const turn = await lusor.interact({
+  device: process.env.DEVICE!,
+  direct: [
+    { type: "openApp", app: "com.android.settings" },
+    { type: "wait", ms: 800 },
+    { type: "state" },
+  ],
+});
+const [, , state] = JSON.parse(turn.output!);
+console.log(turn.id, state.seq, state.elements);
+```
+
+```python Python
+import json
+import os
+from lusor import Lusor
+
+lusor = Lusor(api_key=os.environ["LUSOR_API_KEY"])
+
+task_id, turn = lusor.interact(
+    device=os.environ["DEVICE"],
+    direct=[
+        {"type": "openApp", "app": "com.android.settings"},
+        {"type": "wait", "ms": 800},
+        {"type": "state"},
+    ],
+)
+_, _, state = json.loads(turn.output)
+print(task_id, state["seq"], state["elements"])
+```
+
+</CodeGroup>
+
+请求返回 `202`，包含任务的 id，以及运行记录期间的 `liveViewUrl`：
+
+```json
+{
+  "id": "2532671024c6a89d",
+  "liveViewUrl": "https://api.lusor.ai/v1/live/2532671024c6a89d"
+}
+```
+
+如需先打开某个地址，请添加 `url`。Interact 会像 [Scrape](/zh/core/scrape) 那样打开它，然后在到达的屏幕上运行操作。`freshLaunch` 只能与 `url` 一起使用。系统读取地址（`app://clipboard` 和 `app://notifications`）不会打开屏幕，也不能与 `direct` 组合使用（`400 bad_request`）。
+
+```json
+{ "url": "app://settings/display", "direct": { "type": "screenshot" } }
+```
+
+## 发送下一个回合
+
+将下一批操作发送到 `POST /v1/interact/{id}`。它们会在上一个回合留下的屏幕上运行，无论上一个回合是哪种类型。来自较早 `state` 读取的快照 `seq` 和元素 `ref` 值会延续到同一任务 id 的下一个回合：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "direct": [
+      { "type": "tap", "ref": "e3", "seq": 1 },
+      { "type": "wait", "ms": 500 },
+      { "type": "screenshot" }
+    ]
+  }'
+```
+
+```ts TypeScript
+const next = await lusor.interact(turn.id, {
+  direct: [
+    { type: "tap", ref: state.elements[3].ref, seq: state.seq },
+    { type: "wait", ms: 500 },
+    { type: "screenshot" },
+  ],
+});
+const [tapped, , shot] = JSON.parse(next.output!);
+console.log(tapped.x, tapped.y, tapped.ref, shot.screenshot);
+
+await lusor.interact(turn.id, { prompt: "Turn on dark mode." });
+await lusor.stopInteraction(turn.id);
+```
+
+```python Python
+_, next_turn = lusor.interact(
+    task_id,
+    direct=[
+        {"type": "tap", "ref": state["elements"][3]["ref"], "seq": state["seq"]},
+        {"type": "wait", "ms": 500},
+        {"type": "screenshot"},
+    ],
+)
+tapped, _, shot = json.loads(next_turn.output)
+print(tapped["x"], tapped["y"], tapped.get("ref"), shot["screenshot"])
+
+lusor.interact(task_id, prompt="Turn on dark mode.")
+lusor.stop_interaction(task_id)
+```
+
+</CodeGroup>
+
+该回合返回 `202` 和任务的 id。按 [回合与会话](/zh/interact/sessions#读取轮次) 所述，用 `GET /v1/interact/{id}` 读取它，并用 `POST /v1/interact/{id}/stop` 结束任务。
+
+## 操作
+
+每个操作都是一个带有 `type` 的对象。发送单个对象，或包含 1 到 100 个对象的列表。
+
+| `type` | 字段 | 说明 |
+| --- | --- | --- |
+| `tap` | `ref`（可带 `seq`），或 `text`、`desc`、`res` 之一（可带从 0 开始的 `index`），或 `x` 和 `y`；`stealth` | 只能发送一种目标形式。`ref`（`e0`、`@e0` 或 `s<seq>:e0`）直接点击最新 `state` 读取中元素的中心；`seq` 需要配合 `ref`，且必须与任何内联的 `s<seq>:` 前缀一致。如果快照已过期或失效，则不会点击任何内容，回合以 `stale_ref` 失败，并在可用时携带最新的 `screen`。声明式选择器（`text`、`desc` 或 `res`，1 到 2,048 个字符且不能为空白）会实时解析，可选的从 0 开始的 `index` 用于选择匹配项。 |
+| `fill` | `ref`（可带 `seq`）或 `selector`（`{ text \| desc \| res, index? }`），以及 `text`；`clear`、`stealth` | 聚焦目标元素并输入 `text`（1 到 8,192 个字符）。`clear` 默认为 `true`，在输入前清空字段。在 iPhone 选择器滚轮上，则改为将滚轮移动到 `text` 指定的行。发送 `ref` 或 `selector`，不要同时发送两者。`selector` 接受 `text`、`desc` 或 `res` 之一（1 到 2,048 个字符且不能为空白）以及可选的从 0 开始的 `index`。如果 `ref` 已过期或失效，则不会点击或输入任何内容，回合以 `stale_ref` 失败，并在可用时携带最新的 `screen`。 |
+| `swipe` | `startX`、`startY`、`endX`、`endY`；`durationMs`、`stealth` | `durationMs` 为 1 到 60,000，默认 300。 |
+| `type` | `text`；`clear`、`stealth` | 向已聚焦的字段输入 1 到 8,192 个字符。`clear: true` 会先清空它。 |
+| `key` | `key` 或 `keyCode` | `key` 为 `Enter`、`Backspace`、`Tab`、`Escape`、`ArrowUp`、`ArrowDown`、`ArrowLeft`、`ArrowRight` 和 `Search` 之一。`keyCode` 是 0 到 2,000 的 Android 键码。iPhone 只接受 `Enter` 和 `Search`。 |
+| `clear` | 无 | 清空已聚焦的字段。仅限 Android。在 iPhone 上，请发送带 `clear: true` 的 `type`。 |
+| `back` | 无 | 按下返回键。在 iPhone 上，从左侧边缘滑动。 |
+| `home` | 无 | 返回主屏幕。 |
+| `recent` | 无 | 打开最近使用的应用（App Switcher）。 |
+| `openApp` | `app`；`activity` | `app` 是 Android 包名或 iPhone bundle id，例如 `com.android.settings` 或 `com.apple.Preferences`。`activity` 是 Android activity，例如 `.MainActivity`。 |
+| `stopApp` | `app` | 关闭应用。Android 手机需要特权访问才能执行。 |
+| `wait` | `ms` | 等待 1 到 30,000 ms。会使之前的快照 ref 失效。 |
+| `screenshot` | 无 | 截取屏幕截图。当回合的 `read` 为 `"tree"` 时会被拒绝。 |
+| `state` | 无 | 读取屏幕并返回单调递增的 `seq` 和带有代际 `ref`（`e0`、`e1`、...）的 `elements`。 |
+| `setClipboard` | `text` | 将手机剪贴板设置为 `text`（0 到 65,536 字节 UTF-8，不含 NUL 字符；空字符串会清空它）。在 iPhone 或完全访问权限的 Android 手机上可用；其他手机会使该操作以 `not_supported` 失败。用 `scrape("app://clipboard")` 读回。 |
+| `openUrl` | `url`、`app`、`action`、`extras` | 打开自定义 scheme（`spotify:track:...`、`mailto:`、`tel:`、`sms:`、`geo:`）、网址或 Android intent，并在应用启动后返回，不读取屏幕。发送 `url`、`action` 或两者。`url` 最多 2,048 个 RFC 3986 字符（`file:`、`javascript:`、`data:` 和 `app:` 会被拒绝；网址需要主机且不能包含凭据；当驱动无法打开时，iPhone 上的自定义 scheme 会以 `not_supported` 失败）。`app` 是可选的包名（`com.google.android.apps.maps`）。`action`（例如 `android.settings.WIFI_SETTINGS`）和 `extras`（最多 16 个键，值为字符串、有限数字或布尔值，字符串最长 1,024 个字符）仅限 Android，在 iPhone 上会在任何操作运行前返回 `400 bad_request`。 |
+
+坐标使用 `state` 报告的数值单位，为 0 或更大的数字。在 `tap`、`fill`、`swipe` 和 `type` 上设置 `stealth: true` 会发送类人输入：按住按压、曲线滑动路径，以及带短暂停顿的按键输入。
+
+未知的 `type`、操作不接受的字段，或超出范围的值会返回 `400 bad_request`，其消息会指明该操作。不会运行任何内容，也不会选择手机。
+
+在不支持直接回合的地方，带 `direct` 的请求会返回 `400 direct_not_supported`。不会运行任何内容。请改为将步骤作为 [`code`](/zh/interact/code) 或 [prompt](/zh/interact/prompt) 发送。
+
+### 设置剪贴板或打开深度链接
+
+使用 `setClipboard` 在粘贴前将文本加载到手机上，或使用 `openUrl` 直接跳转到自定义 scheme、网址或 Android intent：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "device": "'"$DEVICE"'",
+    "direct": [
+      { "type": "setClipboard", "text": "123456" },
+      { "type": "openUrl", "url": "geo:37.7749,-122.4194?q=coffee", "app": "com.google.android.apps.maps" }
+    ]
+  }'
+```
+
+```ts TypeScript
+await lusor.interact({
+  device: process.env.DEVICE!,
+  direct: [
+    { type: "setClipboard", text: "123456" },
+    {
+      type: "openUrl",
+      url: "geo:37.7749,-122.4194?q=coffee",
+      app: "com.google.android.apps.maps",
+    },
+  ],
+});
+```
+
+```python Python
+lusor.interact(
+    device=os.environ["DEVICE"],
+    direct=[
+        {"type": "setClipboard", "text": "123456"},
+        {
+            "type": "openUrl",
+            "url": "geo:37.7749,-122.4194?q=coffee",
+            "app": "com.google.android.apps.maps",
+        },
+    ],
+)
+```
+
+</CodeGroup>
+
+## 结果
+
+回合完成后，`output` 以 JSON 文本形式保存结果：单个动作返回一个结果，动作列表返回结果列表。每个结果都包含 `type`、`ok` 和 `durationMs`。部分动作还会附加更多字段：
+
+| 动作 | 附加字段 |
+| --- | --- |
+| `tap`、`fill` | `x` 和 `y`（执行操作的点），以及通过快照 ref 定位或匹配到元素时的 `ref`。 |
+| `state` | `seq`、`elements`、`elementCount`、`screenWidth` 和 `screenHeight`。每个元素在屏幕支持时使用 `{ ref, frame, text, desc, id, class, value }`，其中 `frame` 为 `[x, y, width, height]`，`ref` 为 `e0`、`e1` 等（在 `code` 回合中，`phone.snapshot()` 改用 `{ ref, type, text, desc, res, box }`）。 |
+| `screenshot` | `screenshot`，一个有效期最长 24 小时的 `https` 链接或内联的 `data:image/png;base64,…` URL，以及 `mimeType`、`width` 和 `height`。 |
+
+```json
+[
+  { "type": "tap", "ok": true, "durationMs": 212, "x": 540, "y": 204, "ref": "e3" },
+  { "type": "wait", "ok": true, "durationMs": 501 },
+  {
+    "type": "screenshot",
+    "ok": true,
+    "durationMs": 640,
+    "mimeType": "image/png",
+    "width": 1080,
+    "height": 2400,
+    "screenshot": "https://…"
+  }
+]
+```
+
+使用 [`formats`](/zh/interact#格式) 发送的回合还会返回 `data`，即动作结束时所在屏幕的文档。
+
+### 过期的快照 ref
+
+快照 `ref`（`e0`、`e1` 等）绑定到最近一次 `state` 读取的 `seq`。任何可能改变屏幕的动作（包括 `tap`、`fill`、`swipe`、`type`、`key`、`clear`、`back`、`home`、`recent`、`openApp`、`stopApp`、`openUrl` 和 `wait`）都会使之前的 ref 失效，因此在变更后复用 `ref` 之前，需要再次调用 `state`。
+
+快照 ref 也会在同一任务 id 的多个回合之间延续。当后续回合指向之前回合的 `ref` 时，Lusor 会先检查手机是否仍显示同一屏幕，再执行操作。如果屏幕已变化，或 `seq` 与当前快照不匹配，则不会执行任何点击或输入，回合以 `status: "failed"` 结束，`error` 以 `stale_ref:` 开头，`output` 保存结果 JSON。对于单动作请求，`output` 解析为该失败结果对象：
+
+```json
+{
+  "type": "tap",
+  "ok": false,
+  "durationMs": 185,
+  "code": "stale_ref",
+  "ref": "e3",
+  "expectedSeq": 1,
+  "currentSeq": 2,
+  "error": "snapshot ref \"e3\" expected snapshot seq 1, but current snapshot seq is 2",
+  "screen": {
+    "seq": 2,
+    "elements": [
+      { "ref": "e0", "frame": [0, 120, 1080, 160], "text": "Search settings" }
+    ],
+    "elementCount": 1,
+    "screenWidth": 1080,
+    "screenHeight": 2400
+  }
+}
+```
+
+对于列表请求，`output` 解析为截至失败动作的 JSON 结果数组：
+
+```json
+[
+  { "type": "wait", "ok": true, "durationMs": 500 },
+  {
+    "type": "tap",
+    "ok": false,
+    "durationMs": 185,
+    "code": "stale_ref",
+    "ref": "e3",
+    "expectedSeq": 1,
+    "currentSeq": 2,
+    "error": "snapshot ref \"e3\" expected snapshot seq 1, but current snapshot seq is 2",
+    "screen": {
+      "seq": 2,
+      "elements": [
+        { "ref": "e0", "frame": [0, 120, 1080, 160], "text": "Search settings" }
+      ],
+      "elementCount": 1,
+      "screenWidth": 1080,
+      "screenHeight": 2400
+    }
+  }
+]
+```
+
+当 `screen` 存在时，使用其中的 `seq` 和 `elements` 选取更新后的 `ref` 并重试，无需额外调用 `state`。如果自动刷新读取失败，失败结果会省略 `screen`，此时在 `screen` 缺失的情况下回退到一次新的 `state` 调用。对于其他任何失败动作，其后的动作不会执行，`output` 为 `null`，`error` 会说明哪个动作失败及原因，格式为 `action_failed: action 2 (tap) failed: ...`，或携带手机自身的拒绝原因，例如 `passcode_prompt`。
+
+## 从 CLI 运行直接回合
+
+`lusor interact` 可在本地通过 `adb` 在 Android 手机上运行 `--direct` 回合，在 iPhone 上通过 WebDriverAgent runner 运行，或使用 `--cloud` 在 Lusor Cloud 上运行。从第一个 `state` 回合读取返回的 `id`、`seq` 和 `ref`。在下一个回合中，用 `--id` 传入返回的会话 id，并在 `--direct` 中传入 `ref` 和 `seq`，然后用 `--stop` 结束会话：
+
+```bash
+STATE=$(npx lusor-ai interact app://settings --direct '{"type":"state"}')
+TASK_ID=$(printf '%s' "$STATE" | jq -r .id)
+SEQ=$(printf '%s' "$STATE" | jq -r '.output | fromjson | .seq')
+REF=$(printf '%s' "$STATE" | jq -r '.output | fromjson | .elements[0].ref')
+npx lusor-ai interact --id "$TASK_ID" --direct "{\"type\":\"tap\",\"ref\":\"$REF\",\"seq\":$SEQ}" --formats markdown
+npx lusor-ai interact --id "$TASK_ID" --stop
+```
+
+本地 interact id 以 `local-` 开头，使用 `--direct`、`--code` 或 `--code-file` 时不需要 Lusor API key 或模型 key，其快照状态保存在 `<artifacts>/sessions/<id>/interact-snapshot.json`。后续回合需传入相同的 `--artifacts` 目录。跨回合的快照 `ref` 值会在执行前验证实时屏幕连续性。如果屏幕已变化或 `seq` 已过期，该动作不会执行点击或输入，不过列表中的较早动作可能已经执行。回合返回以 `stale_ref:` 开头的 `error`，`output` 保存失败结果 JSON，包含 `code: "stale_ref"`、`expectedSeq`、`currentSeq`，以及可用时的最新 `screen`。如果因自动刷新失败而缺少 `screen`，请在重试前执行一次新的 `state` 调用。如果同一本地 `--id` 上已有另一个回合正在运行，重叠的命令会以退出码 `2` 和 `busy:` 错误退出。
+
+<Note>
+快照 ref 持久化、`stale_ref` 恢复和并发回合锁定已在 npm 上的 `lusor-ai` 中提供（`npx lusor-ai interact`）。
+</Note>
+
+## 直接回合的费用
+
+直接回合消耗 0 credits：不使用 agent 模型，也不使用脚本运行器。`formats` 的费用与任何回合相同，Lusor Phone 分钟数按任何任务的标准计费。参见[回合费用](/zh/interact#每轮的费用)。
+
+## 安全重试
+
+为每个新回合使用新的 `Idempotency-Key`，当无法确定回合是否已被接受时，使用相同的 key 重新发送。不带 key 或使用新 key 重新发送会再次执行动作，因此一次点击会点击两次。参见[安全重试](/zh/interact/sessions#安全重试)。
+
+## 从已停用的按动作设备路由迁移
+
+`/v1/workspaces/{workspaceId}/devices/{deviceId}/*` 下的无状态按动作设备端点已停用。请改用 `POST /v1/interact`（以及 `POST /v1/interact/{id}` 上的后续回合）并通过 `direct` 字段发送这些动作。
+
+| 已停用的路由 | `POST /v1/interact` 的 `direct` 替代写法 |
+| --- | --- |
+| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/state` | `{ "type": "state" }` |
+| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`（已弃用的 `GET` 返回原始 PNG 字节，而 `direct` 会在已完成回合的 `output` 中返回 `screenshot` HTTPS URL 或内联 `data:image/png;base64,...` 数据 URL） |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`，或在迁移还需要 UI 树（`elements`）的感知捕获调用时使用 `[{ "type": "screenshot" }, { "type": "state" }]` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/tap` | `{ "type": "tap", "ref": "e0" }`、`{ "type": "tap", "text": "..." }` 或 `{ "type": "tap", "x": 540, "y": 204 }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/swipe` | `{ "type": "swipe", "startX": 540, "startY": 1600, "endX": 540, "endY": 600 }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/type` | `{ "type": "type", "text": "..." }` 或 `{ "type": "fill", "ref": "e0", "text": "..." }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/key` | `{ "type": "key", "key": "Enter" }` 或 `{ "type": "key", "keyCode": 66 }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/clear` | `{ "type": "clear" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/back` | `{ "type": "back" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/home` | `{ "type": "home" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/recent` | `{ "type": "recent" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/apps/start` | `{ "type": "openApp", "app": "com.android.settings" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/apps/stop` | `{ "type": "stopApp", "app": "com.android.settings" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/chain` | 在 `direct` 中发送动作数组 |
+
+## 相关内容
+
+<CardGroup cols={2}>
+  <Card title="代码回合" icon="code" href="/zh/interact/code">
+    按文本或标签查找元素，然后点击、填写或读取它。
+  </Card>
+  <Card title="回合与会话" icon="layer-group" href="/zh/interact/sessions">
+    继续任务、停止回合并安全重试。
+  </Card>
+</CardGroup>

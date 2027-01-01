@@ -1,0 +1,86 @@
+---
+title: "Cline"
+description: "将 Lusor 作为 Streamable HTTP MCP 服务器添加到 Cline IDE 扩展或 Cline CLI。"
+---
+
+Cline 在 IDE 扩展（VS Code 和 JetBrains）以及 Cline CLI 中均支持通过 OAuth 登录连接远程 Streamable HTTP MCP 服务器。IDE 扩展和 Cline CLI 使用各自独立的 MCP 设置文件，因此请分别配置你使用的每一个。
+
+## 前提条件
+
+- 已安装 Cline IDE 扩展（VS Code 或 JetBrains）或 Cline CLI（`cline`）。
+- 拥有 [app.lusor.ai](https://app.lusor.ai) 上的 Lusor 账号，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+
+## 在 Cline IDE 扩展中添加 Lusor
+
+<Steps>
+  <Step title="添加 Streamable HTTP 服务器">
+    在 Cline 面板工具栏中打开 **MCP Servers**。选择 **Remote Servers** 标签页，将 **Server Name** 设为 `lusor`，输入 `https://mcp.lusor.ai/mcp`，选择 **Streamable HTTP**，然后点击 **Add Server**。
+
+    或者打开 **Configure** 标签页，选择 **Configure MCP Servers**，并将以下条目添加到 `cline_mcp_settings.json`：
+
+    ```json cline_mcp_settings.json
+    {
+      "mcpServers": {
+        "lusor": {
+          "type": "streamableHttp",
+          "url": "https://mcp.lusor.ai/mcp"
+        }
+      }
+    }
+    ```
+
+    请保持 `"type": "streamableHttp"` 为驼峰命名。省略 `type` 时，Cline 会默认使用旧版 SSE 传输。
+  </Step>
+  <Step title="授权 OAuth">
+    在 `lusor` 旁边选择 **Authorize OAuth**（或 **Authenticate**）。在浏览器中登录 Lusor 并选择你的工作区。
+  </Step>
+  <Step title="验证并尝试只读检查">
+    在 **Configure** 下确认 `lusor` 显示为已连接，并列出其 20 个登录工具。在 Cline 任务中提问：*"列出我的 Lusor 手机。"*
+
+    预期结果：Cline 调用 `lusor_list_phones`，列出每台手机的名称、id 和在线状态，且不会打开任何应用。
+  </Step>
+</Steps>
+
+## 在 Cline CLI 中添加 Lusor
+
+Cline CLI 读取 `~/.cline/data/settings/cline_mcp_settings.json`（可通过 `CLINE_MCP_SETTINGS_PATH` 覆盖）。
+
+<Steps>
+  <Step title="添加服务器">
+    ```bash
+    cline mcp add lusor https://mcp.lusor.ai/mcp --transport http --yes
+    ```
+  </Step>
+  <Step title="授权 OAuth">
+    运行 `cline mcp`，选择 **Authorize OAuth**，选择 `lusor`，然后在浏览器中完成登录。
+  </Step>
+  <Step title="验证已保存的配置">
+    ```bash
+    cline config mcp
+    ```
+
+    预期结果：`lusor` 显示为已启用，传输方式为 Streamable HTTP（`https://mcp.lusor.ai/mcp`）。
+  </Step>
+</Steps>
+
+在 Cline IDE 扩展和 Cline CLI 中都使用浏览器 OAuth 登录，这样工作区 API 密钥就不会出现在 shell 历史记录、仓库配置或 `cline_mcp_settings.json` 中的静态 `Authorization` 请求头里。对于需要全部 27 个 MCP 工具的无人值守服务器运行场景，请使用在运行时从环境变量读取 `LUSOR_API_KEY` 的服务端客户端或 SDK。
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 的开源 Kits 和 App Skills，让 Cline 遵循经过验证的移动应用工作流：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+Cline 还可以在其终端中运行 [Local CLI](/zh/core/local-cli) 命令（`npx lusor-ai`），操作本地 Android 手机、iPhone、模拟器、仿真器或 Lusor Cloud Phones。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 连接失败或握手时挂起 | `cline_mcp_settings.json` 中省略了 `"type"`，导致 Cline 尝试旧版 SSE | 设置 `"type": "streamableHttp"`（驼峰命名），并在 MCP 设置中重启服务器。 |
+| 调用返回 `401 Unauthorized` | OAuth 授权被跳过或已过期 | 在 IDE 扩展中为 `lusor` 重新运行 **Authorize OAuth**，或在 Cline CLI 中运行 `cline mcp`。 |
+| Cline CLI 看不到 IDE 服务器 | IDE 扩展和 Cline CLI 读取不同的设置文件 | 除 IDE 扩展外，还需为 Cline CLI 运行 `cline mcp add`。 |
+
+有关 Lusor 通过 MCP 允许的操作，请参阅 [连接 AI 应用](/zh/connect)。

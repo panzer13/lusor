@@ -1,0 +1,133 @@
+---
+title: "Manus"
+description: "通过自定义 MCP 服务器将 Lusor 的远程 Streamable HTTP MCP 服务器连接到 Manus，以读取并操控真实的 iPhone 和 Android 应用。"
+---
+
+将 Lusor 作为自定义远程 MCP 服务器连接到 Manus，使用位于 `https://mcp.lusor.ai/mcp` 的 Streamable HTTP，这样 Manus 任务就能读取移动应用屏幕，并控制真实的 iPhone、Android 手机或 Lusor Cloud Phone。
+
+```
+https://mcp.lusor.ai/mcp
+```
+
+Manus 目前尚未在其目录中将 Lusor 列为内置连接器。请立即通过 Manus 的自定义 MCP 服务器流程手动添加 Lusor；手动自定义 MCP 设置与原生目录收录是两回事。
+
+## 前提条件
+
+- **Manus 账户。** 可访问 Manus 中的 **Connectors**（**Create**）或 **Settings > Integrations > Custom MCP Servers**。
+- **Lusor 账户。** 在 [app.lusor.ai](https://app.lusor.ai) 免费注册（免费版包含每月额度，可用于你自己的手机，超额默认关闭）。如果你想要 27 个工具的 API 密钥配置，请在 **API keys** 下创建工作区 API 密钥；或者使用 OAuth 登录以获得 20 个工具集。
+- **已连接的手机（首次检查时可省略）。** 即使未配对任何手机、未扣除任何 Lusor 额度，你也可以测试连通性并调用 `lusor_list_phones` 和 `lusor_check_connection`（Manus 任务额度由 Manus 单独计费）。准备好打开应用时，可将你自己的 Android 12 或更高版本手机与 [Lusor Launcher](/zh/help/connect-your-android) 配对，将 iOS 27+ iPhone 通过 Wi-Fi 与 [Lusor AI](/zh/help/install-the-iphone-app) 配对（无需电脑），将 iOS 26（iOS 26.4+）iPhone 通过 Wi-Fi 与 **Lusor AI** 配对并配合一次性的 Chrome 或 Edge USB 配对（无需 Mac 或 Xcode），将 iOS 17 至 25 的 iPhone 通过 [Lusor for Mac](/zh/help/connect-your-iphone) 配对，或添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)。
+
+## 在 Manus 中将 Lusor 添加为自定义 MCP 服务器
+
+按照 Manus 的 [Connectors](https://manus.im/docs/integrations/connectors.md) 和 [Custom MCP Servers](https://manus.im/docs/integrations/custom-mcp.md) 设置操作：
+
+<Steps>
+  <Step title="在 Manus 中打开自定义 MCP 设置">
+    在 Manus 中打开 **Connectors** 并选择 **Create**，通过 URL 添加 MCP 服务器；或者前往 **Settings > Integrations > Custom MCP Servers** 并选择 **Add Server**（部分 Manus 版本显示为 **Settings > Connectors > Add Custom MCP**）。
+  </Step>
+  <Step title="输入 Lusor 服务器详情">
+    填写 Streamable HTTP 服务器字段：
+
+    | 字段 | 值 |
+    | --- | --- |
+    | Server name | `Lusor` |
+    | Server URL | `https://mcp.lusor.ai/mcp` |
+    | Transport | Streamable HTTP |
+
+    ```text
+    https://mcp.lusor.ai/mcp
+    ```
+  </Step>
+  <Step title="配置身份验证">
+    为你的 Lusor 工作区选择一种身份验证模式：
+
+    - **Bearer token / API 密钥（27 个工具）：** 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 中获取工作区密钥，并将其作为 Bearer token 输入（`Authorization: Bearer <your-lusor-api-key>`）。API 密钥会暴露 27 个工具：即那 20 个工具，再加上 7 个用于 Cloud Phone 生命周期、目录应用安装和 `/v1` API 调用的工具。
+    - **OAuth 登录（20 个工具）：** 如果 Manus 在 `https://mcp.lusor.ai/mcp` 上提示 OAuth 登录，请在浏览器中授权并选择你的 Lusor 工作区。OAuth 登录会暴露 20 个手机和应用数据工具，且不会在 Manus 中存储静态密钥。
+
+    ```text Header format (store the key in Manus connector credentials, never in prompts or URLs)
+    Authorization: Bearer <your-lusor-api-key>
+    ```
+  </Step>
+  <Step title="测试并保存连接">
+    运行 Manus 的连接检查并确认连接器卡片。Manus 会验证与 `https://mcp.lusor.ai/mcp` 的通信，并将可用的 `lusor_*` 工具加载到你的工作区集成中。
+  </Step>
+  <Step title="通过零额度的只读检查进行验证">
+    启动一个 Manus 任务，在打开任何应用之前先运行只读检查：
+
+    ```text Connection check prompt
+    Using the Lusor MCP server, call lusor_list_phones and lusor_check_connection without opening any app, and return each phone's id, platform, online state, and status.
+    ```
+
+    **预期结果。** Manus 会发现 Lusor 的工具并返回你的工作区手机；如果尚未配对手机，则返回空列表及配对步骤，且不消耗 Lusor 额度。
+  </Step>
+</Steps>
+
+## 运行屏幕读取或有界移动任务
+
+当在线且空闲的手机就绪后，在启动更长的多步骤运行之前，先测试一次单屏读取：
+
+```text Single-screen read prompt
+Using Lusor, call lusor_scrape on app://settings/general/about (an English-language iPhone Settings path; substitute the visible path on Android or other languages) with formats ["markdown"] on phone_id "<your-phone-id>".
+```
+
+对于多步骤任务，请使用 `lusor_agent`，并明确指定 `phone_id` 和 `max_duration_seconds`：
+
+```text Bounded Manus task recipe
+1. Call lusor_list_phones first. Use only an explicit online and idle phone_id. Do not buy or add a phone.
+2. Call lusor_agent once with phone_id, prompt, optional JSON schema, and max_duration_seconds set to 120 (runtime cap only, not a credit cap; paid runs use Lusor credits).
+3. Poll lusor_agent_status with the returned task id and wait_seconds 50 while the run is active. Never call lusor_agent again for the same task.
+4. If status is awaiting_human, stop and ask the user to enter passwords or verification codes inside the Lusor app, never in Manus chat or lusor_agent_reply.
+```
+
+## 工具访问与安全
+
+- **手动自定义 MCP 与内置连接器。** 将 `https://mcp.lusor.ai/mcp` 添加为自定义 MCP 服务器，可让 Manus 立即获得 Lusor 远程 MCP 工具的完整访问权限，无需等待 Manus 内置连接器收录。
+- **确切的工具划分。** OAuth 登录暴露 20 个工具。工作区 API 密钥暴露 27 个工具，额外增加 `lusor_add_phone`、`lusor_remove_phone`、`lusor_wipe_phone`、`lusor_install_app`、`lusor_list_app_installs`、`lusor_api_ref` 和 `lusor_api_call`。
+- **运行时上限与确认。** 远程 MCP `lusor_agent` 接受 `max_duration_seconds` 来限制运行时，而不是 `maxCredits`。购买或移除 Cloud Phone 会先返回价格预览，在通过 `confirm_preview_id` 确认之前不会做任何更改。擦除手机需要提供其确切名称。
+- **凭据与密钥卫生。** 仅将 Lusor API 密钥保存在 Manus 连接器凭据中，切勿放入 URL 或任务提示词。Lusor 绝不会输入手机密码或 Face ID 提示，任务期间请求的密码或一次性验证码只能输入到 Lusor 应用中。
+
+## 故障排查
+
+| 症状 | 可能原因 | 解决方法 |
+| --- | --- | --- |
+| Lusor 未出现在 Manus Connectors 搜索中 | Lusor 尚未进入 Manus 的内置连接器目录 | 打开 **Connectors > Create** 或 **Settings > Integrations > Custom MCP Servers > Add Server**，将 `https://mcp.lusor.ai/mcp` 添加为自定义 MCP 服务器。 |
+| 连接检查失败或返回 `401 Unauthorized` | URL 拼写错误、OAuth token 过期或 Bearer 头无效 | 确认 URL 完全正确（`https://mcp.lusor.ai/mcp`）。重新进行 OAuth 身份验证，或在 `app.lusor.ai` 的 **API keys** 下创建新的工作区密钥，并将其保存为 `Authorization: Bearer <token>`。 |
+| Manus 在任务中不调用 Lusor 工具 | 自定义连接器已禁用，或提示词未提及 Lusor | 确认 Lusor 自定义服务器已在 **Connectors** 中启用，并在任务提示词中提及 `Lusor` 或 `lusor_list_phones`。 |
+| 长手机流程中的任务超时 | 同步工具等待触发了 Manus 的单次调用超时 | 使用有界的 `max_duration_seconds` 启动 `lusor_agent`，捕获返回的任务 `id`，并使用 `wait_seconds: 50` 轮询 `lusor_agent_status`，而不是重新启动任务。 |
+
+## 常见问题
+
+### Lusor 是 Manus 的内置连接器吗？
+
+目前还不是。Manus 目前尚未在其原生连接器目录中列出 Lusor。现在可通过 `https://mcp.lusor.ai/mcp` 将 Lusor 作为 Streamable HTTP 自定义 MCP 服务器连接。
+
+### Lusor 向 Manus 暴露多少个工具？
+
+OAuth 登录暴露 20 个工具，涵盖手机控制、截图、屏幕状态、`scrape`、`search`、`map`、`crawl`、`interact`、`agent` 和手机状态检查。使用工作区 API 密钥（`Authorization: Bearer <key>`）进行身份验证会暴露 27 个工具，额外增加 7 个用于 Cloud Phone 管理、目录应用安装和 `/v1` API 访问的工具。
+
+### 远程 MCP `lusor_agent` 接受 `maxCredits` 吗？
+
+不接受。远程 MCP `lusor_agent` 仅接受 `max_duration_seconds` 来限制运行时。额度上限（`maxCredits`）可在直接 REST `POST /v1/agent` 和 SDK 调用中使用。
+
+### Manus 可以通过 Lusor 控制哪些手机？
+
+任何连接到你的 Lusor 工作区的手机：你自己的 Android 12 或更高版本手机（与 [Lusor Launcher](/zh/help/connect-your-android) 配对）、你自己的 iOS 27+ iPhone（通过 Wi-Fi 与 [Lusor AI](/zh/help/install-the-iphone-app) 配对）、你自己的 iOS 26（iOS 26.4+）iPhone（通过 Wi-Fi 与 **Lusor AI** 配对并配合一次性的 Chrome 或 Edge USB 配对，无需 Mac）、iOS 17 至 25 的 iPhone（通过 [Lusor for Mac](/zh/help/connect-your-iphone) 配对），或托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)。
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 20 个 OAuth 工具、全部 27 个 API 密钥工具以及工作区边界。
+  </Card>
+  <Card title="Agent" icon="robot" href="/zh/core/agent">
+    向 Lusor Agent 传递提示词、JSON schema 和运行选项。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在已打开的应用屏幕上运行多轮提示词、代码或直接操作。
+  </Card>
+  <Card title="安全与人工审批" icon="shield-check" href="/zh/core/safety-and-human-approvals">
+    查看工作区控制、Vault 密钥和实时视图接管。
+  </Card>
+</CardGroup>
+
+最后更新：2026-12-22

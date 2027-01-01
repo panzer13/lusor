@@ -1,0 +1,167 @@
+---
+title: "Lusor Phones"
+description: "Lusor Phone 是什么、费用是多少、如何添加和移除、如何擦除和重置、如何设置其互联网位置，以及 Lusor iPhone 的能力和限制。"
+---
+
+Lusor Phone 是由 Lusor 为你运行的云手机。它专属于你的工作区，始终在线，随时可供你的智能体使用，让你可以放下自己的手机。你可以在上面安装应用，智能体使用它的方式与使用你自己的手机相同。
+
+共有三种云手机选项，均可从 Lusor 应用中的 **Add phone** 添加：
+
+- **Lusor Android。** 始终在线的云 Android 手机订阅，可选择国家/地区、持久或轮换 IP，或使用你自己的代理。
+- **按量付费 Android。** 位于你选择的已批准 Cloud Android 区域（默认 `us`）的云 Android 手机，开机期间从积分计费，可免费暂停最长 7 天。
+- **Lusor iPhone。** 托管的 iOS 27 虚拟 iPhone，具备严格的按席位隔离和完整的 Apple Services 支持。参见 [Lusor iPhone 限制](#lusor-iphone-限制)。
+
+## 费用
+
+按月或按年订阅的 Lusor Phone 按手机单独计费，与你的套餐分开计算；按量付费 Android 则在开机期间从工作区积分计费。参见 [lusor.ai/pricing](https://lusor.ai/pricing) 。
+
+- Lusor Android 订阅按月付费为每月 $40，按年付费为每月 $32（每年 $384，节省 20%）。
+- **按量付费 Android** 在开机期间按**每分钟 20 积分**从你的工作区积分中扣费（每次运行会话最低 1 分钟；余额低于 20 积分时自动暂停；不消耗每月的 Lusor Phone 分钟数）。按量付费在 Free 套餐上需要一次性充值至少 $5（按 Free 的每 1,000 积分 $2.00 费率计算为 2,500 积分，约可开机 2 小时，实际约 $0.04/分钟；购买的积分永不过期，可用于所有 Lusor 资源）。付费套餐自动解锁按量付费（从包含的每月积分中按每 $1 折合 1,000 积分的价值计算，约 $0.02/分钟；附加积分包遵循你套餐的每 1,000 积分费率）。暂停按量付费手机可免费停止按分钟计费，最长 7 天。Lusor 会从第 5 天起提醒你（删除前 48 小时），并在暂停 7 天后自动删除已暂停的手机。
+- 新购买的 Lusor iPhone 按月付费为每月 $80，按年付费为每月 $65（每年 $780）；此前购买的 Lusor iPhone 在续费时保持原费率。你的第一个 Lusor iPhone 激活时，工作区将获得一次性 10,000 积分奖励。奖励积分永不过期。
+- 每台 Lusor Phone（包括运行中或已暂停的按量付费手机）都会占用你套餐中的一个手机席位。
+- 按月或按年订阅的 Lusor Phone 上的智能体使用时间计入你套餐的 **Lusor Phone 分钟数**。
+- 你的 Lusor Phone 发送和接收的数据计入你的 **Lusor Internet** GB 用量，即使没有智能体在运行。
+- 每次完成的 Lusor iPhone 应用安装都会按所下载应用的磁盘 IPA 字节大小，先从你的计费账户（组织）共享的每月 **Lusor Internet** GB 池中扣减，再按你套餐的超额 GB 费率扣除积分（Free 为 $5.00/GB，Business 低至 $4.40/GB，并遵循你的 **Overages** 设置）。这适用于目录应用安装（从 Dashboard、REST API、SDK 或 API 密钥 MCP 的 `lusor_install_app`，一次一个应用）以及手机内原生 App Store 安装（在手机上的 App Store 应用中点击 Install，或由智能体驱动的 App Store 安装），包括已缓存的应用。安装失败从不收费。开始安装前，Lusor 会将应用的标称大小（省略时为 100 MB 下限）加上正在进行的安装与剩余额度进行比较；如果预计字节数超出包含的池且 Overages 关闭（即使池尚未降到 0），则拒绝请求并返回 `402 internet_overages_disabled`；如果积分无法覆盖预计的超额部分，则返回 `402 credits_exhausted`。完成的目录安装记录会返回 `ipaBytes` 和 `creditsUsed`。
+- 订阅制 Lusor Android 也可以使用你自己的代理。通过你自己的代理的流量不使用你的 Lusor Internet 数据，也不产生额外费用。按量付费 Android 在已批准的 Cloud Android 区域使用托管的轮换 Lusor Internet（默认 `us`，不支持自带代理）。Lusor iPhone 始终使用 Lusor Internet。
+
+各套餐的额度参见 [套餐与积分](/zh/help/plans-and-credits)。
+
+## 添加 Lusor Phone
+
+你需要是工作区管理员才能购买手机。
+
+<Tabs>
+  <Tab title="Lusor Android">
+    1. 打开 **Phones** 标签页并选择 **Add phone**。
+    2. 在 **Phone type** 下选择 **Lusor Android**。
+    3. 在 **IP type** 下选择：
+       - **Persistent**（推荐）：手机的 IP 地址保持不变。
+       - **Rotating**：IP 地址至少每 24 小时更换一次。
+    4. 在 **IP location** 下选择一个国家/地区。手机的 GPS 和时区会自动设置为与之匹配。
+    5. 选择你想要的手机数量，然后选择 **Confirm and pay**。
+
+    如果你的套餐没有足够的空闲手机席位，会出现 **Upgrade workspace** 部分。选择一个套餐，然后选择 **Upgrade and pay**。
+  </Tab>
+  <Tab title="按量付费 Android">
+    付费套餐会自动解锁按量付费 Cloud Android。在 Free 套餐上，工作区管理员需完成至少 $5 的一次性积分充值（2,500 积分，可用于所有 Lusor 资源）以解锁。解锁后，工作区管理员和成员可以启动、暂停、恢复和删除按量付费手机。
+
+    1. 打开 **Phones** 标签页并选择 **Add phone**。
+    2. 在 **Phone type** 下选择 **Pay-as-you-go Android**。
+    3. 选择一个已批准的 Cloud Android 区域（默认 **United States**，`us`；API 调用方可以从 `GET /v1/workspaces/{workspaceId}/internet/locations` 读取 `cloudAndroidRegions`）。区域 GPS 和时区默认值会自动设置；仅当区域为 `us` 时支持自定义 GPS 和时区覆盖（非美国区域请省略这些设置以使用区域默认值）。
+    4. 可选地输入 **Phone name**，然后确认以启动手机（需要工作区余额中至少有 20 积分）。
+
+    完成后随时在 **Phones** 页面暂停手机，以停止每分钟 20 积分的扣费。已暂停的手机免费保留 7 天，从第 5 天起显示警告，暂停 7 天后自动删除。
+  </Tab>
+  <Tab title="Lusor iPhone">
+    Lusor iPhone 的添加取决于当前主机席位可用性。当有可用席位时：
+
+    1. 打开 **Phones** 标签页并选择 **Add phone**。
+    2. 在 **Phone type** 下选择 **Lusor iPhone**。
+    3. **IP type** 为 **Rotating**：IP 地址至少每 24 小时更换一次。
+    4. 在 **IP location** 下选择手机流量出口的国家/地区。手机的时区会自动设置为与之匹配。
+    5. 选择你想要的手机数量（最多不超过可用席位），然后选择 **Confirm and pay**。
+
+    如果没有可用的主机席位，结账会暂停直到有容量释放，API 预览会返回 `409 capacity_exhausted`。如果你的套餐没有足够的空闲手机席位，会出现 **Upgrade workspace** 部分。选择一个套餐，然后选择 **Upgrade and pay**。
+
+    支持的 Apple Services、应用安装和当前限制参见 [Lusor iPhone 限制](#lusor-iphone-限制)。
+  </Tab>
+</Tabs>
+
+新手机添加到你的默认工作区。
+
+新手机在就绪前会在 Phones 页面显示 **Setting up**。
+
+## 打开手机设置
+
+在 **Phones** 页面上，每台手机在其屏幕下方都有一排控件。选择 **Phone settings** 打开该手机的设置。在聊天中，同一个按钮位于顶部栏。
+
+## Lusor iPhone 限制
+
+Lusor iPhone 是托管的 iOS 27 虚拟 iPhone，具备严格的按席位隔离。完整的 Apple Services 可在 Lusor iPhone 上使用，包括 App Store、Apple Account 登录、iCloud、APNs 推送通知和 App Attest。你可以从 Lusor Dashboard、REST API、SDK 或 API 密钥 MCP（`lusor_install_app`，一次一个应用）安装应用，也可以在手机内的 App Store 中原生安装（自行点击 Install 或通过智能体）。目录应用安装和手机内原生 App Store 安装都会按所下载应用的磁盘 IPA 字节大小，先从你的计费账户（组织）共享的每月 Lusor Internet GB 池中扣减，再扣除超额积分，包括已缓存的应用；安装失败从不收费。
+
+Lusor iPhone 还支持擦除并重置、重启、单设备取消（包括移除唯一的 1-of-1 付费 Cloud iPhone），以及购买后更改其轮换 Lusor Internet 位置。
+
+Lusor iPhone 的当前限制：
+
+- **没有蜂窝 SIM、eSIM 或蜂窝短信。** 请改用工作区电话号码和 Agent Mail。
+- **不支持 Apple Pay。**
+- **不支持 FairPlay DRM 视频流。**
+- **没有摄像头。**
+- **不支持通过 CDP 使用 Chrome。** Chrome DevTools Protocol 访问仅限 Android。
+- **仅支持轮换 Lusor Internet。** Lusor iPhone 尚不支持持久 IP（静态 IP）和自带代理（BYOP）。购买后可以更改轮换互联网位置（国家/地区、州、城市、家庭或移动网络以及 ASN）、分配可复用的 Rotating 代理配置文件、手动或按计划轮换 IP，并运行 Check IP，时区会同步到出口位置。
+- **尚不能移动到其他工作区。** Lusor iPhone 会留在购买时所在的工作区。
+- **MCP 工具范围。** MCP `lusor_add_phone` 仅添加 Cloud Android 手机。要通过 API 添加 Cloud iPhone，请使用 `POST /v1/workspaces/{workspaceId}/devices/deploy/preview` 和 `/deploy`，并设置 `platform: "ios"`（受主机席位可用性限制）。MCP `lusor_add_phone`、`lusor_remove_phone`、`lusor_wipe_phone` 和 `lusor_install_app` 需要 Lusor API 密钥，在 OAuth 连接上不可用。
+
+## 更改互联网位置
+
+这些设置适用于订阅制 Lusor Android 手机和 Lusor iPhone。两者都支持购买后更改轮换 Lusor Internet 位置（国家/地区、州、城市、家庭或移动网络以及 ASN）、分配可复用的 Rotating 代理配置文件、手动和按计划轮换 IP，以及 Check IP。在 Lusor iPhone 上，时区会同步到出口位置；持久 IP（静态 IP）和自带代理（BYOP）尚不可用。按量付费 Android 在已批准的 Cloud Android 区域使用托管的轮换 Lusor Internet（默认 `us`，来自 `GET /v1/workspaces/{workspaceId}/internet/locations` 的 `cloudAndroidRegions`），并带有区域 GPS 和时区默认值。仅当区域为 `us` 时支持自定义 GPS 和时区覆盖（非美国区域请省略这些设置以使用区域默认值），且不支持自带代理（BYOP）。
+
+1. 打开 **Phone settings** → **Internet & Location**。你也可以从手机菜单中选择 **Internet & location**。
+2. 在 **Connection type** 下选择 **Rotating · Home** 或 **Rotating · Mobile**（订阅制 Lusor Android 还可选择 **Persistent**）。
+3. 在 **IP Address & Location** 下选择一个国家/地区（可选地选择州、城市或 ASN，或分配已保存的 Rotating 代理配置文件）。
+4. 在订阅制 Lusor Android 上，在 **Smart GPS & Timezone** 下将时区保留为 **Smart (follows IP location)**，或自行选择时区。在 Lusor iPhone 上，时区会自动同步到出口位置。
+5. 选择 **Save**。
+
+如果手机正忙，你的更改会被保存，并在手机空闲时生效。工作区管理员和成员都可以更改位置。只有管理员可以将 Cloud Android 手机从其持久 IP 切换走。
+
+你自己的 iPhone 或 Android 手机使用其自身的连接。
+
+## 抹除并重置手机
+
+抹除会清除订阅版 Lusor Android 或 Lusor iPhone 上的所有应用、登录信息和数据，并恢复为一台全新的手机，同时保留设备 ID 和 Lusor Internet 设置。此操作无法撤销。按量付费的 Android 手机请改用 **Delete phone**。
+
+只有工作区管理员才能在 Lusor 应用中抹除手机。工作区 API 密钥也可以发起并跟踪抹除操作（`POST` 和 `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/reset`），API 密钥 MCP 的 `lusor_wipe_phone` 同时支持 Cloud Android 和 Cloud iPhone，采用两次调用确认手机名称的流程（OAuth 连接不可用）。当有会话、实时视图、重启或重置正在进行时，抹除会被拒绝（`409 device_busy` 或 `409 reset_in_progress`）。
+
+1. 停止手机上正在运行的任何会话，并关闭实时视图。
+2. 打开 **Phone settings** → **Danger Zone**。
+3. 在 **Wipe & Reset** 下选择 **Wipe Device** 并确认。
+
+手机在重置期间会有几分钟不可用。
+
+工作区管理员还可以从 **Phone settings** → **Danger Zone** → **Restart** → **Restart Device** 重启 Cloud Android（订阅版或按量付费）或 Cloud iPhone，也可以使用工作区 API 密钥通过 `POST` 和 `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/restart` 进行重启。
+
+## 移除手机
+
+<Tabs>
+  <Tab title="Lusor Android">
+    1. 停止手机上正在运行的任何任务，并关闭实时视图。
+    2. 打开 **Phone settings** → **Subscription** 并选择 **Cancel**（仅组织管理员可用）。
+    3. 核对 **Credit** 和 **New total**，然后选择 **Confirm removal**。
+
+    要移除最后一台 Lusor Android，请在 **Settings** → **Billing** 中取消 Phone 套餐（`409 last_phone` 适用于最后一台 Cloud Android 手机）。
+  </Tab>
+  <Tab title="按量付费 Android">
+    如需在保留应用和登录信息的同时停止按分钟计费，请在手机上选择 **Pause**。暂停的手机在 7 天内不产生费用，从第 5 天起会收到警告，暂停满 7 天后会被自动删除。
+
+    如需永久移除按量付费的 Android 手机，请在手机上选择 **Delete** 并确认，或调用 `DELETE /v1/workspaces/{workspaceId}/devices/{deviceId}/payg`。删除操作会将永久移除加入队列（HTTP `202`），且无法撤销。
+
+    手机名额会在清理完成后才释放，而不是在你确认的瞬间。如果你已达到套餐的手机数量上限，在删除完成前启动替代手机仍可能返回 `402 tier_phone_limit`。
+  </Tab>
+  <Tab title="Lusor iPhone">
+    付费订阅的 Lusor iPhone 可以在 Lusor 应用中逐台移除（仅组织管理员可用），也可以通过 REST API（使用 API 密钥或组织管理员会话调用 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/remove/preview` 和 `/remove`），或通过 API 密钥 MCP 的 `lusor_remove_phone` 移除（OAuth 连接不可用）。
+
+    1. 停止手机上正在运行的任何任务，并关闭实时视图。
+    2. 打开 **Phone settings** → **Subscription** 并选择 **Cancel**。
+    3. 核对 **Credit** 和 **New total**，然后选择 **Confirm removal**。
+
+    单设备移除同时适用于多台手机的 Cloud iPhone 订阅和唯一一台（1-of-1）Cloud iPhone。如果该 Cloud iPhone 是其计费订阅中的唯一项目，报价会显示续费总额为 $0（`totalAtRenewal: 0`），确认后会立即取消该订阅。如果订阅中还包含其他付费项目，则只会移除该 Cloud iPhone，其他项目继续续费。无论哪种情况，确认后都会将当前周期未使用的部分退还到你的账户余额，并抹除和释放这台指定的手机。当有会话、实时视图或维护操作（重置或重启）正在进行时，移除会被拒绝（`409 device_busy`）。赠送的 Cloud iPhone 无法通过自助计费取消（`409 billing_exempt`），加密货币预付的手机也无法通过订阅计费移除。
+  </Tab>
+  <Tab title="你自己的 iPhone">
+    1. 在 **Phones** 页面中，打开 iPhone 屏幕下方的手机菜单。
+    2. 选择 **Remove phone…**，然后选择 **Remove phone**。
+
+    移除 iPhone 会释放其手机名额并断开连接。如需再次使用，请在 iOS 26+ 上通过 [Lusor AI](/zh/help/install-the-iphone-app) 重新配对，或通过 [Lusor for Mac](/zh/help/connect-your-iphone) 重新配对。工作区管理员可以移除 iPhone。
+  </Tab>
+  <Tab title="你自己的 Android 手机">
+    1. 在 **Phones** 页面中，打开手机屏幕下方的手机菜单。
+    2. 选择 **Remove phone…**，然后选择 **Remove phone**。
+
+    你也可以在手机上的 Lusor 应用中点击 **Remove this phone**。移除手机会释放其手机名额。如需再次使用，请在手机上的 Lusor 应用中将其重新添加到工作区。
+  </Tab>
+</Tabs>
+
+## 将手机移动到其他工作区
+
+如果你有多个工作区，请打开手机菜单并选择 **Move to workspace…**。Lusor iPhone 目前无法移动到其他工作区，它会留在购买时所在的工作区。
+
+这些任务的 API 版本，请参阅 Developers 标签页中的 [添加和移除手机](/zh/phones/add-and-remove) 和 [位置和时区](/zh/phones/location-and-timezone)。

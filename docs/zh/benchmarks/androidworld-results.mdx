@@ -1,0 +1,58 @@
+---
+title: "AndroidWorld 结果"
+description: "Lusor 于 2026 年 11 月 9 日进行的生产环境 AndroidWorld 运行：在 Mobilerun 的评分器上通过 116/116，在 Google 原始评分器上通过 114/116，中位耗时 48.2 秒，模型总成本 $2.95。"
+---
+
+在 2026 年 11 月 9 日的生产环境 Lusor Harness 构建版本上，Lusor 在每项任务仅尝试一次的情况下，于 Mobilerun 的评分器上通过了 116/116 项 [AndroidWorld](https://github.com/google-research/android_world) 任务，于 Google 原始评分器上通过了 114/116 项任务，中位耗时 48.2 秒，全部 116 项任务的模型总成本为 $2.95。这些分数仅适用于该生产构建版本搭配 DeepSeek V4.1 Flash 的情况；`lusor-ai/lusor` 中的开源 CLI 和本地运行器尚未进行基准测试。
+
+| | 结果 |
+| --- | --- |
+| 通过数，Mobilerun 的评分器分支（[droidrun/android-world](https://github.com/droidrun/android-world/tree/c5467e6) `c5467e6`） | 116 / 116 |
+| 通过数，Google 原始评分器（[google-research/android_world](https://github.com/google-research/android_world/tree/30583e2) `30583e2`） | 114 / 116 |
+| 每项任务中位耗时 | 48.2 秒 |
+| 全部 116 项任务成本 | $2.95（选择动作的模型 $2.75，Lusor 的检查模型 $0.20） |
+| 模型 | DeepSeek V4.1 Flash，低推理强度 |
+| 智能体 | Lusor Harness，2026 年 11 月 9 日生产环境中的构建版本 |
+
+通过数、中位耗时和总成本均根据 [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) 计算得出，并与 [lusor.ai 上的结果页面](https://lusor.ai/benchmarks/androidworld) 一致。成本拆分来自 [METHOD.md](https://github.com/lusor-ai/androidworld/blob/main/METHOD.md#time-and-cost) 。[时间和成本的测量方式](/zh/benchmarks/run-androidworld#时间和成本的测量方式) 说明了各项数字包含的内容。
+
+## 范围
+
+- **每项任务一次试验（pass@1）。** 每项任务只运行一次，该次运行即为得分。不重试，也不取多次运行中的最佳结果。
+- **评估的是整个系统，而非仅模型。** 该结果对应 2026 年 11 月 9 日生产环境中的 Lusor Harness 构建版本，由 DeepSeek V4.1 Flash 选择动作。`lusor-ai/lusor` 中的开源 CLI 和本地运行器尚未进行基准测试。
+- **未限制步数预算。** AndroidWorld 为每项任务设定了步数预算。本次运行未强制执行该预算，116 项任务中有 22 项使用的设备操作数超过了其预算。
+- **自行报告。** AndroidWorld 的结果（包括本次结果）均由运行它们的团队自行报告。AndroidWorld 社区排行榜不会验证提交的条目。每项任务均已公开，以便核查本次运行。
+
+## 评分器的差异
+
+Google 原始评分器有两项任务未通过，而 Mobilerun 的分支可以通过：
+
+- [AudioRecorderRecordAudioWithFileName](https://lusor.ai/benchmarks/androidworld/audio-recorder-record-audio-with-file-name) ：应用会自动添加 `.m4a`，因此智能体输入文件名时未带该后缀，并保存了所请求的确切文件。Google 的评分器查找的是输入完整文件名后得到的文件（`….m4a.m4a`）。
+- [ExpenseAddMultipleFromMarkor](https://lusor.ai/benchmarks/androidworld/expense-add-multiple-from-markor) ：Google 的评分器期望费用备注中不含源文件添加的 "Reimbursable." 标记。
+
+在其中一项任务 `BrowserMultiply` 中，智能体读取了页面的代码来获取答案。
+
+## 完整结果
+
+- [lusor.ai/benchmarks/androidworld](https://lusor.ai/benchmarks/androidworld) ：结果页面，包含与其他系统的对比以及时间和成本明细。
+- [lusor.ai/benchmarks/androidworld/tasks](https://lusor.ai/benchmarks/androidworld/tasks) ：全部 116 项任务，每项任务都附有完整会话视频及其步骤。
+- [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) ：每项任务一行，包含两个评分器的结果、时间和成本。
+- [lusor-ai/androidworld](https://github.com/lusor-ai/androidworld) ：方法说明、每项任务的记录以及六个 AndroidWorld 技能。
+
+如需以相同方式设置运行，请参阅 [使用 Lusor 运行 AndroidWorld](/zh/benchmarks/run-androidworld)。
+
+## 常见问题
+
+### 为什么 Mobilerun 的评分器（116/116）和 Google 原始评分器（114/116）在两项任务上存在分歧？
+
+Google 原始评分器在 `AudioRecorderRecordAudioWithFileName` 上期望出现双后缀 `.m4a.m4a` 文件名，并在 `ExpenseAddMultipleFromMarkor` 上会去除 `"Reimbursable."` 源标记。Lusor 在 [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) 中并排公布了 116/116 和 114/116 两个结果，并附有完整会话视频，任何人都可以查看这两项任务。
+
+### 为什么 `lusor-ai/lusor` 中的开源 CLI 和本地运行器尚未进行基准测试？
+
+2026 年 11 月 9 日的运行测量的是生产环境 Lusor Harness 构建版本，它使用 Lusor Cloud 的生产配置和检查模型。`lusor-ai/lusor` 中的开源 CLI（`npx lusor-ai`）和本地运行器采用中性的公开默认设置和自带模型配置，尚未通过 AndroidWorld 运行，因此 Lusor 仅将 116/116（Mobilerun 评分器）和 114/116（Google 原始评分器）的分数归于该 2026 年 11 月 9 日的生产构建版本。
+
+### 本次运行是否强制执行了 AndroidWorld 的每项任务步数预算？
+
+没有。本次运行对每项任务只尝试一次（pass@1），未强制执行 AndroidWorld 的每项任务步数上限，116 项任务中有 22 项使用的设备操作数超过了其预算。每项任务的步数、时长和模型成本均公布在 [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) 中。
+
+最后更新：2026-12-18

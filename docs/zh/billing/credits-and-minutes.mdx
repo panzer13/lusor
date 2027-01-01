@@ -1,0 +1,102 @@
+---
+title: "积分与分钟数"
+description: "哪些操作会消耗积分、按量付费 Cloud Android 的计费方式、Lusor Phone 分钟数、Lusor Internet、Cloud iPhone 应用安装如何计费，以及额度用尽时会发生什么。"
+---
+
+Lusor 按三种用量计费：
+
+| | 支付什么 | 适用范围 |
+| --- | --- | --- |
+| **积分** | Agent 使用的 AI 模型、按量付费 Cloud Android 的开机时长（20 积分/分钟），以及开启超额用量时的超额部分 | 任意手机（包括你自己的手机）上的每个 Agent 会话、开机的按量付费 Cloud Android 手机，以及超额用量 |
+| **Lusor Phone 分钟数** | 包月和包年 Lusor Phone 订阅的使用时长 | 订阅制 Lusor Phone 上的 Agent 时长、Interact 任务和直接 API 控制（按量付费 Cloud Android 直接按积分计费） |
+| **Lusor Internet** | Lusor Phone 的网络流量，以及已完成的 Cloud iPhone 应用安装（应用目录和原生 App Store） | Lusor Phone 流量（订阅制 Cloud Android 自带代理除外）和 Cloud iPhone 应用安装 |
+
+你的套餐每月包含一定额度的上述各项。具体数值见 [定价](https://lusor.ai/pricing) ，余额可在 [Lusor 应用](https://app.lusor.ai) 的 **Settings → Billing** 中查看。
+
+## 积分
+
+每个 Agent 会话都会消耗积分用于模型工作。消耗多少取决于任务和你选择的[模型](/zh/agents/choose-a-model)。开机的按量付费 Cloud Android 手机也会从工作区积分中扣除每分钟 20 积分。
+
+当套餐积分不足时，可在 **Settings → Billing** 中升级套餐或购买一次性积分包（2,500、10,000、50,000、100,000 或 500,000 积分，Free 套餐 2,500 积分起价 $5）。购买的积分永不过期，可用于所有 Lusor 资源，并在套餐每月积分用完后才消耗。
+
+## 按量付费 Cloud Android
+
+按量付费 Cloud Android 在任意受支持的 Cloud Android 区域运行 Android 17 云手机，开机期间按积分计费，无需按月订阅手机：
+
+- **解锁要求。** 付费套餐自动解锁按量付费。Free 套餐需要一次性充值至少 $5 才能使用按量付费（按 Free 套餐每 1,000 积分 $2.00 的费率，即 2,500 积分，约可开机 2 小时，折合 $0.04/分钟）。购买的积分可用于所有 Lusor 资源。
+- **开机计费。** 运行中的手机会扣除**每分钟开机 20 积分**（每个运行区间最低按 1 分钟计费，绝不后付费）。在付费套餐上，使用套餐包含的每月积分时，20 积分相当于 $0.02/分钟（按每 $1 折合 1,000 积分计算），而附加积分包按你所在档位的每 1,000 积分费率计费（Hobby $1.75，Pro 和 Power $1.50，Scale 和 Business $1.25）。按量付费手机不消耗每月 Lusor Phone 分钟数，因此运行时长绝不会被重复计费。
+- **余额余量与自动暂停。** 启动或恢复需要工作区余额中至少有 20 积分。如果运行期间余额低于 20 积分，手机会自动暂停。
+- **免费暂停与自动删除。** 暂停手机（`POST /v1/workspaces/{workspaceId}/devices/{deviceId}/pause`）可免费停止按分钟计费，最长 7 天。Lusor 从第 5 天起（删除前 48 小时）通知工作区所有者，并在暂停满 7 天后自动删除已暂停的手机。
+- **位置与网络。** 支持 19 个 Cloud Android 区域（US、KR、JP、SG、TW、GB、DE、FR、ES、IT、CA、AU、BR、ID、MY、PH、TH、TR、VN），通过托管的轮换 Lusor Internet 连接，不支持自带代理。可通过 API 选择区域（`POST /v1/workspaces/{workspaceId}/devices/payg` 上的 `country`，默认为 `us`；受支持的代码列表见 `GET /v1/workspaces/{workspaceId}/internet/locations`）。每台手机使用所选区域的默认位置和时区；手动覆盖 `gps` 和 `timezone` 仅支持 `us`。流量计入你每月的 Lusor Internet GB 池，手机在运行或暂停期间占用一个套餐手机名额，直到被删除。
+- **目录与 API 路由。** `GET /v1/billing/catalog` 提供 `paygCloudAndroid`（`creditsPerMinute: 20`、`freeTopUpMinUsd: 5`、`freeTopUpMinCredits: 2500`、`freePauseDays: 7`、`pauseWarningDays: 5`、`usOnly: false`），以及各档位 `creditPacks` 中的 `2500` 积分入门包。`GET /v1/billing/subscription` 在 `paygCloudAndroid` 中报告工作区解锁状态（`unlocked`、`unlockReason: "paid_plan" | "topup" | "locked"`、`minTopUpUsd: 5`、`minTopUpCredits: 2500`、`creditsPerMinute: 20`）。使用 `POST /v1/workspaces/{workspaceId}/devices/payg`、`POST /v1/workspaces/{workspaceId}/devices/{deviceId}/pause`、`POST /v1/workspaces/{workspaceId}/devices/{deviceId}/resume` 和 `DELETE /v1/workspaces/{workspaceId}/devices/{deviceId}/payg` 管理按量付费手机。
+
+## Lusor Phone 分钟数
+
+Lusor Phone 分钟数统计工作区包月和包年 Lusor Phone 订阅的使用时长。整个工作区共享这些分钟数，每月重置。按量付费 Cloud Android 改为从积分中扣除每分钟开机 20 积分，不占用此池。
+
+- **Lusor Phone 上的 Agent 会话**按 Agent 在手机上工作的时间消耗分钟数。
+- **Lusor Phone 上的 Interact 任务**按每轮在手机上运行的时间消耗分钟数，轮次之间不计费。[`direct` 轮次](/zh/interact/direct)中的操作不消耗积分。请求 `formats` 的轮次会单独为该读取计费。
+- **通过 API 使用 API 密钥直接控制 Lusor Phone**时，密钥通过点击、滑动、输入、截图、屏幕读取和应用命令驱动手机期间会消耗分钟数。计费会持续到最后一条命令之后 60 秒，因此单条命令本身就会消耗整整一分钟。它与 Agent 运行共用同一份包含的分钟数，超出后遵循你的超额用量设置。该手机上 Agent 运行已覆盖的时间不会重复计算。
+- **你自己的手机不消耗分钟数。** 其上的 Agent 会话仍会为模型消耗积分。
+
+### 超额用量
+
+当工作区用完包含的分钟数后，**Overages** 设置决定后续行为：
+
+- **开启**：额外分钟数从你的积分中支付。
+- **关闭**：Lusor Phone 时长在包含的分钟数用尽时停止。
+
+Free 套餐默认关闭超额用量，付费套餐默认开启。工作区管理员可在 **Settings → Billing** 的套餐卡片上更改此设置。
+
+## Lusor Internet 与 Cloud iPhone 应用安装
+
+Lusor Internet 统计你的 Lusor Phone 每月通过 Lusor 连接发送和接收的数据量。每月 Lusor Internet GB 池在整个计费账户（组织）内共享，而非按工作区分别计算。
+
+每次完成的 Cloud iPhone 应用安装都会先按下载应用的磁盘 IPA 字节大小，从计费账户的每月 Lusor Internet GB 池中扣除。包含的池用完后，额外字节会按你套餐的 Internet GB 超额费率（Free 为 $5.00/GB，Business 低至 $4.40/GB）扣除积分，并遵循你的 **Overages** 设置。这适用于应用目录安装（从 Dashboard、REST API、SDK 或 API 密钥 MCP `lusor_install_app`，一次一个应用）和手机内原生 App Store 安装（在手机上的 App Store 应用中点击 Install，或由 Agent 驱动的 App Store 安装）。
+
+- **缓存应用也计费。** 每次完成的 Cloud iPhone 应用安装都会按其磁盘 IPA 大小计费，即使命中缓存也是如此。
+- **失败的安装从不收费。** 只有完成的安装才会消耗池字节或扣除积分。
+- **回执字段。** 完成的 Cloud iPhone 目录安装会返回 `ipaBytes`（记录的磁盘 IPA 字节大小）和 `creditsUsed`（扣除的积分，若由包含的池覆盖或超额用量关闭则为 `0`）。在完成前或失败时，这两个字段均为 `null`。
+
+## 额度用尽时
+
+### 会话开始前
+
+如果工作区没有剩余积分，Lusor 会在新工作开始前拒绝。发送轮次、启动会话、发送后续消息或回复 Agent 都会返回 `402`：
+
+```json
+{
+  "error": "credits_exhausted",
+  "message": "This workspace is out of credits. Upgrade your plan or buy a credit pack to keep using agents.",
+  "balance": 0,
+  "tier": "free",
+  "upgradeTo": "hobby"
+}
+```
+
+`tier` 是你当前的套餐，`upgradeTo` 是上一档套餐。
+
+### 会话进行中
+
+会话开始时，Lusor 会记录工作区的积分余额。如果会话的模型成本达到该余额，会话会中途停止：状态变为 `failed`，其 `error` 为 `credits_exhausted`。
+
+要完成工作，请添加积分，然后向 Agent 发送[新轮次](/zh/agents/send-a-turn)，例如 "Carry on where you stopped."。Agent 会保留之前轮次的上下文。对于未使用 Agent 启动的会话，请改为向该会话发送[后续消息](/zh/agents/follow-up-messages)。
+
+### Cloud iPhone 应用安装开始前
+
+在开始 Cloud iPhone 应用安装之前，无论是通过 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/installs`（Dashboard、API、SDK 或 API 密钥 MCP `lusor_install_app`）还是手机内原生 App Store，Lusor 都会根据应用的标称大小（省略时为 100 MB 下限）加上整个计费账户中正在进行的安装，检查计费账户剩余的每月 Lusor Internet GB 池和积分余额。如果安装的预计大小超过剩余池余量，即使池尚未降到 0，也会触发 `402`：
+
+- 当预计字节数超过计费账户包含的 Lusor Internet GB 池且 **Overages** 关闭时，返回 `402`，`error: "internet_overages_disabled"`。请在 **Settings → Billing** 中开启 Overages 以继续安装应用。
+- 当 **Overages** 开启且积分余额无法覆盖预计的超额费用时，返回 `402`，`error: "credits_exhausted"`。请在 **Settings → Billing** 中升级套餐或购买积分包。
+
+### 启动或恢复按量付费 Cloud Android
+
+`POST /v1/workspaces/{workspaceId}/devices/payg` 和 `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/resume` 会在启动计算前检查解锁状态、积分余量和手机名额：
+
+- Free 套餐在完成至少 $5 的一次性积分充值前返回 `402`，`error: "payg_topup_required"`（`"Pay-as-you-go requires a one-time top up minimum $5. Purchased credits can be used for all Lusor resources."`）。
+- 工作区余额低于 20 积分时返回 `402`，`error: "credits_exhausted"`（`"At least 20 credits are required to start or resume a pay-as-you-go Cloud Android (20 credits/min while powered on)."`）。
+- 创建工作区已达到套餐手机名额上限时返回 `402`，`error: "tier_phone_limit"`。
+
+### Lusor Phone 没有付费套餐
+
+`402` 且 `error: "billing_required"` 表示会话的 Lusor Phone 未被有效的付费套餐覆盖。请在 **Settings → Billing** 中检查你的 Phone 套餐。

@@ -1,0 +1,102 @@
+---
+title: "创建智能体"
+description: "创建一个持久化智能体，为它分配一部手机，并长期管理它。"
+---
+
+**智能体**是一个持久化的助手，拥有名称、模型、历史记录，以及最多一部手机。你以[轮次](/zh/agents/send-a-turn)的形式向它发送任务，它会记住之前的轮次。
+
+## 创建一个智能体
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/agents \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Shopping assistant",
+    "description": "Checks orders and prices in shopping apps.",
+    "devices": [{ "device_id": "<device id>" }]
+  }'
+```
+
+```python Python
+import os, requests
+
+r = requests.post(
+    "https://api.lusor.ai/v1/agents",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+    json={
+        "name": "Shopping assistant",
+        "description": "Checks orders and prices in shopping apps.",
+        "devices": [{"device_id": "<device id>"}],
+    },
+)
+agent = r.json()["data"]
+print(agent["id"], agent["workspaceId"])
+```
+
+```javascript Node.js
+const res = await fetch("https://api.lusor.ai/v1/agents", {
+  method: "POST",
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    name: "Shopping assistant",
+    description: "Checks orders and prices in shopping apps.",
+    devices: [{ device_id: "<device id>" }],
+  }),
+});
+const { data: agent } = await res.json();
+console.log(agent.id, agent.workspaceId);
+```
+
+</CodeGroup>
+
+该调用返回 `201`，智能体位于 `data` 中。请保留 `data.id`，即智能体 id。
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `name` | 是 | 最多 255 个字符。 |
+| `description` | 否 | 最多 4,096 个字符。 |
+| `model` | 否 | 智能体使用的模型。省略则使用默认模型。参见[选择模型](/zh/agents/choose-a-model)。 |
+| `devices` | 否 | 智能体的手机，以列表形式提供，最多包含一项：`[{ "device_id": "<device id>" }]`。提供第二项会返回 `400`。 |
+| `color`、`avatar` | 否 | 智能体在 Lusor 应用中的外观。`avatar` 是一个 id，例如 `emojis/rocket`。省略则使用随机 emoji。 |
+
+可通过 `GET /v1/devices` 查找设备 id。参见[手机](/zh/phones/overview)。
+
+<Tip>`POST /v1/agents/primary` 返回工作区的主智能体，如果不存在则创建它。再次调用会返回同一个智能体。</Tip>
+
+## 为它分配手机，或迁移手机
+
+一个智能体最多使用一部手机。要附加手机，或将智能体迁移到另一部手机，请发送新的手机：
+
+```bash
+curl -X PATCH https://api.lusor.ai/v1/agents/<agent id> \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "devices": [{ "device_id": "<new device id>" }] }'
+```
+
+切换是原子操作。智能体的下一个轮次将使用新手机。发送 `"devices": []` 可解除手机绑定。
+
+同一调用还可修改 `name`、`description`、`model`、`color` 或 `avatar`。只需发送你想修改的字段。
+
+## 管理智能体
+
+| 操作 | 端点 |
+| --- | --- |
+| 列出智能体 | `GET /v1/agents` |
+| 读取智能体及其最新轮次 | `GET /v1/agents/{id}` |
+| 读取更早的轮次 | `GET /v1/agents/{id}/turns?cursor=…` |
+| 修改智能体 | `PATCH /v1/agents/{id}` |
+| 归档智能体 | `DELETE /v1/agents/{id}` |
+| 列出已归档的智能体 | `GET /v1/agents/trash` |
+| 恢复已归档的智能体 | `POST /v1/agents/{id}/restore` |
+
+`GET /v1/agents` 返回所有活跃智能体。可添加 `limit`（1 到 100）或 `cursor` 来逐页读取，按最近活跃时间排序。响应中会包含 `nextCursor` 和 `hasMore`。
+
+`GET /v1/agents/{id}` 在 `turns` 中返回智能体最新的 20 个轮次，按从旧到新排序。将 `turnsCursor` 作为 `cursor` 传给 `GET /v1/agents/{id}/turns`，可继续向前翻阅更早的历史记录。
+
+### 归档与恢复
+
+归档会隐藏智能体。其会话和录制内容会保留。你可以在 30 天内恢复它：`purgeAfter` 表示截止时间。超过该时间后，恢复操作会返回 `410`。

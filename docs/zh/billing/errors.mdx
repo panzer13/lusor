@@ -1,0 +1,78 @@
+---
+title: "错误"
+description: "Lusor 如何报告错误，以及如何处理常见错误。"
+---
+
+错误以 JSON 形式返回，包含机器可读的 `error` 代码和人类可读的 `message`：
+
+```json
+{ "error": "not_found", "message": "Agent '…' not found" }
+```
+
+请根据 `error` 分支处理，而不是根据 `message`。消息可能会变化。部分错误会附带额外字段，例如 `device_busy` 上的 `currentSessionId`。
+
+## 校验错误
+
+未通过校验的请求会返回 `400`，具体格式取决于端点，有以下两种：
+
+<CodeGroup>
+
+```json validation_error
+{
+  "error": "validation_error",
+  "details": {
+    "formErrors": [],
+    "fieldErrors": { "prompt": ["Required"] }
+  }
+}
+```
+
+```json bad_request
+{
+  "error": "bad_request",
+  "message": "Required"
+}
+```
+
+</CodeGroup>
+
+- `validation_error` 携带按字段划分的 `details`。未指定 agent 启动的会话使用此格式。
+- `bad_request` 携带单个 `message`。Agent 端点、后续消息以及对 agent 的回答使用此格式。
+
+两种都要处理：先检查 `error`，再读取 `details` 或 `message`。
+
+## 常见错误
+
+| 状态码 | `error` | 含义 | 处理方法 |
+| --- | --- | --- | --- |
+| `400` | `bad_request`, `validation_error` | 请求无效。 | 修正请求。见上文。 |
+| `400` | `model_hidden` | 该模型已在你的工作区中关闭。 | 选择其他模型。见[选择模型](/zh/agents/choose-a-model)。 |
+| `401` | `unauthenticated` | 未发送 API 密钥。 | 发送密钥。见[身份验证](/zh/authentication)。 |
+| `401` | `invalid_api_key` | 密钥错误或已被撤销。 | 检查密钥，或创建新密钥。 |
+| `402` | `credits_exhausted` | 额度已用完，或 Lusor Phone 分钟数已用完。 | 添加额度或开启超额使用。见[额度与分钟数](/zh/billing/credits-and-minutes)。 |
+| `402` | `billing_required` | Lusor Phone 未被有效的付费套餐覆盖。 | 在 **Settings → Billing** 中检查你的 Phone 套餐。 |
+| `402` | `upgrade_required` | 会话早于你套餐的历史记录窗口。 | 升级套餐以读取更早的历史记录。 |
+| `403` | `forbidden` | 该密钥无权执行此操作。 | 使用 Lusor 应用执行此操作。 |
+| `403` | `tenant_paused` | 你的账户已暂停。新任务、购买、手机连接和新密钥会被拒绝；已有内容仍可继续使用。 | 联系 support@lusor.ai。 |
+| `403` | `secure_ask_dashboard_only` | Agent 请求了密码或验证码。 | 在 Lusor 应用中回答。见[回答 agent](/zh/agents/answer-the-agent#密码和验证码)。 |
+| `404` | `not_found` | 资源不存在，或属于其他工作区。 | 检查 id 和密钥所属的工作区。 |
+| `409` | `device_releasing` | 该手机正在从你的 Phone 套餐中移除。 | 使用其他手机。 |
+| `409` | `internet_route_inactive` | Lusor Phone 的互联网连接尚未激活。 | 激活后重试。 |
+| `410` | `stale_hitl_request` | 你回答的问题已不再开放。 | 读取该会话的最新事件。 |
+| `429` | `device_busy` | 该手机正在处理另一个会话。 | 等待 `currentSessionId` 完成，或将其停止。 |
+| `429` | `rate_limit_exceeded` | 请求过多。 | 等待 `Retry-After` 秒。见[速率限制](/zh/billing/rate-limits)。 |
+| `500` | `internal_error`, `db_error` | Lusor 一侧出现问题。 | 稍后重试。 |
+| `502` | `upstream_error` | 无法连接到手机或某个 Lusor 服务。 | 稍后重试。 |
+| `502` | `dispatch_outcome_unknown` | Lusor 无法确认你的请求是否已被接受。 | 使用相同的 `Idempotency-Key` 重试。 |
+| `503` | `meter_unavailable` | Lusor Phone 的计量无法启动，因此操作未发送。 | 稍后重试。 |
+| `503` | `history_policy_unresolved` | 当前无法读取你的套餐。 | 稍后重试。 |
+
+属于其他工作区的资源会返回与不存在资源相同的 `404`，因此 `404` 绝不会泄露其他工作区的数据。
+
+## 会话失败代码
+
+失败的会话状态为 `failed`，其 `error` 字段中包含一个代码。见[跟踪会话](/zh/agents/follow-a-session#失败代码)。
+
+## 安全重试
+
+会启动工作的请求（轮次、会话、后续消息）接受 `Idempotency-Key` 请求头。使用相同的密钥重试，Lusor 会返回原始结果，而不会重复执行工作。读取操作始终可以安全重试。

@@ -51,6 +51,7 @@ const CLIP_HELPER_DEVICE_PATH = `${pinnedFileConfinement.runtimeRoot}lusor-clip-
 const CLIP_HELPER_INLINE_MAX_BYTES = 16_384;
 const CLIP_HELPER_MISSING = /ClassNotFoundException|No such file|Unable to open|Failed to open/i;
 const SECRET_PASTE_CLEAR_DELAY_MS = 150;
+const KEYCODE_A = 29;
 const KEYCODE_V = 50;
 const KEYCODE_ENTER = 66;
 const KEYCODE_DEL = 67;
@@ -74,7 +75,8 @@ const DEVICE_DETAILS_TIMEOUT_MS = 2_500;
 const DEVICE_DETAILS_MAX_BYTES = 1024 * 1024;
 const UNTARGETED_TYPE_GUARD_TIMEOUT_MS = 3_000;
 /** Longer ASCII lines paste in one action instead of paying `input text`'s per-character cost. */
-const ASCII_PASTE_MIN_CHARS = 24;
+const ASCII_PASTE_MIN_CHARS = 12;
+const ASCII_INPUT_MAX_CHUNK_CHARS = 12;
 
 export type AndroidWindowLockState = "locked" | "unlocked" | "uncertain";
 
@@ -183,13 +185,23 @@ function encodeAdbChunk(text: string): string {
 }
 
 function adbTextArgs(text: string): string[] {
+  const args: string[] = [];
   const parts = text.split("%s");
-  return parts.map((part, i) => encodeAdbChunk(`${i > 0 ? "s" : ""}${part}${i < parts.length - 1 ? "%" : ""}`));
+  for (let i = 0; i < parts.length; i += 1) {
+    const segment = `${i > 0 ? "s" : ""}${parts[i]}${i < parts.length - 1 ? "%" : ""}`;
+    for (let offset = 0; offset < segment.length; offset += ASCII_INPUT_MAX_CHUNK_CHARS) {
+      args.push(encodeAdbChunk(segment.slice(offset, offset + ASCII_INPUT_MAX_CHUNK_CHARS)));
+    }
+  }
+  return args;
 }
 
-function textProblem(verb: string, text: string): string | undefined {
+export function textProblem(verb: string, text: string): string | undefined {
   if (text === "") return `${verb} params missing 'text'`;
   if (text.includes("\0")) return `${verb}: text may not contain NUL bytes`;
+  if (text.includes("\t")) {
+    return `${verb}: text may not contain tab characters (\\t) because Tab moves focus out of the field; use key/press "tab" instead`;
+  }
   if (/[^\x00-\x7f]/.test(text)) {
     const bytes = Buffer.byteLength(text, "utf8");
     if (bytes > CLIPBOARD_MAX_BYTES) {
@@ -395,9 +407,29 @@ export class AdbDriver implements DeviceDriver {
     return this.keys([KEYCODE_PASTE], signal);
   }
 
+  /**
+   * Clear the focused field.
+   *
+   * Uses `input keycombination 113 29` (Ctrl+A) plus KEYCODE_DEL on Android 13+ (API 33+) or
+   * when the SDK level is unavailable. On Android 12/12L (API 31-32) `input keycombination`
+   * exits 0 but dispatches keys without modifier state, so Ctrl+A types a literal `a` that the
+   * single KEYCODE_DEL then deletes, leaving the original text in place. Those builds skip the
+   * combination, and older builds that lack the command fail out of the same branch, so both
+   * fall through to KEYCODE_MOVE_END plus 200 KEYCODE_DEL events. A failed SDK probe still
+   * attempts Ctrl+A rather than failing the clear, as the Rust driver does.
+   */
   private async clearFocused(signal?: AbortSignal): Promise<Step> {
-    const selectAll = await this.input(["keycombination", 113, 29], signal);
-    if (selectAll.ok) return this.keys([KEYCODE_DEL], signal);
+    let sdk: number | null = null;
+    try {
+      sdk = await this.androidSdkLevel(signal);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+    const skipKeycombination = sdk !== null && sdk < ANDROID_KEYCOMBINATION_MIN_SDK;
+    if (!skipKeycombination) {
+      const selectAll = await this.input(["keycombination", KEYCODE_CTRL_LEFT, KEYCODE_A], signal);
+      if (selectAll.ok) return this.keys([KEYCODE_DEL], signal);
+    }
     const end = await this.keys([KEYCODE_MOVE_END], signal);
     if (!end.ok) return end;
     return this.keys(Array<number>(200).fill(KEYCODE_DEL), signal);
@@ -490,7 +522,7 @@ export class AdbDriver implements DeviceDriver {
     return holdMs > 0 ? this.input(["swipe", x, y, x, y, holdMs], signal, DEFAULT_TIMEOUT_MS + holdMs) : this.input(["tap", x, y], signal);
   }
 
-  private async moveToFieldEnd(signal?: AbortSignal): Promise<Step> {
+  protected async moveToFieldEnd(signal?: AbortSignal): Promise<Step> {
     // Older input commands drop Ctrl. End alone stops at the current visual line.
     const sdk = await this.androidSdkLevel(signal);
     if (sdk === null || sdk < ANDROID_KEYCOMBINATION_MIN_SDK) {
@@ -680,23 +712,66 @@ export class AdbDriver implements DeviceDriver {
     }
   }
 
+  private async dumpToFile(
+    dumpPath: string,
+    compressed: boolean,
+    signal?: AbortSignal,
+  ): Promise<{ ok: true } | { ok: false; error: string; notIdle: boolean }> {
+    const args = ["shell", "uiautomator", "dump", ...(compressed ? ["--compressed"] : []), dumpPath];
+    const r = await this.adb(args, signal, CAPTURE_TIMEOUT_MS);
+    const printed = `${r.stdout.toString("utf8")}\n${r.stderr}`.trim();
+    const notIdle = printed.toLowerCase().includes(NOT_IDLE);
+    if (r.code !== 0 || notIdle || /\b(?:ERROR|Error|Exception)\b|monkey aborted/.test(printed)) {
+      return { ok: false, error: shellFailure(printed) || `exit ${r.code}`, notIdle };
+    }
+    return { ok: true };
+  }
+
   private async dumpXml(signal?: AbortSignal): Promise<string> {
     const first = await this.adb(["exec-out", "uiautomator", "dump", "--windows", "/dev/tty"], signal, CAPTURE_TIMEOUT_MS);
     const direct = first.stdout.toString("utf8");
     const selected = activeWindowXml(direct);
     if (selected) return selected;
     // Keep the file-based retry single-window. Never persist a multi-window dump.
-    const notIdle = `${direct}\n${first.stderr}`.includes(NOT_IDLE);
+    const firstNotIdle = `${direct}\n${first.stderr}`.toLowerCase().includes(NOT_IDLE);
+    let sawNotIdle = firstNotIdle;
+    let fallbackNotIdle = false;
     const dumpPath = `${pinnedFileConfinement.runtimeRoot}lusor-ui-${randomUUID()}.xml`;
     try {
-      const dumped = await this.shellStep(["uiautomator", "dump", dumpPath], signal, CAPTURE_TIMEOUT_MS);
-      if (!dumped.ok) throw new Error(`uiautomator dump: ${dumped.error}`);
-      const xml = (await this.adb(["exec-out", "cat", dumpPath], signal)).stdout.toString("utf8");
-      if (notIdle && !xml.includes("<hierarchy")) throw new Error("no tree");
+      let dumped = await this.dumpToFile(dumpPath, firstNotIdle, signal);
+      if (!dumped.ok && !firstNotIdle && dumped.notIdle && !signal?.aborted) {
+        sawNotIdle = true;
+        dumped = await this.dumpToFile(dumpPath, true, signal);
+      }
+      if (!dumped.ok) {
+        if (dumped.notIdle) {
+          sawNotIdle = true;
+          fallbackNotIdle = true;
+        }
+        throw new Error(`uiautomator dump: ${dumped.error}`);
+      }
+      const cat = await this.adb(["exec-out", "cat", dumpPath], signal);
+      if (cat.overflowed) {
+        throw new Error("uiautomator dump read: output exceeded limit");
+      }
+      if (cat.code !== 0) {
+        throw new Error(`uiautomator dump read: ${firstLine(cat)}`);
+      }
+      const xml = cat.stdout.toString("utf8");
+      if (sawNotIdle && !xml.includes("<hierarchy")) {
+        const snippet = xml.trim().slice(0, 200);
+        throw new Error(snippet ? `no tree: ${snippet}` : "no tree");
+      }
       return xml;
     } catch (err) {
-      // The second dump often runs out of time here, and its own error would hide why the first one failed.
-      if (notIdle) throw new Error(`the screen did not go idle, so its UI tree could not be read; it may be animating (uiautomator: ${NOT_IDLE})`);
+      if (sawNotIdle) {
+        const base = `the screen did not go idle, so its UI tree could not be read; it may be animating (uiautomator: ${NOT_IDLE})`;
+        const detail = errorText(err).trim();
+        if (!fallbackNotIdle && detail && !detail.toLowerCase().includes(NOT_IDLE)) {
+          throw new Error(`${base}; fallback: ${detail}`);
+        }
+        throw new Error(base);
+      }
       throw err;
     } finally {
       await this.shellStep(["rm", "-f", dumpPath]).catch(() => undefined);

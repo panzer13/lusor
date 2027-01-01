@@ -1,0 +1,78 @@
+---
+title: "Windsurf"
+description: "在 mcp_config.json 中将 Lusor 添加为 Windsurf Cascade 的远程 Streamable HTTP MCP 服务器。"
+---
+
+Windsurf Cascade 可连接远程 Streamable HTTP MCP 服务器，并在浏览器中完成 OAuth 登录。
+
+## 前提条件
+
+- 已安装 [Windsurf](https://windsurf.com) 。在 Teams 或 Enterprise 套餐中，管理员必须启用 MCP 访问权限（如果启用了允许列表，还需将 `https://mcp.lusor.ai/mcp` 加入允许列表）。
+- 拥有 [app.lusor.ai](https://app.lusor.ai) 上的 Lusor 账号，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+
+## 将 Lusor 添加到 Windsurf
+
+从 Windsurf 内部打开 `mcp_config.json`，确保编辑的是当前版本实际读取的文件。根据版本不同，Windsurf 读取 `~/.codeium/windsurf/mcp_config.json`（Windows 上为 `%USERPROFILE%\.codeium\windsurf\mcp_config.json`）或 `~/.config/devin/mcp_config.json`（Windows 上为 `%AppData%\devin\mcp_config.json`）。
+
+<Steps>
+  <Step title="打开 mcp_config.json 并添加 Lusor">
+    依次打开 **Settings**、**Tools**、**Windsurf Settings**、**Add Server**，然后选择 **View Raw Config**（或从 Cascade 的 MCP 菜单中选择 **Open MCP config file**）。在 `mcpServers` 下使用 `serverUrl` 添加 `lusor`：
+
+    ```json mcp_config.json
+    {
+      "mcpServers": {
+        "lusor": {
+          "serverUrl": "https://mcp.lusor.ai/mcp"
+        }
+      }
+    }
+    ```
+  </Step>
+  <Step title="刷新并登录">
+    在 Cascade 的 MCP 面板中选择 **Refresh**。在弹出的浏览器窗口中登录 Lusor 并选择工作区。
+  </Step>
+  <Step title="验证并尝试只读检查">
+    确认 `lusor` 在 Cascade 的 MCP 面板中显示为已激活，并带有 20 个登录工具。在 Cascade 中提问：*"列出我的 Lusor 手机。"*
+
+    预期结果：Cascade 调用 `lusor_list_phones`，列出每台手机的名称、id 和在线状态，且不会打开任何应用。
+  </Step>
+</Steps>
+
+## 改用 API 密钥
+
+Windsurf 原生支持在 `headers` 中展开 `${env:VAR_NAME}`，因此无需将静态 API 密钥写入 `mcp_config.json`。在启动 Windsurf 的环境中设置 `LUSOR_API_KEY`（通过密钥管理器或启动配置文件，避免密钥进入 shell 历史记录和仓库配置），然后在用户级 `mcp_config.json` 中添加 `headers` 块：
+
+```json mcp_config.json
+{
+  "mcpServers": {
+    "lusor": {
+      "serverUrl": "https://mcp.lusor.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:LUSOR_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+使用 [Lusor 应用](https://app.lusor.ai) 中 **API keys** 下的密钥。API 密钥可解锁全部 27 个 MCP 工具。
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 的开源 Kits 和 App Skills，让 Cascade 遵循经过验证的移动应用工作流：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+Cascade 还可以在集成终端中运行 [Local CLI](/zh/core/local-cli) 命令（`npx lusor-ai`），操作本地 Android 手机、iPhone、模拟器或 Lusor Cloud Phones。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 保存后 `lusor` 未出现 | 编辑的 `mcp_config.json` 路径与当前版本实际读取的路径不同，或未刷新 | 通过 **Open MCP config file** 或 **View Raw Config** 打开配置，保存后在 MCP 面板中选择 **Refresh**。 |
+| 远程服务器使用 `"url"` 时连接失败 | 部分 Windsurf 版本要求远程 HTTP 服务器使用 `"serverUrl"` | 将 `"url"` 重命名为 `"serverUrl"` 并刷新。 |
+| 使用 `${env:LUSOR_API_KEY}` 时出现 `401 Unauthorized` | 启动 Windsurf 的环境中未设置 `LUSOR_API_KEY` | 在 Windsurf 的启动环境中设置 `LUSOR_API_KEY`（未设置的 `${env:...}` 变量会展开为空字符串），或移除 `headers` 并改用 OAuth。 |
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。

@@ -328,6 +328,27 @@ direct 턴은 0 크레딧입니다. 에이전트 모델과 스크립트 러너�
 
 새 턴마다 새 `Idempotency-Key`를 사용하고, 턴이 수락되었는지 알 수 없을 때는 같은 키로 다시 보내세요. 키 없이 또는 새 키로 다시 보내면 동작이 다시 실행되므로 탭이 두 번 탭됩니다. [안전하게 재시도](/ko/interact/sessions#안전하게-재시도하기)를 참고하세요.
 
+## 종료된 동작별 기기 경로에서 마이그레이션
+
+`/v1/workspaces/{workspaceId}/devices/{deviceId}/*` 아래의 무상태 동작별 기기 엔드포인트는 종료되었습니다. 대신 `POST /v1/interact`(후속 턴은 `POST /v1/interact/{id}`)의 `direct` 필드로 해당 동작을 보내세요.
+
+| 종료된 경로 | `POST /v1/interact` `direct` 대체 |
+| --- | --- |
+| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/state` | `{ "type": "state" }` |
+| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`(폐기된 `GET`은 원시 PNG 바이트를 반환했지만, `direct`는 완료된 턴의 `output` 안에 `screenshot` HTTPS URL 또는 인라인 `data:image/png;base64,...` 데이터 URL을 반환합니다) |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`, 또는 UI 트리(`elements`)도 필요한 캡처 인식 호출을 마이그레이션할 때 `[{ "type": "screenshot" }, { "type": "state" }]` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/tap` | `{ "type": "tap", "ref": "e0" }`, `{ "type": "tap", "text": "..." }` 또는 `{ "type": "tap", "x": 540, "y": 204 }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/swipe` | `{ "type": "swipe", "startX": 540, "startY": 1600, "endX": 540, "endY": 600 }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/type` | `{ "type": "type", "text": "..." }` 또는 `{ "type": "fill", "ref": "e0", "text": "..." }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/key` | `{ "type": "key", "key": "Enter" }` 또는 `{ "type": "key", "keyCode": 66 }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/clear` | `{ "type": "clear" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/back` | `{ "type": "back" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/home` | `{ "type": "home" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/recent` | `{ "type": "recent" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/apps/start` | `{ "type": "openApp", "app": "com.android.settings" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/apps/stop` | `{ "type": "stopApp", "app": "com.android.settings" }` |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/chain` | `direct`에 동작 배열을 전송 |
+
 ## 관련 문서
 
 <CardGroup cols={2}>

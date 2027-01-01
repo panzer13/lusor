@@ -1,0 +1,254 @@
+---
+title: "快速入门"
+description: "几分钟内从 API 密钥到完成第一次智能体任务。"
+---
+
+本指南会向你的某台手机上的智能体发送一个任务，并读取返回结果。
+
+<Tip>如果要在 10 个来源中进行公开查询且不占用手机时长，请从 [Web API（`/v1/web/*`）](/zh/core/web-api) 开始。如需在 Web API、Interact、Agent、Kits 和直接读取屏幕之间做选择，请参阅[选择调用方式](/zh/core/overview)。</Tip>
+
+**你需要：** 一个至少包含一台手机的 Lusor 工作区：Lusor Phone，或你自己的 iPhone（在 iOS 26.4+ 和 iOS 27+ 上[安装 iPhone 应用](/zh/help/install-the-iphone-app)，或[连接你的 iPhone](/zh/help/connect-your-iphone)），或 Android 手机（[连接你的 Android 手机](/zh/help/connect-your-android)）。请参阅[手机](/zh/phones/overview)。
+
+## 零账号本地终端快速入门（`phone-cli`）
+
+想从终端或编码智能体驱动一台真实的 iOS 27+ iPhone（无需 Xcode）或 Android 手机，且不需要 Lusor 账号和 LLM API 密钥？安装 `phone-cli` 并运行扁平命令，或启动其 stdio MCP 服务器（`phone mcp`），之后如果希望使用托管的 Lusor Cloud Phones，可以再加上 `--cloud`：
+
+```bash
+npm install -g phone-cli
+phone devices
+phone doctor
+phone snapshot
+```
+
+<Card title="phone-cli 指南" icon="terminal" href="/zh/core/phone-cli" arrow>
+  安装 phone-cli，通过 stdio MCP 接入 Claude Code、Codex、Cursor、OpenClaw、Hermes 或 Pi，并可随时切换到 --cloud。
+</Card>
+
+## 托管 API 快速入门
+
+<Steps>
+  <Step title="创建 API 密钥">
+    在 [Lusor 应用](https://app.lusor.ai) 中打开 **Settings → API Keys** 并创建一个密钥。立即复制：它只显示一次。
+
+    ```bash
+    export LUSOR_API_KEY="lusor_..."
+    ```
+
+    密钥的工作方式请参阅[身份验证](/zh/authentication)。
+  </Step>
+
+  <Step title="查找你的手机">
+    列出该密钥所在工作区中的手机：
+
+    ```bash
+    curl https://api.lusor.ai/v1/devices \
+      -H "X-Api-Key: $LUSOR_API_KEY"
+    ```
+
+    ```json Response
+    {
+      "data": [
+        {
+          "id": "8e2c…",
+          "name": "Pixel",
+          "tier": "cloud_managed",
+          "planId": "virtual",
+          "connected": true,
+          "pairedAt": "2026-10-01T12:00:00Z"
+        }
+      ]
+    }
+    ```
+
+    记下 `"connected": true` 的手机的 `id`。
+  </Step>
+
+  <Step title="在该手机上创建智能体">
+    ```bash
+    curl https://api.lusor.ai/v1/agents \
+      -H "X-Api-Key: $LUSOR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "Quickstart agent",
+        "devices": [{ "device_id": "<device id>" }]
+      }'
+    ```
+
+    响应就是该智能体。保留 `data.id`，即智能体 id。`data.workspaceId` 是你的工作区 id。
+
+    <Tip>你的工作区可能已有智能体。`GET /v1/agents` 会列出它们，因此你可以复用其中一个，而不必新建。</Tip>
+  </Step>
+
+  <Step title="发送任务">
+    ```bash
+    curl https://api.lusor.ai/v1/agents/<agent id>/turns \
+      -H "X-Api-Key: $LUSOR_API_KEY" \
+      -H "Content-Type: application/json" \
+      -H "Idempotency-Key: quickstart-1" \
+      -d '{ "prompt": "Open Settings and tell me which software version this phone runs." }'
+    ```
+
+    ```json Response (202)
+    {
+      "data": {
+        "id": "4f1d…",
+        "sessionId": "mobile_use_9c2e…",
+        "status": "queued",
+        "queued": false,
+        "needsDevice": false,
+        "deviceId": "8e2c…",
+        "recording": true
+      }
+    }
+    ```
+
+    智能体会在后台开始工作。`sessionId` 标识记录其工作的会话。`Idempotency-Key` 请求头使该请求可以安全重试：再次发送相同的键会返回这个 turn，而不会启动第二个。
+  </Step>
+
+  <Step title="等待完成">
+    每隔几秒轮询一次会话状态：
+
+    ```bash
+    curl https://api.lusor.ai/v1/sessions/<sessionId>/status \
+      -H "X-Api-Key: $LUSOR_API_KEY"
+    ```
+
+    当 `status` 为 `completed`（或 `complete`）、`failed` 或 `cancelled` 时，会话结束。如果为 `awaiting_human`，说明智能体向你提出了问题。用 `POST /v1/sessions/<sessionId>/hitl` 回答后它会继续。请参阅[回答智能体](/zh/agents/answer-the-agent)。
+  </Step>
+
+  <Step title="读取结果">
+    智能体的回复就是该 turn 的 `summary`。读取智能体以查看其最新的 turn：
+
+    ```bash
+    curl https://api.lusor.ai/v1/agents/<agent id> \
+      -H "X-Api-Key: $LUSOR_API_KEY"
+    ```
+
+    `data.turns` 中的每一项都有该 turn 的 `sessionId`、`status` 和 `summary`。要查看会话本身，请读取 `GET /v1/sessions/<sessionId>`：`error` 解释失败原因，`output` 保存智能体收集到的数据（如果有）。要查看智能体执行的每一步，请读取 `GET /v1/sessions/<sessionId>/events`。
+  </Step>
+</Steps>
+
+## 完整脚本
+
+用一个脚本实现同样的流程。如果智能体向你提问，它会停止等待。
+
+<CodeGroup>
+
+```ts TypeScript
+import { randomUUID } from "node:crypto";
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+const DONE = new Set(["completed", "complete", "failed", "cancelled"]);
+
+const run = await lusor.agents.turns.create({
+  id: "<agent id>",
+  prompt: "Open Settings and tell me which software version this phone runs.",
+  "Idempotency-Key": randomUUID(),
+});
+
+let { status } = await run.status();
+while (!DONE.has(status) && status !== "awaiting_human") {
+  await new Promise((r) => setTimeout(r, 3000));
+  ({ status } = await run.status());
+}
+
+const session = await run.get();
+console.log(status, session.output, session.error);
+```
+
+```python Python
+import os, time, uuid, requests
+
+API = "https://api.lusor.ai/v1"
+H = {"X-Api-Key": os.environ["LUSOR_API_KEY"]}
+DONE = {"completed", "complete", "failed", "cancelled"}
+
+agent_id = "<agent id>"
+turn = requests.post(
+    f"{API}/agents/{agent_id}/turns",
+    headers={**H, "Idempotency-Key": str(uuid.uuid4())},
+    json={"prompt": "Open Settings and tell me which software version this phone runs."},
+).json()["data"]
+
+session_id = turn["sessionId"]
+while True:
+    status = requests.get(f"{API}/sessions/{session_id}/status", headers=H).json()
+    if status["status"] in DONE:
+        break
+    if status["status"] == "awaiting_human":
+        print("The agent asked a question. See /agents/answer-the-agent.")
+        break
+    time.sleep(3)
+
+agent = requests.get(f"{API}/agents/{agent_id}", headers=H).json()["data"]
+reply = next((t for t in agent["turns"] if t["sessionId"] == session_id), {})
+print(status["status"], reply.get("summary"), status.get("error"))
+```
+
+```javascript Node.js
+const API = "https://api.lusor.ai/v1";
+const H = { "X-Api-Key": process.env.LUSOR_API_KEY };
+const DONE = new Set(["completed", "complete", "failed", "cancelled"]);
+
+const agentId = "<agent id>";
+const res = await fetch(`${API}/agents/${agentId}/turns`, {
+  method: "POST",
+  headers: { ...H, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+  body: JSON.stringify({ prompt: "Open Settings and tell me which software version this phone runs." }),
+});
+const { data: turn } = await res.json();
+
+let status;
+do {
+  await new Promise((r) => setTimeout(r, 3000));
+  status = await (await fetch(`${API}/sessions/${turn.sessionId}/status`, { headers: H })).json();
+} while (!DONE.has(status.status) && status.status !== "awaiting_human");
+
+const { data: agent } = await (await fetch(`${API}/agents/${agentId}`, { headers: H })).json();
+const reply = agent.turns.find((t) => t.sessionId === turn.sessionId);
+console.log(status.status, reply?.summary, status.error);
+```
+
+</CodeGroup>
+
+## 使用 TypeScript SDK 一次调用
+
+`@lusor/sdk` 无需设置智能体即可运行任务：`lusor.agent()` 会在工作区的手机上启动任务并等待其回答。
+
+```bash
+npm install @lusor/sdk
+```
+
+```ts
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const task = await lusor.agent({
+  prompt: "Open Settings and tell me which software version this phone runs.",
+});
+console.log(task.status, task.data, task.recordingUrl);
+```
+
+当工作区有多台手机时，传入 `device` 并指定手机的 id。要读取你已经知道的屏幕，请使用 [Scrape](/zh/core/scrape)。要在一次调用中读取多个屏幕，请使用 [Crawl](/zh/core/crawl)。
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="phone-cli" icon="terminal" href="/zh/core/phone-cli">
+    面向 iOS 27+、Android 以及可选 --cloud 手机的零 LLM 密钥扁平终端控制和 stdio MCP。
+  </Card>
+  <Card title="发送 turn" icon="robot" href="/zh/agents/send-a-turn">
+    排队、安全重试，以及无需智能体的会话。
+  </Card>
+  <Card title="跟踪会话" icon="list-check" href="/zh/agents/follow-a-session">
+    状态、事件、产物和会话列表。
+  </Card>
+  <Card title="回答智能体" icon="comments" href="/zh/agents/answer-the-agent">
+    当智能体向你提问时进行回复。
+  </Card>
+  <Card title="直接操作" icon="hand-pointer" href="/zh/interact/direct">
+    自己逐步驱动手机。
+  </Card>
+</CardGroup>

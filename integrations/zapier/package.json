@@ -1,0 +1,33 @@
+{
+  "name": "lusor-zapier",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zapier integration for Lusor phone automation",
+  "main": "index.js",
+  "license": "MIT",
+  "author": {
+    "name": "Lusor",
+    "email": "support@lusor.ai",
+    "url": "https://lusor.ai"
+  },
+  "homepage": "https://lusor.ai",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lusor-ai/lusor.git",
+    "directory": "integrations/zapier"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "validate": "zapier-platform validate",
+    "build": "zapier-platform build"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.4.0"
+  },
+  "devDependencies": {
+    "zapier-platform-cli": "19.4.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

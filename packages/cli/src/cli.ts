@@ -21,20 +21,20 @@ const USAGE = `lusor ${version}: run Lusor's phone agent, scrapes and crawls on 
 Usage:
   lusor devices [--wda-url <url>] [--cloud]
   lusor run "<task>" [--device <id>] [--wda-url <url>] [--read <mode>] [--lang <en|ko>] [--skill <path>]
-            [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
+            [--humanize] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor scrape <app://address> [--device <id>] [--wda-url <url>] [--formats <list>] [--read <mode>] [--lang <en|ko>]
-               [--max-screens <n>] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
+               [--max-screens <n>] [--humanize] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor scrape <app://tiktok|instagram/reels|youtube/shorts> --formats video [--max-seconds <n>] [--prompt <text>]
-               [--lang <en|ko>] [--device <id>] [--wda-url <url>] [--record] [--watch] [--artifacts <dir>]
+               [--lang <en|ko>] [--device <id>] [--wda-url <url>] [--humanize] [--record] [--watch] [--artifacts <dir>]
   lusor crawl <app://address> [--device <id>] [--wda-url <url>] [--formats markdown] [--read <mode>] [--lang <en|ko>]
-              [--limit <n>] [--max-depth <n>] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
+              [--limit <n>] [--max-depth <n>] [--humanize] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor crawl <app://tiktok|instagram/reels|youtube/shorts> --formats video [--limit <n>] [--max-seconds <n>]
-              [--prompt <text>] [--lang <en|ko>] [--device <id>] [--wda-url <url>] [--record] [--watch] [--artifacts <dir>]
+              [--prompt <text>] [--lang <en|ko>] [--device <id>] [--wda-url <url>] [--humanize] [--record] [--watch] [--artifacts <dir>]
   lusor interact [<address>] --direct <json> | --code <js> | --code-file <path|-> | --prompt <text> [--formats <list>]
                  [--read <mode>] [--lang <en|ko>] [--max-seconds <n>] [--video-prompt <text>] [--fresh-launch]
-                 [--device <id>] [--wda-url <url>] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
+                 [--device <id>] [--wda-url <url>] [--humanize] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor interact --id <id> --direct <json> | --code <js> | --code-file <path|-> | --prompt <text> [--formats <list>]
-                 [--read <mode>] [--lang <en|ko>] [--max-seconds <n>] [--video-prompt <text>] [--watch] [--artifacts <dir>] [--cloud]
+                 [--read <mode>] [--lang <en|ko>] [--max-seconds <n>] [--video-prompt <text>] [--humanize] [--watch] [--artifacts <dir>] [--cloud]
   lusor interact --id <id> --stop [--artifacts <dir>] [--cloud]
   lusor map <app://address> --cloud [--device <id>] [--search <words>] [--limit <n>]
   lusor search "<query>" --cloud --app <tiktok|instagram|youtube> [--device <id>] [--limit <n>]
@@ -65,8 +65,11 @@ per video. Set LUSOR_VIDEO_READER_BASE_URL, LUSOR_VIDEO_READER_API_KEY and LUSOR
 or OPENAI_API_KEY, for the vision model, and LUSOR_VIDEO_TRANSCRIBER_API_KEY or OPENAI_API_KEY for
 transcripts. --prompt asks each video a question. An iPhone clip carries the app's audio when
 ReplayKit Broadcast sends it; an Android clip is video only.
---lang, --model, --artifacts, --wda-url, --record, --max-seconds, --prompt, --video-prompt and run's --read
-apply to local runs. --lang en or --lang ko selects the active skill language for local runs without
+--lang, --model, --artifacts, --wda-url, --humanize, --record, --max-seconds, --prompt, --video-prompt and run's --read
+apply to local runs. --humanize enables natural touch motion (jittered taps, curved swipes, and paced
+typing) on local Android devices (off by default; LUSOR_HUMANIZE=1 enables it by default). It uses
+the local Android engine DEX (apps/android-engine/out/classes.dex or LUSOR_ANDROID_ENGINE_DEX) and
+falls back to standard adb input with a warning if unavailable. --lang en or --lang ko selects the active skill language for local runs without
 modifying your shell environment. --skill <path> loads a local app skill for a local run, next to the
 built-in ones: a skill folder or its SKILL.md. Repeat it for more skills. A local skill replaces a built-in
 skill of the same name. A path with no skill for the phone, or with a SKILL.md that cannot be loaded, is refused.
@@ -134,6 +137,7 @@ const FLAGS = {
   "wda-url": { type: "string" },
   port: { type: "string" },
   record: { type: "boolean" },
+  humanize: { type: "boolean" },
   watch: { type: "boolean" },
   artifacts: { type: "string" },
   model: { type: "string" },
@@ -866,6 +870,9 @@ async function main(argv: string[]): Promise<number> {
       if (token.kind !== "option" || token.name === "cloud" || token.name === "local") continue;
       if (token.name === "lang" && cloud) {
         throw new Refusal("unsupported_option", "--lang applies only to local runs and lusor skills, not --cloud");
+      }
+      if (token.name === "humanize" && cloud) {
+        throw new Refusal("unsupported_option", "--humanize applies only to local Android runs, not --cloud");
       }
       const name = allowed.find((flag) => flag === token.name);
       if (!name) throw new Refusal("unsupported_option", `--${token.name} is not an option of lusor ${command}${cloud ? " --cloud" : ""}`);

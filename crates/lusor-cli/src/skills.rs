@@ -1025,103 +1025,157 @@ pub fn extract_tar_gz_safely(archive_bytes: &[u8], dest_dir: &Path) -> Result<()
     Ok(())
 }
 
-fn fetch_archive_bytes(url: &Url, max_bytes: usize) -> Result<Vec<u8>, CliError> {
-    let agent = ureq::Agent::config_builder()
+enum ArchiveFetchHop {
+    Redirect {
+        status: u16,
+        location: Option<String>,
+    },
+    Body(Vec<u8>),
+}
+
+fn skills_download_config_from_builder(
+    scheme: &str,
+    builder: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
+) -> ureq::config::Config {
+    let builder = builder
         .http_status_as_error(false)
         .max_redirects(0)
         .max_redirects_will_error(false)
-        .timeout_global(Some(DOWNLOAD_TIMEOUT))
-        .build()
-        .new_agent();
+        .timeout_global(Some(DOWNLOAD_TIMEOUT));
+    if scheme.eq_ignore_ascii_case("http") {
+        builder.proxy(None).build()
+    } else {
+        builder.build()
+    }
+}
 
-    let mut current = url.clone();
-    for redirects in 0..=MAX_REDIRECTS {
-        let display_url = sanitize_url_for_display(&current);
-        let mut response = agent
-            .get(current.as_str())
-            .header("User-Agent", "lusor-cli")
-            .call()
-            .map_err(|err| {
-                CliError::runtime(
-                    "download_failed",
-                    format!("could not fetch {display_url}: {err}"),
-                )
-            })?;
+fn skills_download_config(scheme: &str) -> ureq::config::Config {
+    skills_download_config_from_builder(scheme, ureq::Agent::config_builder())
+}
 
-        let status = response.status().as_u16();
-        if matches!(status, 301 | 302 | 303 | 307 | 308) {
-            let location = response
-                .headers()
-                .get("location")
-                .and_then(|v| v.to_str().ok())
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
-            let Some(loc) = location else {
-                return Err(CliError::runtime(
-                    "download_failed",
-                    format!("{display_url} returned HTTP {status} without a Location header"),
-                ));
-            };
-            if redirects == MAX_REDIRECTS {
-                return Err(CliError::bad_request(
-                    "bad_request",
-                    format!(
-                        "too many redirects (max {MAX_REDIRECTS}) while fetching {display_url}"
-                    ),
-                ));
-            }
-            let next_url = current.join(loc).map_err(|_| {
-                CliError::bad_request(
-                    "bad_request",
-                    format!("invalid redirect target from {display_url}"),
-                )
-            })?;
-            current = validate_skills_source_url(next_url.as_str(), "redirect URL")?;
-            continue;
-        }
-
-        if !(200..300).contains(&status) {
-            return Err(CliError::runtime(
-                "download_failed",
-                format!("{display_url} returned HTTP {status}"),
-            ));
-        }
-
-        if let Some(cl) = response
-            .headers()
-            .get("content-length")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.trim().parse::<usize>().ok())
-        {
-            if cl > max_bytes {
-                return Err(CliError::bad_request(
-                    "unsafe_archive",
-                    format!("skills archive exceeds {max_bytes} bytes"),
-                ));
-            }
-        }
-
-        let mut reader = response.body_mut().as_reader().take((max_bytes + 1) as u64);
-        let mut buf = Vec::new();
-        reader.read_to_end(&mut buf).map_err(|err| {
+fn fetch_archive_hop_with_agent(
+    agent: &ureq::Agent,
+    current: &Url,
+    max_bytes: usize,
+) -> Result<ArchiveFetchHop, CliError> {
+    let display_url = sanitize_url_for_display(current);
+    let mut response = agent
+        .get(current.as_str())
+        .header("User-Agent", "lusor-cli")
+        .call()
+        .map_err(|err| {
             CliError::runtime(
                 "download_failed",
-                format!("could not read {display_url}: {err}"),
+                format!("could not fetch {display_url}: {err}"),
             )
         })?;
-        if buf.len() > max_bytes {
+
+    let status = response.status().as_u16();
+    if matches!(status, 301 | 302 | 303 | 307 | 308) {
+        let location = response
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        return Ok(ArchiveFetchHop::Redirect { status, location });
+    }
+
+    if !(200..300).contains(&status) {
+        return Err(CliError::runtime(
+            "download_failed",
+            format!("{display_url} returned HTTP {status}"),
+        ));
+    }
+
+    if let Some(cl) = response
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<usize>().ok())
+    {
+        if cl > max_bytes {
             return Err(CliError::bad_request(
                 "unsafe_archive",
                 format!("skills archive exceeds {max_bytes} bytes"),
             ));
         }
-        return Ok(buf);
+    }
+
+    let mut reader = response.body_mut().as_reader().take((max_bytes + 1) as u64);
+    let mut buf = Vec::new();
+    reader.read_to_end(&mut buf).map_err(|err| {
+        CliError::runtime(
+            "download_failed",
+            format!("could not read {display_url}: {err}"),
+        )
+    })?;
+    if buf.len() > max_bytes {
+        return Err(CliError::bad_request(
+            "unsafe_archive",
+            format!("skills archive exceeds {max_bytes} bytes"),
+        ));
+    }
+    Ok(ArchiveFetchHop::Body(buf))
+}
+
+fn fetch_archive_bytes_with<F>(
+    url: &Url,
+    max_bytes: usize,
+    mut fetch_hop: F,
+) -> Result<Vec<u8>, CliError>
+where
+    F: FnMut(&Url, usize) -> Result<ArchiveFetchHop, CliError>,
+{
+    let mut current = url.clone();
+    for redirects in 0..=MAX_REDIRECTS {
+        let display_url = sanitize_url_for_display(&current);
+        match fetch_hop(&current, max_bytes)? {
+            ArchiveFetchHop::Redirect { status, location } => {
+                let Some(loc) = location else {
+                    return Err(CliError::runtime(
+                        "download_failed",
+                        format!("{display_url} returned HTTP {status} without a Location header"),
+                    ));
+                };
+                if redirects == MAX_REDIRECTS {
+                    return Err(CliError::bad_request(
+                        "bad_request",
+                        format!(
+                            "too many redirects (max {MAX_REDIRECTS}) while fetching {display_url}"
+                        ),
+                    ));
+                }
+                let next_url = current.join(&loc).map_err(|_| {
+                    CliError::bad_request(
+                        "bad_request",
+                        format!("invalid redirect target from {display_url}"),
+                    )
+                })?;
+                current = validate_skills_source_url(next_url.as_str(), "redirect URL")?;
+            }
+            ArchiveFetchHop::Body(buf) => return Ok(buf),
+        }
     }
 
     Err(CliError::bad_request(
         "bad_request",
         format!("too many redirects (max {MAX_REDIRECTS})"),
     ))
+}
+
+fn fetch_archive_bytes(url: &Url, max_bytes: usize) -> Result<Vec<u8>, CliError> {
+    let mut https_agent: Option<ureq::Agent> = None;
+    let mut loopback_http_agent: Option<ureq::Agent> = None;
+    fetch_archive_bytes_with(url, max_bytes, |current, limit| {
+        let agent = if current.scheme().eq_ignore_ascii_case("http") {
+            loopback_http_agent.get_or_insert_with(|| skills_download_config("http").new_agent())
+        } else {
+            https_agent.get_or_insert_with(|| skills_download_config("https").new_agent())
+        };
+        fetch_archive_hop_with_agent(agent, current, limit)
+    })
 }
 
 fn unwrap_single_root_dir(dir: &Path) -> Result<PathBuf, CliError> {
@@ -1900,16 +1954,20 @@ fn resolve_agent_target_dir(
     }
 }
 
-fn resolve_source(
+fn resolve_source_with<F>(
     source_arg: Option<&str>,
     cwd: &Path,
-) -> Result<(PathBuf, String, Option<TempDirGuard>), CliError> {
+    fetch_bytes: F,
+) -> Result<(PathBuf, String, Option<TempDirGuard>), CliError>
+where
+    F: FnOnce(&Url, usize) -> Result<Vec<u8>, CliError>,
+{
     if let Some(raw) = source_arg {
         let trimmed = raw.trim();
         if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
             let url = validate_skills_source_url(trimmed, "--source")?;
             let display = sanitize_url_for_display(&url);
-            let bytes = fetch_archive_bytes(&url, MAX_ARCHIVE_BYTES)?;
+            let bytes = fetch_bytes(&url, MAX_ARCHIVE_BYTES)?;
             let guard = TempDirGuard::create("lusor-skills-")?;
             extract_tar_gz_safely(&bytes, &guard.path)?;
             let dir = unwrap_single_root_dir(&guard.path)?;
@@ -1931,11 +1989,18 @@ fn resolve_source(
         .unwrap_or_else(|| DEFAULT_SKILLS_SOURCE_URL.to_string());
     let url = validate_skills_source_url(&raw_url, SKILLS_SOURCE_URL_ENV)?;
     let display = sanitize_url_for_display(&url);
-    let bytes = fetch_archive_bytes(&url, MAX_ARCHIVE_BYTES)?;
+    let bytes = fetch_bytes(&url, MAX_ARCHIVE_BYTES)?;
     let guard = TempDirGuard::create("lusor-skills-")?;
     extract_tar_gz_safely(&bytes, &guard.path)?;
     let dir = unwrap_single_root_dir(&guard.path)?;
     Ok((dir, display, Some(guard)))
+}
+
+fn resolve_source(
+    source_arg: Option<&str>,
+    cwd: &Path,
+) -> Result<(PathBuf, String, Option<TempDirGuard>), CliError> {
+    resolve_source_with(source_arg, cwd, fetch_archive_bytes)
 }
 
 /// Lists skills from a local directory or catalog archive URL.
@@ -2033,32 +2098,64 @@ pub fn install_skills(
     home_dir: &Path,
     cwd: &Path,
 ) -> Result<SkillsInstallReport, CliError> {
+    install_skills_with(options, home_dir, cwd, fetch_archive_bytes)
+}
+
+struct InstallTarget<'a> {
+    raw_target: PathBuf,
+    base_dir: Option<&'a Path>,
+    agent: Option<SkillAgent>,
+    scope: Option<SkillScope>,
+}
+
+fn resolve_install_target<'a>(
+    options: &InstallSkillsOptions,
+    home_dir: &'a Path,
+    cwd: &'a Path,
+) -> Result<InstallTarget<'a>, CliError> {
     if options.target.is_some() && (options.agent.is_some() || options.scope.is_some()) {
         return Err(CliError::bad_request(
             "bad_request",
             "--target cannot be combined with --agent or --scope",
         ));
     }
-
-    let (raw_target, base_dir, agent, scope) = if let Some(explicit) = &options.target {
-        (explicit.clone(), None, None, None)
-    } else {
-        let agent = options.agent.unwrap_or(SkillAgent::Agents);
-        let scope = options.scope.unwrap_or(SkillScope::User);
-        let base = match scope {
-            SkillScope::User => home_dir,
-            SkillScope::Project => cwd,
-        };
-        (
-            resolve_agent_target_dir(agent, scope, home_dir, cwd),
-            Some(base),
-            Some(agent),
-            Some(scope),
-        )
+    if let Some(explicit) = &options.target {
+        return Ok(InstallTarget {
+            raw_target: explicit.clone(),
+            base_dir: None,
+            agent: None,
+            scope: None,
+        });
+    }
+    let agent = options.agent.unwrap_or(SkillAgent::Agents);
+    let scope = options.scope.unwrap_or(SkillScope::User);
+    let base = match scope {
+        SkillScope::User => home_dir,
+        SkillScope::Project => cwd,
     };
+    Ok(InstallTarget {
+        raw_target: resolve_agent_target_dir(agent, scope, home_dir, cwd),
+        base_dir: Some(base),
+        agent: Some(agent),
+        scope: Some(scope),
+    })
+}
 
+fn install_skills_with(
+    options: &InstallSkillsOptions,
+    home_dir: &Path,
+    cwd: &Path,
+    fetch_bytes: impl FnOnce(&Url, usize) -> Result<Vec<u8>, CliError>,
+) -> Result<SkillsInstallReport, CliError> {
+    let InstallTarget {
+        raw_target,
+        base_dir,
+        agent,
+        scope,
+    } = resolve_install_target(options, home_dir, cwd)?;
     let (target_dir, anchor_dir) = resolve_confined_target(&raw_target, base_dir, cwd)?;
-    let (source_dir, source_label, source_guard) = resolve_source(options.source.as_deref(), cwd)?;
+    let (source_dir, source_label, source_guard) =
+        resolve_source_with(options.source.as_deref(), cwd, fetch_bytes)?;
     let is_local_source = source_guard.is_none();
 
     if is_local_source {
@@ -2789,5 +2886,354 @@ mod tests {
         fs::write(&file, "x").expect("write");
         let err = read_dir_paths_sorted(&file).expect_err("must fail on file");
         assert_eq!(err.code, "io_error");
+    }
+
+    #[test]
+    fn validates_skills_source_urls_for_loopback_and_https() {
+        for allowed in [
+            "https://codeload.github.com/lusor-ai/skills/tar.gz/refs/heads/main",
+            "https://example.com/skills.tar.gz",
+            "http://localhost:8787/skills.tar.gz",
+            "http://127.0.0.1:8787/skills.tar.gz",
+            "http://127.0.0.2:8787/skills.tar.gz",
+            "http://[::1]:8787/skills.tar.gz",
+        ] {
+            assert!(
+                validate_skills_source_url(allowed, "--source").is_ok(),
+                "expected skills URL to be allowed: {allowed}"
+            );
+        }
+
+        let tmp = tempdir().expect("tempdir");
+        for rejected in [
+            "http://127.evil.com/skills.tar.gz",
+            "http://127.0.0.1.nip.io/skills.tar.gz",
+            "http://localhost.evil.com/skills.tar.gz",
+            "http://example.com/skills.tar.gz",
+            "http://192.168.1.1:8787/skills.tar.gz",
+            "http://[::ffff:127.0.0.1]:8787/skills.tar.gz",
+            "http://user:pass@127.0.0.1:8787/skills.tar.gz",
+            "ftp://127.0.0.1/skills.tar.gz",
+        ] {
+            let Err(err) = validate_skills_source_url(rejected, "--source") else {
+                panic!("expected skills URL to be rejected: {rejected}");
+            };
+            assert_eq!(err.code, "bad_request");
+            assert_eq!(err.exit_code, EXIT_BAD_REQUEST);
+
+            if rejected.starts_with("http://") {
+                let Err(src_err) = resolve_source_with(Some(rejected), tmp.path(), |url, _| {
+                    panic!("must never invoke network fetch for {url}")
+                }) else {
+                    panic!("resolve_source must reject insecure HTTP source: {rejected}");
+                };
+                assert_eq!(src_err.code, "bad_request");
+                assert_eq!(src_err.exit_code, EXIT_BAD_REQUEST);
+            }
+        }
+    }
+
+    fn fetch_archive_loopback_only(
+        url: &Url,
+        max_bytes: usize,
+        allowed_addrs: &[std::net::SocketAddr],
+    ) -> Result<Vec<u8>, CliError> {
+        let agent = skills_download_config("http").new_agent();
+        fetch_archive_bytes_with(url, max_bytes, |current, limit| {
+            let allowed = current.scheme() == "http"
+                && current.host_str() == Some("127.0.0.1")
+                && current
+                    .port()
+                    .is_some_and(|p| allowed_addrs.iter().any(|addr| addr.port() == p));
+            assert!(
+                allowed,
+                "offline wire test attempted unexpected outbound request to {current}"
+            );
+            fetch_archive_hop_with_agent(&agent, current, limit)
+        })
+    }
+
+    #[test]
+    fn skills_download_config_disables_proxy_only_for_loopback_http() {
+        let default_http = skills_download_config("http");
+        assert!(default_http.proxy().is_none());
+        assert_eq!(default_http.max_redirects(), 0);
+        assert!(!default_http.max_redirects_will_error());
+
+        let dead_proxy = ureq::Proxy::new("http://127.0.0.1:1").expect("proxy");
+        for scheme in ["http", "HTTP"] {
+            let cfg = skills_download_config_from_builder(
+                scheme,
+                ureq::Agent::config_builder().proxy(Some(dead_proxy.clone())),
+            );
+            assert!(cfg.proxy().is_none(), "expected no proxy for {scheme}");
+            assert_eq!(cfg.max_redirects(), 0);
+            assert!(!cfg.max_redirects_will_error());
+        }
+
+        for scheme in ["https", "HTTPS"] {
+            let cfg = skills_download_config_from_builder(
+                scheme,
+                ureq::Agent::config_builder().proxy(Some(dead_proxy.clone())),
+            );
+            let proxy = cfg.proxy().expect("https download must keep default proxy");
+            assert_eq!(proxy.host(), "127.0.0.1");
+            assert_eq!(cfg.max_redirects(), 0);
+            assert!(!cfg.max_redirects_will_error());
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback archive server");
+        let addr = listener.local_addr().expect("archive addr");
+        let payload = b"direct-loopback-bytes";
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept loopback fetch");
+            read_http_request_head(&mut stream);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                payload.len()
+            );
+            stream.write_all(resp.as_bytes()).expect("write hdr");
+            stream.write_all(payload).expect("write body");
+            let _ = stream.flush();
+        });
+
+        let agent = skills_download_config_from_builder(
+            "http",
+            ureq::Agent::config_builder().proxy(Some(dead_proxy)),
+        )
+        .new_agent();
+        let start = Url::parse(&format!("http://{addr}/skills.tar.gz")).expect("start url");
+        let bytes = fetch_archive_bytes_with(&start, MAX_ARCHIVE_BYTES, |current, limit| {
+            assert_eq!(current, &start);
+            fetch_archive_hop_with_agent(&agent, current, limit)
+        })
+        .expect("loopback fetch must bypass proxy");
+        server.join().expect("archive server join");
+        assert_eq!(bytes, payload);
+    }
+
+    fn read_http_request_head(stream: &mut std::net::TcpStream) {
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 512];
+        while buf.len() < 4096 {
+            match stream.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    buf.extend_from_slice(&chunk[..n]);
+                    if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    fn spawn_single_redirect_server(
+        location: String,
+    ) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind redirect server");
+        let addr = listener.local_addr().expect("redirect addr");
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept redirect request");
+            read_http_request_head(&mut stream);
+            let resp = format!(
+                "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            stream.write_all(resp.as_bytes()).expect("write redirect");
+            let _ = stream.flush();
+        });
+        (addr, handle)
+    }
+
+    #[test]
+    fn refuses_http_redirects_to_non_loopback_and_prefix_lookalike_hosts() {
+        let start = Url::parse("http://127.0.0.1:8787/start.tar.gz").expect("start url");
+        for location in [
+            "http://127.evil.com/skills.tar.gz",
+            "http://127.0.0.1.nip.io/skills.tar.gz",
+            "http://localhost.evil.com/skills.tar.gz",
+            "http://example.com/skills.tar.gz",
+            "//127.evil.com/skills.tar.gz",
+            "HTTP://127.evil.com/skills.tar.gz",
+        ] {
+            let mut hops = 0usize;
+            let Err(err) = fetch_archive_bytes_with(&start, MAX_ARCHIVE_BYTES, |current, _| {
+                hops += 1;
+                assert_eq!(
+                    hops, 1,
+                    "must never follow rejected redirect target: {current}"
+                );
+                assert_eq!(current, &start);
+                Ok(ArchiveFetchHop::Redirect {
+                    status: 302,
+                    location: Some(location.to_string()),
+                })
+            }) else {
+                panic!("fetch_archive_bytes_with must refuse redirect to {location}");
+            };
+            assert_eq!(hops, 1);
+            assert_eq!(err.code, "bad_request");
+            assert_eq!(err.exit_code, EXIT_BAD_REQUEST);
+            assert!(err.detail.contains("redirect URL"));
+        }
+
+        let tmp = tempdir().expect("tempdir");
+        let target = tmp.path().join("installed");
+        for location in [
+            "http://127.evil.com/skills.tar.gz",
+            "http://127.0.0.1.nip.io/skills.tar.gz",
+        ] {
+            let mut hops = 0usize;
+            let Err(err) = install_skills_with(
+                &InstallSkillsOptions {
+                    lang: SkillLang::En,
+                    group: SkillGroupFilter::All,
+                    skills: Vec::new(),
+                    source: Some(start.as_str().to_string()),
+                    target: Some(target.clone()),
+                    agent: None,
+                    scope: None,
+                    dry_run: false,
+                },
+                tmp.path(),
+                tmp.path(),
+                |url, limit| {
+                    fetch_archive_bytes_with(url, limit, |current, _| {
+                        hops += 1;
+                        assert_eq!(
+                            hops, 1,
+                            "must never follow rejected redirect target: {current}"
+                        );
+                        assert_eq!(current, &start);
+                        Ok(ArchiveFetchHop::Redirect {
+                            status: 302,
+                            location: Some(location.to_string()),
+                        })
+                    })
+                },
+            ) else {
+                panic!("install_skills_with must refuse redirect to {location}");
+            };
+            assert_eq!(hops, 1);
+            assert_eq!(err.code, "bad_request");
+            assert_eq!(err.exit_code, EXIT_BAD_REQUEST);
+            assert!(err.detail.contains("redirect URL"));
+            assert!(!target.exists());
+        }
+    }
+
+    #[test]
+    fn refuses_http_redirects_on_loopback_wire_server_without_egress() {
+        for location in [
+            "http://127.evil.invalid/skills.tar.gz",
+            "http://127.0.0.1.nip.invalid/skills.tar.gz",
+            "http://localhost.evil.invalid/skills.tar.gz",
+            "http://example.invalid/skills.tar.gz",
+            "//127.evil.invalid/skills.tar.gz",
+        ] {
+            let (addr, server) = spawn_single_redirect_server(location.to_string());
+            let wire_start =
+                Url::parse(&format!("http://{addr}/start.tar.gz")).expect("wire start url");
+            let Err(err) = fetch_archive_loopback_only(&wire_start, MAX_ARCHIVE_BYTES, &[addr])
+            else {
+                panic!("fetch_archive_bytes must refuse redirect to {location}");
+            };
+            server.join().expect("redirect server join");
+            assert_eq!(err.code, "bad_request");
+            assert_eq!(err.exit_code, EXIT_BAD_REQUEST);
+            assert!(err.detail.contains("redirect URL"));
+        }
+
+        let tmp = tempdir().expect("tempdir");
+        let target = tmp.path().join("installed");
+        for location in [
+            "http://127.evil.invalid/skills.tar.gz",
+            "http://127.0.0.1.nip.invalid/skills.tar.gz",
+        ] {
+            let (addr, server) = spawn_single_redirect_server(location.to_string());
+            let Err(err) = install_skills_with(
+                &InstallSkillsOptions {
+                    lang: SkillLang::En,
+                    group: SkillGroupFilter::All,
+                    skills: Vec::new(),
+                    source: Some(format!("http://{addr}/latest.tar.gz")),
+                    target: Some(target.clone()),
+                    agent: None,
+                    scope: None,
+                    dry_run: false,
+                },
+                tmp.path(),
+                tmp.path(),
+                |url, limit| fetch_archive_loopback_only(url, limit, &[addr]),
+            ) else {
+                panic!("install_skills must refuse redirect to {location}");
+            };
+            server.join().expect("redirect server join");
+            assert_eq!(err.code, "bad_request");
+            assert_eq!(err.exit_code, EXIT_BAD_REQUEST);
+            assert!(err.detail.contains("redirect URL"));
+            assert!(!target.exists());
+        }
+    }
+
+    #[test]
+    fn follows_redirect_to_loopback_archive_and_installs_skill() {
+        let archive = build_tar_gz(|b| {
+            let body = b"---\nname: settings\ndescription: Control settings.\n---\n# Settings EN\n";
+            let mut hdr = Header::new_gnu();
+            hdr.set_size(body.len() as u64);
+            hdr.set_mode(0o644);
+            hdr.set_cksum();
+            b.append_data(
+                &mut hdr,
+                "skills-main/skills/apps/settings/SKILL.md",
+                &body[..],
+            )
+            .expect("append skill");
+        });
+
+        let archive_listener = TcpListener::bind("127.0.0.1:0").expect("bind archive server");
+        let archive_addr = archive_listener.local_addr().expect("archive addr");
+        let archive_server = thread::spawn(move || {
+            let (mut stream, _) = archive_listener.accept().expect("accept archive request");
+            read_http_request_head(&mut stream);
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                archive.len()
+            );
+            stream.write_all(header.as_bytes()).expect("write hdr");
+            stream.write_all(&archive).expect("write body");
+            let _ = stream.flush();
+        });
+
+        let (redirect_addr, redirect_server) =
+            spawn_single_redirect_server(format!("http://{archive_addr}/skills.tar.gz"));
+
+        let tmp = tempdir().expect("tempdir");
+        let target = tmp.path().join("installed");
+        let report = install_skills(
+            &InstallSkillsOptions {
+                lang: SkillLang::En,
+                group: SkillGroupFilter::All,
+                skills: Vec::new(),
+                source: Some(format!("http://{redirect_addr}/latest.tar.gz")),
+                target: Some(target.clone()),
+                agent: None,
+                scope: None,
+                dry_run: false,
+            },
+            tmp.path(),
+            tmp.path(),
+        )
+        .expect("loopback redirect install");
+        redirect_server.join().expect("redirect server join");
+        archive_server.join().expect("archive server join");
+
+        assert_eq!(report.count, 1);
+        assert_eq!(report.installed[0].name, "settings");
+        assert!(fs::read_to_string(target.join("settings/SKILL.md"))
+            .expect("read installed skill")
+            .contains("# Settings EN"));
     }
 }

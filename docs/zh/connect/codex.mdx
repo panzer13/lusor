@@ -1,0 +1,51 @@
+---
+title: "Codex"
+description: "通过 Lusor 的远程 MCP 服务器，将 Codex CLI 连接到你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone。"
+---
+
+要让 Codex 控制你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone，请运行 `codex mcp add lusor --url https://mcp.lusor.ai/mcp`。使用 Lusor OAuth 登录即可获得 20 个手机工具，磁盘上无需保存 API 密钥；或者传入 `--bearer-token-env-var LUSOR_API_KEY` 解锁全部 27 个工具。
+
+<Steps>
+  <Step title="添加服务器">
+    ```bash
+    codex mcp add lusor --url https://mcp.lusor.ai/mcp
+    ```
+
+    这会在 `~/.codex/config.toml` 中写入一个 `[mcp_servers.lusor]` 条目。Codex 检测到 Lusor 使用登录认证，会立即启动它。
+  </Step>
+  <Step title="登录">
+    在浏览器窗口中登录 Lusor 并选择你的工作区。如果跳过了这一步，请运行：
+
+    ```bash
+    codex mcp login lusor
+    ```
+  </Step>
+  <Step title="试一试">
+    启动 `codex` 并提问：*"列出我的 Lusor 手机。"*
+  </Step>
+</Steps>
+
+## 改用 API 密钥
+
+```bash
+export LUSOR_API_KEY="lusor_..."
+codex mcp add lusor --url https://mcp.lusor.ai/mcp --bearer-token-env-var LUSOR_API_KEY
+```
+
+关于 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。
+
+## 常见问题
+
+### 我应该用 OAuth 还是 `LUSOR_API_KEY` 连接 Codex？
+
+交互式手机控制请使用 OAuth。它会授予绑定到你所选工作区的 20 个工具，并让 API 密钥不落盘。当 Codex 需要全部 27 个工具时（包括购买、移除或擦除 Lusor Phone、安装目录应用，或调用 `/v1` API 路由），请传入 `--bearer-token-env-var LUSOR_API_KEY`。
+
+### Codex 能在没有 Lusor 账号的情况下控制本地 Android 手机或模拟器吗？
+
+远程 MCP 服务器需要 Lusor 账号，用于驱动已配对的 iPhone、已配对的 Android 手机或 Cloud Android Lusor Phone（每月 $40）。对于没有 Mac 或 Lusor 账号的本地 Android 运行，Codex 可以在 shell 中运行 `npx lusor-ai`，通过 Wi-Fi `adb connect`、无线调试、USB `adb` 或 Android 模拟器连接手机；本地 iPhone CLI 运行则需要装有 Xcode 的 Mac（`--wda-url`、USB `iproxy` 或 iOS 模拟器）。
+
+### 从 Codex 启动的手机会话会被录制吗？
+
+手机上的托管代理会话默认录制，而没有代理的会话在启用时录制（参见[录制与回放](/zh/agents/recordings-and-replay)）。本地 `npx lusor-ai` 运行仅在传入 `--record` 时录制。
+
+最后更新：2026-12-18

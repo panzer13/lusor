@@ -1,0 +1,33 @@
+---
+title: "API 参考"
+description: "所有 Lusor API 端点，附带交互式调试台。"
+---
+
+本参考文档由 Lusor OpenAPI 规范生成，按任务划分为 9 个部分，从同步的 [Web Search & Lookups](/zh/core/web-api)（`/v1/web/*`、`client.web.*`，0 手机分钟）到真机操作、智能体、会话、手机、网络、号码、数据集以及工作区计费。你可以下载规范文件 [openapi.yaml](/api-reference/openapi.yaml)。
+
+## 基础 URL
+
+```
+https://api.lusor.ai
+```
+
+## 身份验证
+
+在 `X-Api-Key` 请求头中发送你的 API 密钥，或使用 `Authorization: Bearer lusor_...`。详见[身份验证](/zh/authentication)。
+
+要在调试台中试用某个端点，请将你的密钥粘贴到其授权字段中。调试台发出的请求会作用于你的真实工作区和手机。Lusor Phone 上的 Interact 任务会消耗 Lusor Phone 分钟数。
+
+## 错误
+
+错误以 JSON 返回：
+
+```json
+{ "error": "not_found", "message": "Agent '…' not found" }
+```
+
+验证失败的请求会返回 `400`，具体格式取决于端点，共有两种：
+
+- `{ "error": "validation_error", "details": { … } }`，包含逐字段的详细信息。
+- `{ "error": "bad_request", "message": "…" }`，包含一条消息。例如智能体端点使用这种格式：`prompt` 为空的轮次会返回该格式。
+
+两种格式都要处理：先根据 `error` 分支，再读取 `details` 或 `message`。位于其他工作区的资源会返回与不存在资源相同的 `404`。

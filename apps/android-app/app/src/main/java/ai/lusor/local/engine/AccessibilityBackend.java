@@ -85,22 +85,40 @@ public final class AccessibilityBackend {
     }
 
     public int tap(float x, float y, Double count, Double intervalMs, Double holdMs) {
-        return tap(x, y, count, intervalMs, holdMs, null);
+        return tap(x, y, count, intervalMs, holdMs, false, null);
     }
 
     public int tap(
             float x, float y, Double count, Double intervalMs, Double holdMs,
             EngineController.MutationAdmission admission) {
+        return tap(x, y, count, intervalMs, holdMs, false, admission);
+    }
+
+    public int tap(
+            float x, float y, Double count, Double intervalMs, Double holdMs,
+            boolean humanize, EngineController.MutationAdmission admission) {
+        if (humanize) {
+            throw new UnsupportedOperationException("humanize requires Full Access (DEX) mode");
+        }
         return requireService().gestures().tap(x, y, count, intervalMs, holdMs, admission);
     }
 
     public long swipe(float x1, float y1, float x2, float y2, long durationMs) {
-        return swipe(x1, y1, x2, y2, durationMs, null);
+        return swipe(x1, y1, x2, y2, durationMs, false, null);
     }
 
     public long swipe(
             float x1, float y1, float x2, float y2, long durationMs,
             EngineController.MutationAdmission admission) {
+        return swipe(x1, y1, x2, y2, durationMs, false, admission);
+    }
+
+    public long swipe(
+            float x1, float y1, float x2, float y2, long durationMs,
+            boolean humanize, EngineController.MutationAdmission admission) {
+        if (humanize) {
+            throw new UnsupportedOperationException("humanize requires Full Access (DEX) mode");
+        }
         return requireService().gestures().swipe(x1, y1, x2, y2, durationMs, admission);
     }
 
@@ -150,12 +168,21 @@ public final class AccessibilityBackend {
     }
 
     public int type(String text, boolean clear, boolean secret) {
-        return type(text, clear, secret, null);
+        return type(text, clear, secret, false, null);
     }
 
     public int type(
             String text, boolean clear, boolean secret,
             EngineController.MutationAdmission admission) {
+        return type(text, clear, secret, false, admission);
+    }
+
+    public int type(
+            String text, boolean clear, boolean secret, boolean humanize,
+            EngineController.MutationAdmission admission) {
+        if (humanize) {
+            throw new UnsupportedOperationException("humanize requires Full Access (DEX) mode");
+        }
         return requireService().gestures().type(text, clear, secret, admission);
     }
 

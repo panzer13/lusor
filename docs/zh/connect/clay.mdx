@@ -1,0 +1,160 @@
+---
+title: "Clay"
+description: "在 Clay 的 HTTP API 数据增强列中调用 Lusor 的 /v1/scrape 和 /v1/search，使用已保存的请求头凭据并轮询任务 ID。"
+---
+
+使用 Clay 内置的 **HTTP API** 数据增强列，为 Clay 表格补充真实的移动应用数据。由于 `POST /v1/scrape` 和 `POST /v1/search` 运行的是异步手机任务，每个 Clay 表格需要使用两个 HTTP API 列：一个 `POST` 列用于启动任务并保存其 `id`，另一个 `GET` 列根据该 `id` 读取对应的状态路由。
+
+## 前提条件
+
+- **Clay 工作区**，且可访问 **HTTP API** 数据增强列。
+- **Lusor 工作区 API 密钥。** 在 [Lusor 应用](https://app.lusor.ai) 的 **Settings** 下进入 **API Keys** 创建密钥。密钥以 `lusor_` 开头，且只显示一次。参见 [身份验证](/zh/authentication)。
+- **已连接的手机。** 在 **Phones** 下配对您自己的 iPhone 或 Android 手机，或添加托管的 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud)（Cloud Android 或 Cloud iPhone）。单手机工作区在省略 `device` 时会使用其唯一的手机。如果工作区有多部手机，请从 `GET /v1/devices` 读取手机 id，并在每个 `POST` 请求体中包含 `"device"`。
+- **托管视频可用性（适用于 `/v1/search` 和 `video` 抓取）。** `POST /v1/scrape`（`markdown`、`json` 和 `screenshot`）已全面可用。`POST /v1/search`（在 `tiktok`、`instagram` 或 `youtube` 上搜索短视频）以及托管的 `video` 抓取仅在已启用的工作区可用（其他工作区会收到 `400 unsupported_format`）。`/v1/search` 是移动视频搜索，不是开放式的人物或网页搜索。
+
+## 1. 在 HTTP API (Headers) 账户中保存 API 密钥
+
+将 Lusor API 密钥一次性保存在 Clay 加密的工作区请求头账户中，而不是粘贴到表格单元格或列的手动 **Headers** 输入框中。放在手动 **Headers** 字段中的凭据会以明文形式对所有能查看该列的人可见，而放在表格行中的密钥则可能在导出和公式中泄露。
+
+1. 打开 Clay 表格，点击 **Add enrichment**，然后选择 **HTTP API**。
+2. 切换到 **Configure** 选项卡。
+3. 打开 **Select header account** 下拉菜单，点击 **+ Add account**。
+4. 在 **API Request Headers** 下添加一对键值：
+   - **Key**：`X-Api-Key`
+   - **Value**：您的 `lusor_...` 工作区 API 密钥
+5. 为账户命名（例如 `Lusor API Key`），然后点击 **Save**。
+6. 在每个 Lusor `POST` 和 `GET` 列的 **Select header account** 中选择 `Lusor API Key`。之后可在 **Settings** 下的 **Connections** 中轮换或管理该账户。
+
+## 2. 配置列之前关闭 Auto-run
+
+被接受的 `POST /v1/scrape` 和 `POST /v1/search` 启动请求会执行真实的手机操作，并在任务运行时扣除 Lusor 积分或 Lusor Phone 分钟数。构建表格时请避免意外产生全表范围的费用：
+
+1. 在表格工具栏中关闭 **Auto-run**（关闭时显示为 **Manual**），或在每个数据增强列的 **Run settings** 下关闭。
+2. 在 **Run settings** 下点击 **Add run condition**，设置 **Only run if** 公式，使 `POST` 列仅在所需输入列非空时运行，`GET` 列仅在已保存的任务 ID 列非空时运行。
+3. 在接入动态列或运行更多行之前，先用字面量示例对 **1 行** 点击 **Test**。
+4. 让批处理大小与您的手机数量相匹配。每部手机一次只运行一个任务，并会为每部手机排队额外的 `scrape` 和 `search` 任务，最长 15 分钟（`processing`），超时后排队任务会以 `queue_expired` 过期且不扣费。已暂停的手机不会排队，并返回 `409 device_paused`。
+
+## 3. 第 1 列：启动任务（`POST`）
+
+添加一个 **HTTP API** 数据增强列，切换到 **Configure**，选择已保存的 `Lusor API Key` 请求头账户，并开启 **Remove empty fields from request**，使空的可选字段（例如可选的 `device` 或 `limit`）被省略，而不是作为空字符串或 `null` 发送。用 **Only run if** 控制必需输入（抓取用 `url`；搜索用 `query` 和 `app`）。
+
+**如何插入动态 Clay 单元格：** 不要在 JSON **Body** 中粘贴字面量 `/Column Name` 文本。先粘贴一个有效的字面量 JSON 请求体，然后高亮某个字面量值，在 Clay 编辑器中输入 `/`，再从 Clay 的下拉选择器中选择该列。字符串列标签两侧保留双引号，数字列标签不加引号。
+
+### 模式 A：抓取应用界面（`POST /v1/scrape`）
+
+- **Method**：`POST`
+- **Endpoint**：`https://api.lusor.ai/v1/scrape`
+- **必需字段**：`url`（`app://` 地址，或 Android 上的 `https://` 网页 URL）。可选字段包括 `formats`（默认为 `["markdown"]`）、`maxScreens`（`1` 到 `50`，默认 `10`）、`freshLaunch`、`read`（默认 `"hybrid"` 或 `"screen"`；`"tree"` 会返回 `400 bad_request`）以及 `device`（仅当工作区有多部手机时必需）。
+- **字面量测试请求体（英文 iPhone 示例）：** `app://settings/general/about` 会在英文 iPhone 上打开 Settings。字面量 `app://` 路径与该手机平台和语言下可见的界面标题相匹配，因此在 Android 或其他语言环境下，请替换为您手机上可见的路径（例如 Android Settings 显示 "About phone" 时使用 `app://settings/about-phone`）。测试 1 行后，通过 Clay 的 `/` 列选择器替换 `url` 字符串：
+
+```json
+{
+  "url": "app://settings/general/about",
+  "formats": ["markdown"]
+}
+```
+
+要直接从界面提取经过页面校验的字段，请在 `formats` 中包含一个 `json` 格式 schema（参见 [将字段提取为 JSON](/zh/core/scrape/json)）。如上所述，`app://settings/general/about` 是英文 iPhone 的路径，因此在 Android 或其他语言环境下请替换为您手机上可见的路径：
+
+```json
+{
+  "url": "app://settings/general/about",
+  "formats": [
+    "markdown",
+    {
+      "type": "json",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "price": { "type": "string" }
+        }
+      }
+    }
+  ]
+}
+```
+
+当工作区有多部手机时，使用 Clay 的 `/` 选择器在 `Phone ID` 列上添加 `"device"`。可选：`Idempotency-Key` 请求头（最多 256 个字符）有助于在保留窗口内对意外的重复 `POST` 重试去重，但并非永久有效。切勿依赖 `Idempotency-Key` 在轮询期间重新运行 `POST` 列。
+
+被接受的 `POST /v1/scrape` 会返回 HTTP `202` 和任务 `id`（录制且可用时还会返回 `liveViewUrl`；像 `POST /v1/map` 这样的同步路由返回 HTTP `200`，被拒绝的启动请求返回 `4xx`）：
+
+```json
+{
+  "id": "3f6c1e0a-...",
+  "liveViewUrl": "https://..."
+}
+```
+
+将响应中的 `id` 映射到一个专用表格列（例如 `Scrape Task ID`）。
+
+### 模式 B：搜索移动视频（`POST /v1/search`，已启用的工作区）
+
+仅在已启用托管视频搜索的工作区上使用 `/v1/search`，在 `tiktok`、`instagram` 或 `youtube` 中搜索与关键词查询匹配的短视频。
+
+- **Method**：`POST`
+- **Endpoint**：`https://api.lusor.ai/v1/search`
+- **必需字段**：`query`（`1` 到 `200` 个字符）和 `app`（`tiktok`、`instagram`、`youtube` 或其包名/bundle id）。可选字段包括 `format`（默认为 `"video"`）、`limit`（整数 `>= 1`，默认 `10`；测试时从 `1` 开始）、`maxSecondsPerVideo`、`captureCaptions`、`freshLaunch`、`read` 以及 `device`（仅当工作区有多部手机时必需）。
+- **字面量测试请求体**（使用 `"limit": 1` 进行低成本的首次单行测试；使用 Clay 的 `/` 列选择器替换值，字符串标签加引号，数字 `limit` 标签不加引号）：
+
+```json
+{
+  "query": "coffee grinder",
+  "app": "tiktok",
+  "format": "video",
+  "limit": 1
+}
+```
+
+被接受的 `POST /v1/search` 会返回 HTTP `202` 和 `{ "id": "..." }`（以及可选的 `liveViewUrl`）。将 `id` 映射到一个专用列（例如 `Search Task ID`）。
+
+## 4. 第 2 列：按任务 ID 查询结果（`GET`）
+
+使用同一个已保存的 `Lusor API Key` 请求头账户添加第二个 **HTTP API** 数据增强列：
+
+- **Method**：`GET`
+- **Endpoint**：
+  - 对于抓取任务：输入 `https://api.lusor.ai/v1/scrape/`，然后在 Endpoint 编辑器中输入 `/`，从 Clay 的选择器中选择您的 `Scrape Task ID` 列。
+  - 对于搜索任务：输入 `https://api.lusor.ai/v1/search/`，然后在 Endpoint 编辑器中输入 `/`，从 Clay 的选择器中选择您的 `Search Task ID` 列。
+- **Run settings，Only run if**：要求已保存的任务 ID 列非空。
+
+### 处理 `processing`、`completed` 和 `failed`
+
+始终将 `status` 和 `error` 与结果列一起映射到可见列中：
+
+| `status` | 含义 | 在 Clay 中的操作 |
+| --- | --- | --- |
+| `processing` | 任务正在为其手机排队、运行或写入结果。 | 等待几秒钟，仅对 `status` 为 `processing` 的行重新运行 **此 GET 列**。切勿重新运行 `POST` 列，它会启动新任务并可能再次扣费。 |
+| `completed` | 在首次读取到 `completed` 时结果已就绪。 | 将字段映射到列：`/v1/scrape/{id}` 的 `markdown`、`json.<field>`、`screenshot`、`metadata.url`、`metadata.unverified`（仅当某个 `json` 字段未确认时存在）和 `metadata.creditsUsed`；或 `/v1/search/{id}` 的 `videos[0].handle`（在 TikTok 等仅显示显示名称的信息流中可能为 `null`）、`videos[0].displayName`、`videos[0].caption`、`videos[0].likes`、`videos[0].comments`、`videos[0].transcript`、`recordingUrl`（使用相同的 `X-Api-Key` 获取）和 `warning`。 |
+| `failed` 或 `cancelled` | 任务未完成即结束。 | 检查 `error`（`error.split(":")[0]` 是错误代码，例如 `app_not_installed`、`step_failed`、`queue_expired` 或 `unsupported_format`）以及可选的 `metadata.creditsUsed`。在手动重新运行 `POST` 之前先修正输入。 |
+
+如果 `GET /v1/scrape/{id}` 或 `GET /v1/search/{id}` 返回 HTTP `503` 和 `result_unavailable`，说明运行已结束但没有当前存储的结果。请重新检查会话，或有意识地启动一次新的运行，而不是在整个表格中重新运行 `POST`。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| Clay 中出现 `400 Body parse error` | 粘贴了字面量 `/Column` 文本而不是选择器标签、字符串标签未加引号、缺少逗号或存在隐藏字符 | 从有效的 JSON 开始，在 Clay 编辑器中输入 `/` 插入列标签，字符串标签加引号，数字标签不加引号，并启用 **Remove empty fields from request**。 |
+| `401 unauthenticated` 或 `invalid_api_key` | 未选择请求头账户或密钥无效 | 在 `POST` 和 `GET` 列上都选择已保存的 `HTTP API (Headers)` 账户（`X-Api-Key`）。 |
+| `400 device_required`、`no_device` 或 `unknown_device` | 工作区有多部手机但未提供 `device`、没有手机，或收到了无效的手机 id | 从 `GET /v1/devices` 读取目标手机 id，并通过 Clay 的 `/` 选择器在 `Phone ID` 列上添加 `"device"`。 |
+| `409 device_paused` | 目标手机已暂停且不会排队任务 | 在运行行之前，在 Lusor 应用中或通过 `PATCH /v1/devices/{deviceId}` 发送 `{"paused": false}` 恢复手机。 |
+| `/v1/search` 上出现 `400 unsupported_format` | 此工作区未启用托管视频搜索，或 `format` 不是 `video` | 确认工作区已启用托管视频搜索，并发送 `"format": "video"`，同时将 `app` 设为 `tiktok`、`instagram` 或 `youtube`。 |
+| 重复运行或额外费用 | 编辑时触发了 Auto-run，或在轮询期间重新运行了 `POST` 列 | 构建时保持 **Auto-run** 关闭，添加 **Only run if** 条件，先在 1 行上测试，并在 `status` 为 `processing` 时仅重试 `GET` 状态列。 |
+| `queue_expired` | 一部手机上同时运行了过多行，等待超过 15 分钟 | 减少每部手机的批处理大小，或将行分散到多部已连接的手机上。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="身份验证" icon="key" href="/zh/authentication">
+    创建工作区 API 密钥并管理请求头身份验证。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    /v1/scrape 的完整选项、app:// 地址和状态码。
+  </Card>
+  <Card title="视频抓取" icon="film" href="/zh/core/video-scraping">
+    托管视频搜索的详细信息，以及本地与云端视频能力的对比。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    查看支出控制、Vault 边界和手机安全限制。
+  </Card>
+</CardGroup>

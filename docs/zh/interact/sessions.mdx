@@ -1,0 +1,94 @@
+---
+title: "轮次与会话"
+description: "逐轮继续 Scrape、Agent 或 Interact 任务，停止轮次，并安全地重试轮次。"
+---
+
+一个 interact 任务就是一部手机上的一次会话。第一轮通过地址或 [Scrape](/zh/core/scrape) 或 [Agent](/zh/core/agent) 任务的 id 启动它。之后的每一轮都在上一轮留下的屏幕上继续该会话，并返回相同的任务 id。
+
+## 继续之前的任务
+
+传入 Scrape 或 Agent 任务返回的 id，该轮次会在该任务结束时的屏幕上继续操作：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "code": "return await phone.text({ text: \"Model Name\" });" }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const about = await lusor.scrape("app://settings/general/about");
+const turn = await lusor.interact(about.metadata.scrapeId, {
+  code: 'return await phone.text({ text: "Model Name" });',
+});
+console.log(turn.output);
+```
+
+</CodeGroup>
+
+不接受 crawl id。`POST /v1/interact/{id}` 对它返回 `404 not_found`。
+
+## 读取轮次
+
+`GET /v1/interact/{id}` 读取任务的最新轮次。只要其 `status` 为 `processing`，就继续读取。状态列表见 [状态](/zh/interact#状态)。
+
+在 SDK 中，`interact()` 发送一个轮次并等待其完成。`startInteract(target, request)` 发送轮次但不等待，`getInteractStatus(id)` 读取它。
+
+## 停止轮次
+
+`POST /v1/interact/{id}/stop` 停止任务手机上正在运行的轮次：
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST "https://api.lusor.ai/v1/interact/$TASK_ID/stop" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```ts TypeScript
+const stopped = await lusor.stopInteraction(turn.id);
+console.log(stopped.status, stopped.sessionDurationMs);
+```
+
+</CodeGroup>
+
+```json
+{
+  "success": true,
+  "id": "8b2d4f71-…",
+  "status": "stopping",
+  "sessionDurationMs": 41250,
+  "creditsBilled": 8
+}
+```
+
+`200` 表示已确认停止。`status` 说明实际结果：
+
+| `status` | 含义 |
+| --- | --- |
+| `stopping` | 已请求取消。在发送下一轮之前，继续读取该轮次直到它结束。 |
+| `cancelled` | 正在等待回复的轮次现已结束。 |
+| `noop` | 停止操作没有找到可取消的运行。仍在等待手机的 scrape 或 agent 任务也会返回 `noop`，并且仍可启动。每次停止作用于任务的最新运行，因此后续的停止可以取消你在第一次停止之后发送的轮次。 |
+
+`sessionDurationMs` 是被停止的运行占用手机以来的时间；如果它从未占用手机，或停止返回 `noop`，则为 `0`。被停止结束的轮次会在其运行收尾时计费，因此请再次读取该轮次以获取最终的 `creditsUsed`。
+
+## 轮次之间的手机
+
+调用之间不会占用手机。每一轮都会重新占用手机，中间不收取手机时长费用。只要任务留下的屏幕仍然存在，同一 id 上的后续轮次仍然有效：期间同一手机上的另一个任务可能会改变屏幕。同一任务 id 上，之前轮次的快照 `seq` 和元素 `ref` 值会延续；如果后续轮次以某个 `ref` 为目标之前屏幕已发生变化，Lusor 不会点击或输入任何内容，并以 `stale_ref` 失败（在 `code` 中为 `StaleRefError`），并在可用时附带最新屏幕。
+
+- 通过任务 id 发送的轮次，如果手机正在运行另一个任务，会返回 `429` `device_busy`。等手机空闲后重试。通过地址启动则会像 scrape 一样为手机排队。
+- 在任务自身的运行或更早的轮次仍在进行时发送的轮次，会返回 `409` `task_running`。等待其结束。如果你已请求停止，继续读取该轮次直到它结束。
+
+## 安全重试
+
+每个新轮次都使用新的 `Idempotency-Key`。如果你无法确定某个轮次是否已被接受，请使用相同的 key 重试。请求会再次被检查（请求体、额度、计费），如果它在第一次结果仍被保留期间到达手机，则会返回该结果，而不是启动第二个轮次。遇到 `409` `task_running` 或 `429` `device_busy` 后，等待任务或手机空闲，然后使用新的 key 发送该轮次。
+
+## 录制与实时视图
+
+通过地址启动（类似 scrape）或通过 `direct` 轮次启动时会进行录制，并在其运行期间返回 `liveViewUrl`。对于由 `POST /v1/interact` 启动的任务，之后的每一轮都会添加到该录制中。录制器在轮次完成时暂停，并在下一轮恢复。失败或被停止的轮次会结束录制，`POST /v1/interact/{id}/stop` 在任务空闲后也会结束录制。否则，录制会在最后一轮之后 15 到 25 分钟结束，此后发送的轮次不会被录制。`agent` 或 `scrape` 任务上的轮次不会被录制。`recordingUrl` 是启动该轮次的任务的录制，通过 id 发送的轮次没有实时视图链接。

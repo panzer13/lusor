@@ -1,0 +1,146 @@
+---
+title: "连接 AI 应用"
+description: "通过 Lusor MCP 服务器，将你的手机接入 Claude、ChatGPT、Cursor、Codex、Grok、Perplexity 及其他 AI 应用。"
+---
+
+要将 Claude、ChatGPT、Cursor、Codex 或其他 MCP 客户端连接到你的真实 iPhone、Android 手机或 Cloud Android 手机，请添加 Lusor 的远程 [MCP](https://modelcontextprotocol.io) 服务器 `https://mcp.lusor.ai/mcp`，并使用你的 Lusor 账号登录。OAuth 登录可授予 20 个手机与应用数据工具，且不会暴露 API 密钥；而工作区 API 密钥（`LUSOR_API_KEY`）可授予 27 个工具，包括 Cloud Android 生命周期管理和直接调用 `/v1` API。
+
+```
+https://mcp.lusor.ai/mcp
+```
+
+你无需等待应用目录上架。目前，通过 URL 添加 Lusor 在下方所有交互式应用中均可使用。正在评估移动端 MCP 方案？请参阅 [2026 年最佳移动自动化 MCP 服务器](/zh/connect/compare-mobile-mcp)，了解与 Callstack `agent-device`、Mobile Next `mobile-mcp`、Mobilerun 和 Appium MCP 服务器的对比。
+
+### 使用 `phone-cli` 的本地 stdio MCP（无需账号或 LLM 密钥）
+
+更倾向于使用本地终端和 stdio MCP 控制，且不需要 Lusor 账号和模型 API 密钥？安装 `phone-cli`（`npm install -g phone-cli`），即可使用扁平命令和 `phone mcp`，支持真实 iOS 27+ iPhone（无需 Xcode）和 Android 手机，并可通过可选的 `--cloud` 标志使用 Lusor Cloud Phones。
+
+<Card title="phone-cli（本地 CLI 和 stdio MCP）" icon="terminal" href="/zh/core/phone-cli" arrow>
+  使用 npm install -g phone-cli 安装，运行 phone mcp 以用于 Claude Code、Codex、Cursor、OpenClaw、Hermes 或 Pi，并传入 --cloud 以使用 Lusor Cloud Phones。
+</Card>
+
+### AI 应用与编码代理
+
+<CardGroup cols={2}>
+  <Card title="Claude" href="/zh/connect/claude">Free、Pro、Max、Team、Enterprise 以及 Claude Code</Card>
+  <Card title="ChatGPT" href="/zh/connect/chatgpt">从应用目录或自定义 MCP 添加</Card>
+  <Card title="Grok" href="/zh/connect/grok">所有套餐（包括 Free）以及 Grok Build</Card>
+  <Card title="Perplexity" href="/zh/connect/perplexity">Pro、Max 和 Enterprise</Card>
+  <Card title="Manus" href="/zh/connect/manus">通过 Streamable HTTP 使用自定义 MCP（OAuth 或 API 密钥）</Card>
+  <Card title="Lindy" href="/zh/connect/lindy">通过 Integrations 使用托管的 Streamable HTTP MCP，支持 Guardrails 和 Actions</Card>
+  <Card title="Relevance AI" href="/zh/connect/relevance-ai">Agent Tools 添加 MCP 自定义连接或自定义 API Tool 步骤</Card>
+  <Card title="Cursor" href="/zh/connect/cursor">Cursor 编辑器和代理</Card>
+  <Card title="Windsurf" href="/zh/connect/windsurf">通过 mcp_config.json 使用 Windsurf Cascade</Card>
+  <Card title="Kiro" href="/zh/connect/kiro">Kiro IDE 和 Kiro CLI</Card>
+  <Card title="Cline" href="/zh/connect/cline">VS Code、JetBrains 和 Cline CLI</Card>
+  <Card title="Roo Code" href="/zh/connect/roo-code">通过 mcp_settings.json 或 .roo/mcp.json 手动配置 Streamable HTTP，适用于现有兼容安装（上游仓库已归档；Marketplace 已移除）</Card>
+  <Card title="Zed" href="/zh/connect/zed">在 settings.json 中配置远程 context_servers 并使用 OAuth</Card>
+  <Card title="Continue" href="/zh/connect/continue">通过 .continue/mcpServers/lusor.yaml 在 VS Code 和 JetBrains 中使用 Agent 模式</Card>
+  <Card title="Amp" href="/zh/connect/amp">本地 amp.mcpServers、amp mcp add 以及远程 orbs</Card>
+  <Card title="VS Code Copilot" href="/zh/connect/vscode-copilot">在 .vscode/mcp.json 或用户 mcp.json 中配置 VS Code 服务器</Card>
+  <Card title="Goose" href="/zh/connect/goose">通过 goose configure 和 config.yaml 直接使用 Streamable HTTP（另支持 CLI 导入 server.json 以使用外部 ai.lusor/lusor）</Card>
+  <Card title="OpenHands" href="/zh/connect/openhands">OpenHands CLI（~/.openhands/mcp.json）和 Agent Canvas SHTTP</Card>
+  <Card title="Codex" href="/zh/connect/codex">Codex CLI</Card>
+  <Card title="Gemini CLI" href="/zh/connect/gemini-cli">通过 httpUrl 使用远程 Streamable HTTP</Card>
+  <Card title="GitHub Copilot CLI" href="/zh/connect/copilot-cli">通过 ~/.copilot/mcp-config.json 使用远程 HTTP</Card>
+  <Card title="OpenClaw" href="/zh/connect/openclaw">Gateway MCP、ClawHub 或 skill.md</Card>
+  <Card title="Pi" href="/zh/connect/pi">Pi 编码代理包或 MCP</Card>
+  <Card title="Hermes" href="/zh/connect/hermes">Hermes Agent，任意安装方式</Card>
+  <Card title="OpenCode" href="/zh/connect/opencode">OpenCode 代理</Card>
+  <Card title="Factory Droid" href="/zh/connect/droid">Droid，作为插件或 MCP 服务器</Card>
+</CardGroup>
+
+### 工作流、框架与 SDK
+
+<CardGroup cols={2}>
+  <Card title="Gumloop" href="/zh/connect/gumloop">为 Gumloop 代理和工作流配置自定义 MCP 服务器</Card>
+  <Card title="n8n" href="/zh/connect/n8n">n8n-nodes-lusor 社区节点（Lusor Trigger webhooks 和 actions）、HTTP Request 轮询，以及通过 Streamable HTTP 使用 MCP Client</Card>
+  <Card title="Clay" href="/zh/connect/clay">使用已保存的请求头凭据和任务 ID 查询的 HTTP API 数据丰富列</Card>
+  <Card title="Make" href="/zh/connect/make">内置 MCP Client、签名出站 webhooks（callbackUrl 或 /v1/webhooks），或使用 HTTP > Make a request 配合 Sleep 和 GET 轮询</Card>
+  <Card title="Zapier" href="/zh/connect/zapier">原生 Lusor Zapier 应用（Private Beta）、签名出站 webhooks（callbackUrl 或 /v1/webhooks）、API/Webhooks + Delay For、扩展运行时 Code 步骤，或 MCP Client（Beta）</Card>
+  <Card title="Activepieces" href="/zh/connect/activepieces">内置 HTTP、Delay、Code 和 MCP Client 组件，适用于 Cloud 和自托管流程</Card>
+  <Card title="Pipedream" href="/zh/connect/pipedream">Pipedream Workflows 已弃用（2026 年 12 月 4 日下线）；迁移指南：n8n、Make、Activepieces 或 @lusor/sdk</Card>
+  <Card title="Langflow" href="/zh/connect/langflow">内置 MCP Tools（HTTP/SSE），配合 Global Variables 和 API Request 组件</Card>
+  <Card title="Flowise" href="/zh/connect/flowise">内置 Custom MCP（Streamable HTTP），配合 Flowise Variables、Agentflow V2 HTTP 和 Custom Tools</Card>
+  <Card title="Dify" href="/zh/connect/dify">内置 HTTP MCP 服务器配置，以及配合 Secret 变量的 HTTP Request 节点</Card>
+  <Card title="CrewAI" href="/zh/connect/crewai">Streamable HTTP MCPServerHTTP 配合工具过滤，或自定义 httpx BaseTool</Card>
+  <Card title="OpenAI Agents SDK" href="/zh/connect/openai-agents-sdk">MCPServerStreamableHttp 客户端，或带类型的 @lusor/sdk Zod 函数工具</Card>
+  <Card title="Claude Agent SDK" href="/zh/connect/claude-agent-sdk">在 query() 中使用远程 HTTP MCP 配合 allowedTools，或使用 createSdkMcpServer</Card>
+  <Card title="Mastra" href="/zh/connect/mastra">通过 HTTP 使用 @mastra/mcp MCPClient，或使用 @mastra/core createTool 包装器</Card>
+  <Card title="LangChain" href="/zh/connect/langchain">适用于 LangChain 和 LangGraph 的 TypeScript 与 Python MCPAdapter</Card>
+  <Card title="LangGraph" href="/zh/connect/langgraph">显式 StateGraph、ToolNode 和 MultiServerMCPClient，或 @tool REST 节点</Card>
+  <Card title="PydanticAI" href="/zh/connect/pydantic-ai">Streamable HTTP MCPToolset（v2）或 MCPServerStreamableHTTP（v1），以及带类型的 httpx 工具</Card>
+  <Card title="Google ADK" href="/zh/connect/google-adk">McpToolset 配合 StreamableHTTPConnectionParams，或返回 dict 的 Python 工具</Card>
+  <Card title="LlamaIndex" href="/zh/connect/llamaindex">用于 FunctionAgent 的 BasicMCPClient 和 McpToolSpec，或自定义 BaseToolSpec</Card>
+  <Card title="Agno" href="/zh/connect/agno">Streamable HTTP MCPTools 配合 include_tools，或自定义 agno.tools.Toolkit</Card>
+  <Card title="AWS Strands" href="/zh/connect/aws-strands">Strands MCPClient 配合 streamablehttp_client 和 tool_filters，或 @tool 包装器</Card>
+  <Card title="Microsoft Agent Framework" href="/zh/connect/microsoft-agent-framework">MCPStreamableHTTPTool 配合 approval_mode，并兼容 AutoGen McpWorkbench</Card>
+  <Card title="Vercel AI SDK" href="/zh/connect/vercel-ai-sdk">@ai-sdk/mcp 客户端，或带类型的 @lusor/sdk 工具</Card>
+  <Card title="Firecrawl + Lusor" href="/zh/connect/firecrawl">开放网页抓取与已登录的移动应用相结合</Card>
+</CardGroup>
+
+## 应用可获得的能力
+
+每个工具名称都以 `lusor_` 开头。使用 Lusor 登录后，应用可获得以下 20 个工具，用于手机控制、屏幕读取、代理任务，以及你自己的 iPhone 或 Android：
+
+| 工具 | 功能 |
+| --- | --- |
+| `lusor_scrape` | 以 Markdown、JSON 字段或截图形式读取应用的一个页面。参见 [Scrape](/zh/core/scrape)。 |
+| `lusor_search` | 在手机上搜索 TikTok、Instagram 或 YouTube 中与查询匹配的视频，然后读取每个视频的创作者显示名称或用户名、标题、点赞数和评论。 |
+| `lusor_map` | 以 `app://` 地址列出应用的已知页面。它会立即返回，且从不打开应用。参见 [Map](/zh/core/map)。 |
+| `lusor_crawl`, `lusor_check_crawl_status` | 读取一个页面及其行和标签页打开的页面，同时将发现的路径记录到工作区地图中以供 `lusor_map` 使用，然后分批读取抓取状态和页面。参见 [Crawl](/zh/core/crawl)。 |
+| `lusor_interact`, `lusor_interact_stop` | 打开一个地址并在其屏幕上运行提示词或脚本，或在手机显示的屏幕上执行精确的手机操作。发送下一轮，或停止任务。参见 [Interact](/zh/interact)。 |
+| `lusor_agent`, `lusor_agent_status` | 在手机上以提示词启动 AI 代理、跟踪它、读取结果，或列出之前的任务。要在手机上从 App Store 或 Google Play 安装免费应用，请在任务中提出请求。 |
+| `lusor_agent_reply`, `lusor_stop` | 回答代理的问题，或停止任意任务。 |
+| `lusor_list_phones`, `lusor_get_phone` | 查看你的手机、每台手机是否在线，以及是否忙碌。 |
+| `lusor_connect_phone` | 显示连接你自己的 iPhone 或 Android 的步骤，并在连接成功时报告。 |
+| `lusor_check_connection` | 检查手机是否在线、忙碌、已暂停，或需要在手机上执行设置步骤。只读；不会启动任何操作。 |
+| `lusor_screenshot`, `lusor_screen_state` | 查看屏幕及其元素。 |
+| `lusor_phone_action` | 点击、输入、滑动、按下按钮或打开应用。 |
+| `lusor_extra_credits` | 查看你的套餐和剩余额度、列出可选的免费社交奖励任务、仅在你确认后领取即时额度、启动可选的手机验证，以及查看付费套餐或额度包链接。 |
+| `lusor_report_issue` | 在 [lusor-ai/lusor](https://github.com/lusor-ai/lusor) 中以公开 issue 报告 bug 或建议功能，或以私密支持工单报告账号问题。邮箱、电话号码和验证码会被移除，且在任何内容发送前你都能看到确切文本。 |
+
+使用 Lusor 登录时，这就是全部工具集。使用 API 密钥的连接可获得 27 个工具：上述 20 个加上另外 7 个。
+
+| 工具 | 功能 |
+| --- | --- |
+| `lusor_add_phone`, `lusor_remove_phone` | 购买或移除 Lusor Phone。首次调用返回报价且不做任何更改；在你同意后，第二次调用才会执行。 |
+| `lusor_wipe_phone` | 重置 Lusor Phone。需要按你输入的内容提供手机名称。 |
+| `lusor_install_app`, `lusor_list_app_installs` | 在 Lusor Phone 上从 Lusor 应用目录安装应用，并跟踪进度。 |
+| `lusor_api_ref` | 在 [Lusor API](/zh/api-reference/introduction) 参考中搜索某个操作。只读。 |
+| `lusor_api_call` | 调用 Lusor API 中任意有文档的 `/v1` 操作。 |
+
+API 会检查每次调用，因此应用能做的不会超过 API 密钥所能做的。在使用 Lusor 登录的连接上，这 7 个工具会拒绝执行且不会启动任何操作。
+
+## 登录
+
+有两种身份验证方式。使用 Lusor 登录可获得上述 20 个工具；使用 API 密钥还可获得 7 个 Lusor Phone 和 API 工具（共 27 个）。
+
+- **使用 Lusor 登录（OAuth）。** 连接时，应用会显示 Lusor 登录界面。你选择要连接的工作区，应用永远不会看到密钥。这是上述所有交互式 AI 应用和编码代理中的默认方式（Python LangChain 本地也支持，使用 `auth="oauth"`）。
+- **API 密钥。** 对于服务端 SDK 和框架客户端（Dify、CrewAI、OpenAI Agents SDK、Claude Agent SDK、Mastra、LangChain、LangGraph、PydanticAI、Google ADK、LlamaIndex、Agno、AWS Strands、Microsoft Agent Framework、Vercel AI SDK 以及 Firecrawl + Lusor）以及在运行时展开请求头中环境变量的客户端，请发送由 `LUSOR_API_KEY` 环境变量支持的 `Authorization: Bearer` 请求头，该变量来自 [Lusor 应用](https://app.lusor.ai) 中工作区的 **API keys** 页面。请将 API 密钥保存在密钥管理器或运行时环境中，切勿放入 shell 历史记录、仓库配置或静态明文请求头。一个密钥绑定一个工作区。参见[身份验证](/zh/authentication)。
+
+使用 OAuth 时，请求使用你在登录时选择的工作区，连接密钥也绑定到该工作区。
+
+<Note>
+MCP 连接能做的事情与 API 密钥相同，不会更多。计费、API 密钥、成员、保险库、静态 IP 和工作区创建会返回 `403 forbidden_for_mcp_oauth`。请在 Lusor 应用中管理这些内容。
+</Note>
+
+## 应用目录
+
+Lusor 已收录在 [ChatGPT 的应用目录](/zh/connect/chatgpt)中，并正在提交至 Claude 的 Connectors Directory 以及 Cursor、Grok、Hermes 和 Perplexity 的目录。目录收录获批后，本页的应用页面会链接到该目录，实现一键设置。在此之前，以及在无法使用目录的套餐中，请使用按 URL 添加的步骤。Lusor 的远程 MCP 服务器也收录在 [Glama](https://glama.ai/mcp/connectors/ai.lusor/lusor) 上。Cursor、Factory Droid、Grok Build、Hermes 和 Perplexity 的插件文件位于 [lusor-ai/plugins](https://github.com/lusor-ai/plugins) 。
+
+## 常见问题
+
+### 20 个 OAuth 工具和 27 个 API 密钥工具有什么区别？
+
+使用 Lusor 登录（OAuth）会暴露 20 个工具，涵盖手机控制、截图、屏幕状态、手机任务（`scrape`、`search`、`crawl`、`interact`、`agent`）、同步地图查询（`map`，无需打开应用即可列出已知地址）、额外积分选项，以及列出或检查手机。使用工作区 API 密钥（`Authorization: Bearer $LUSOR_API_KEY`）进行身份验证会暴露 27 个工具，额外增加 7 个工具，用于购买、移除或擦除 Cloud Android 手机、安装目录应用以及调用 `/v1` API 端点。这 7 个工具在 OAuth 连接上会拒绝执行且不会启动任何操作。
+
+### 如何连接 iPhone 或 Android 手机以通过 MCP 使用？
+
+在 iOS 27+ 上，安装 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版）并开启 **Workspace VPN**，即可通过 Wi-Fi 配对，无需数据线或电脑（需要 Lusor 账号；可选的 **Lusor Link** 可增加移动数据）。在 iOS 26.4+ 上，安装 **Lusor AI**，在 Wi-Fi 下开启 **Workspace VPN**，并在 Chrome 或 Edge 中配合 **Lusor Link** 完成一次有线 USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi；**Lusor for Mac** 为可选）。在 iOS 17 至 26.3 上，通过 [Lusor for Mac](/zh/help/connect-your-iphone) 在配备完整 Xcode 的 Apple 芯片 Mac 上使用 USB 数据线完成初始设置，然后使用 Wi-Fi。在 Android 12 或更高版本上，通过 [Lusor Launcher](/zh/help/connect-your-android) 配对，无需 Mac；或者添加 Cloud Android [Lusor Phone](/zh/phones/personal-vs-cloud)（每部手机每月 $40），无需硬件。
+
+### 我可以在没有 Lusor 账号的情况下从编码代理本地使用 Lusor 吗？
+
+可以。对于无需 LLM 密钥的简单终端命令，以及在真实 iOS 27+ iPhone（无需 Xcode）和 Android 手机上运行的本地 stdio MCP 服务器（`phone mcp`），请安装 [`phone-cli`](/zh/core/phone-cli)（`npm install -g phone-cli`，可选 `--cloud` 用于 Lusor Cloud Phones）。对于多屏幕 `scrape`、`crawl` 和内置代理循环，请运行开源的 [Local CLI](/zh/core/local-cli)（`npx lusor-ai`）。本地 Android 可通过 Wi-Fi 上的 `adb`（`adb connect` 或无线调试）、USB `adb` 或模拟器运行，无需 Mac 和账号。本地运行仅在传入 `--record` 时录制视频和步骤，而通过 Lusor MCP 的托管代理会话默认录制。
+
+最后更新：2026-12-22

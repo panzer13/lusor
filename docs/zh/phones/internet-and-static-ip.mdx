@@ -1,0 +1,153 @@
+---
+title: "Lusor Internet"
+description: "查看并更改 Lusor Phone 的互联网流量出口：所在国家与网络、轮换 IP、静态 IP，以及你自己的代理。"
+---
+
+每台 Lusor Phone 都有独立的互联网连接。其流量从以下三种连接之一出口：
+
+- **轮换 Lusor Internet。** 共享住宅线路，位于家庭或移动网络上，IP 会随时间变化。API 中称为 `residential`。
+- **Persistent IP。** 固定不变的静态 IP。API 中称为 `static`。
+- **你自己的代理。** 你在 Lusor 应用中保存的代理之一。
+
+API 密钥可以读取以上全部信息，并可更改其中大部分。[哪些操作需要应用](#哪些操作需要应用)列出了其余部分。
+
+在 TypeScript SDK 中，手机句柄提供这些调用，例如 `lusor.device(id).setInternetLocation({ country: "de" })`。参见 [TypeScript SDK](/zh/sdks/typescript)。
+
+## 可用国家
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/$WS/internet/locations \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `rotating` | 在轮换 Lusor Internet 上可以添加手机或迁移手机到的国家。 |
+| `persistent` | 销售静态 IP 的国家。 |
+
+代码为小写两位国家代码，例如 `us`。在[添加手机](/zh/phones/add-and-remove)或更改其位置时，其他任何国家都会返回 `400 unsupported_country`。
+
+`GET /v1/workspaces/{workspaceId}/internet/catalog` 列出轮换 Lusor Internet 可出口的所有国家，以及其网络提供商、州和城市。`GET /v1/workspaces/{workspaceId}/internet/locations/{country}/states/{state}/cities` 列出某个州的城市。这些值就是下文 `state`、`city` 和 `asn` 所接受的值。
+
+## 手机的流量出口位置
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/internet-location \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `country` | 手机流量出口所在的国家。 |
+| `route` | 手机使用静态 IP 时为 `static`，使用轮换 Lusor Internet 时为 `residential`。 |
+| `network` | `home` 或 `mobile`。 |
+| `state`, `city` | 出口固定到的地点，或 `null`。 |
+| `asn` | 出口固定到的网络提供商，以 AS 编号表示，或 `null`。 |
+| `applied` | 手机路由记录完成后为 `route`，在此之前为 `pending`。 |
+| `generation` | 每次手机路由变化时都会改变。在拥有路由之前为 `null`。 |
+| `static` | 静态 IP，结构见下文，或 `null`。 |
+
+非 Lusor Phone 的手机会返回 `409 not_managed_phone`。`503 internet_location_unavailable` 表示信息尚不可用，请稍后重试。
+
+## 更改手机的流量出口位置
+
+`PUT …/internet-location` 将使用轮换 Lusor Internet 的手机迁移到另一个国家，并可选择更改网络、地点或网络提供商：
+
+```bash
+curl -X PUT https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/internet-location \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "country": "us", "network": "mobile", "state": "washington", "city": "seattle" }'
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `country` | 必填。`rotating` 国家之一。 |
+| `network` | `home` 或 `mobile`。省略则保持当前网络。 |
+| `state`, `city` | 将出口固定到某个地点，使用小写字母。国家不变时，两者都省略则保持不变。更换国家会清除它们。 |
+| `asn` | 按 AS 编号将出口固定到某个网络提供商。`null` 表示清除。 |
+
+更改会给手机分配新 IP，其 GPS 位置也会随之变化，除非你通过[位置和时区](/zh/phones/location-and-timezone)设置了位置。此更改不收费。发送手机当前已有的位置不会产生任何变化。使用静态 IP 的手机会返回 `409 persistent_ip_active`。请先将其从静态 IP 移出。
+
+<Warning>
+同时固定 `city` 和 `asn` 的更改最多等待 60 秒，以获取手机的新出口。如果未出现出口，位置仍会保存，响应中会带有 `warning.code: "no_exit"`：该网络提供商目前可能在该城市没有出口，在你更改位置之前，手机将无法上网。请选择其他城市、清除 `asn` 以获得更大的区域，或返回可用的位置。
+</Warning>
+
+## 检查手机的公共 IP
+
+`POST …/internet-location/check` 在手机本身上读取其流量出口的 IP、城市、地区、国家和网络。手机上的任何内容都不会改变。如果最近 30 秒内有读数，则返回 `200`；检查进行中时返回 `202` 和 `state: "pending"`。持续读取 `GET …/internet-location/check`，直到 `state` 不再是 `pending`。
+
+## 轮换 IP
+
+在轮换 Lusor Internet 上：
+
+- `POST …/internet-location/rotate` 立即为手机分配新 IP，保持相同的国家、州和城市。两次更改至少间隔 60 秒；更早的调用会返回 `429 rotate_cooldown`。每次成功调用都会给手机分配另一个 IP，因此不要盲目重试。
+- `PUT …/internet-location/rotation` 配合 `{ "intervalSecs": 3600 }` 设置手机获取新 IP 的频率：`300`、`900`、`3600`、`21600` 或 `86400` 秒，或 `null` 表示仅在你请求时更换。从未设置过间隔的手机最多保持其 IP 24 小时。`GET …/internet-location/rotation` 读取间隔以及下次更换的时间。
+
+使用静态 IP 或你自己的代理的手机会对这两个调用都返回 `409`。
+
+## 静态 IP
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/static-ip \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `state` | `active`、`provisioning`、`needs_review` 或 `disabled`。 |
+| `static.publicIp` | 手机流量出口的地址。 |
+| `static.country` | 静态 IP 所在的国家。 |
+| `static.expiresAt` | 付费期限的结束时间。 |
+| `operationId` | 更改进行中时存在。此时不包含 `static`。 |
+
+### 开启或关闭静态 IP
+
+- 不带请求体的 `POST …/static-ip` 会让手机使用其自带的静态 IP。每台 Lusor Phone 都包含一个，因此此调用不会向工作区收费。IP 激活时返回 `200`；设置过程中返回 `202` 和 `operationId`，设置可能需要几分钟。
+- 带 `{ "proxyId": … }` 的 `POST …/static-ip` 会将手机迁移到工作区已拥有的静态 IP。`GET …/static-ip/owned` 列出这些静态 IP。
+- `DELETE …/static-ip` 将手机迁回轮换 Lusor Internet。静态 IP 会保留但不续费，直到付费期限结束。不会退款。
+
+要购买另一个静态 IP，先用 `POST /v1/internet/persistent-ips/preview` 获取报价，再用 `POST /v1/internet/persistent-ips` 确认报价。`DELETE /v1/internet/persistent-ips/{id}` 停止续费。
+
+### 跟踪更改
+
+静态 IP 更改进行中时，将其 `operationId` 作为 `?operation=` 传回：
+
+```bash
+curl "https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/static-ip?operation=$OPERATION_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+更改仍在进行中时返回 `202`（稍后再查询），完成后返回 `200`。如果更改失败，响应即为失败信息：
+
+| 状态 | `error` | 含义 |
+| --- | --- | --- |
+| `400` | `unsupported_country` | 手机所在国家不销售静态 IP。 |
+| `402` | `not_entitled` | 工作区当前的 Lusor Phone 数量不包含这台手机。 |
+| `409` | `needs_review` | 设置这台手机的静态 IP 需要支持人员处理。手机保持当前连接。 |
+| `429` | `cap_busy` | 当前无法设置静态 IP。请稍后重试。 |
+| `503` | `static_ip_unavailable` | 静态 IP 服务当前不可用。请稍后重试。 |
+
+不属于这台手机的 `operation` id 会返回 `400 bad_request`。
+
+## 添加手机时选择连接
+
+通过 API [添加 Lusor Phone](/zh/phones/add-and-remove)时，`internetConnection` 设置每台新手机的连接：
+
+| `internetConnection` | 连接 |
+| --- | --- |
+| `persistent` | 默认值。在手机所在国家销售静态 IP 时使用静态 IP。 |
+| `rotating` | 轮换 Lusor Internet，不使用静态 IP。 |
+| `byop` | 你保存的代理之一，由 `byopProxyId` 指定。你的 App 套餐必须包含自带代理功能。 |
+
+通过你自己的代理传输的流量不消耗你的 Lusor Internet 数据。
+
+## 哪些操作需要应用
+
+以下更改需在 [Lusor 应用](https://app.lusor.ai) 中完成，API 密钥无法执行：
+
+- 保存、更改或移除你自己的代理，包括其地址和凭据。
+- 将现有手机迁移到你自己的代理之一。
+- 用新的静态 IP 替换手机的静态 IP。`GET …/static-ip/replace` 显示价格，并跟踪在应用中启动的替换操作。
+
+通过 MCP 连接并使用 Lusor 登录的 AI 应用无法更改静态 IP。请使用 API 密钥或应用。

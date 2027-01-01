@@ -1,0 +1,67 @@
+---
+title: "OpenCode"
+description: "将 Lusor 作为远程 MCP 服务器添加到 OpenCode。"
+---
+
+OpenCode 可连接远程 MCP 服务器，并自行处理 Lusor 登录。
+
+<Steps>
+  <Step title="添加服务器">
+    ```bash
+    opencode mcp add lusor --global --url https://mcp.lusor.ai/mcp
+    ```
+
+    `--global` 会让 Lusor 在所有项目中可用。省略该参数则仅将 Lusor 添加到当前项目。
+  </Step>
+  <Step title="登录">
+    ```bash
+    opencode mcp auth lusor
+    ```
+
+    OpenCode 会在浏览器中打开 Lusor 登录页面。登录并选择你的工作区。你也可以在 OpenCode 中运行 `/mcps`，选择 `lusor` 并在那里登录。通过 SSH 使用时，复制登录后无法加载的页面 URL，并将其粘贴到提示中。
+  </Step>
+  <Step title="试用">
+    `opencode mcp list` 会显示 `lusor` 已连接。在会话中提问：*"列出我的 Lusor 手机。"*
+  </Step>
+</Steps>
+
+## 手动配置
+
+```jsonc opencode.jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "lusor": {
+        "type": "remote",
+        "url": "https://mcp.lusor.ai/mcp"
+      }
+    }
+  }
+}
+```
+
+将其放入 `~/.config/opencode/opencode.jsonc` 以对所有项目生效，或放入项目中的 `opencode.jsonc`。OpenCode V1 配置会直接在 `mcp` 下列出服务器，不使用 `servers`。
+
+## 改用 API 密钥
+
+```jsonc opencode.jsonc
+{
+  "mcp": {
+    "servers": {
+      "lusor": {
+        "type": "remote",
+        "url": "https://mcp.lusor.ai/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:LUSOR_API_KEY}"
+        }
+      }
+    }
+  }
+}
+```
+
+使用 Lusor 应用中工作区 **API keys** 页面生成的密钥，并将其保存在 `LUSOR_API_KEY` 环境变量中，而不是写入文件。
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。

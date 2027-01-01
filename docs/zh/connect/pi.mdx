@@ -1,0 +1,130 @@
+---
+title: "Pi"
+description: "使用 @lusor/pi-phone-use 或 Lusor 的远程 MCP 服务器，将 Pi 编码代理连接到你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone。"
+---
+
+要让 [Pi](https://pi.dev) 控制你的真实 iPhone、Android 手机或 Cloud Android Lusor Phone，可以安装 `@lusor/pi-phone-use`（`pi install npm:@lusor/pi-phone-use`），获得 8 个原生 `lusor_*` 工具以及本地模式；也可以添加 Lusor 的远程 MCP 服务器 `https://mcp.lusor.ai/mcp`。远程 MCP 通过 Lusor OAuth 登录提供 20 个工具（磁盘上无需保存 API 密钥），使用 `LUSOR_API_KEY` 时提供 27 个工具；而 `@lusor/pi-phone-use` 会调用 Lusor Cloud API，或通过 `mode: "local"` 驱动本地设备。
+
+Pi 可以通过两种方式使用 Lusor：
+
+- **`@lusor/pi-phone-use` 包。** 它添加八个原生 `lusor_*` 工具和 `lusor-phone` 技能。这些工具使用工作区 API 密钥调用 Lusor API，或通过 `mode: "local"` 驱动本地 Android 和 iPhone 设备。
+- **远程 MCP 服务器。** Pi 在浏览器中登录 Lusor，因此无需 API 密钥，并获得 20 个工具。将 API 密钥作为 bearer token 时，Pi 获得 27 个工具。
+
+## 安装 Pi 包
+
+[`@lusor/pi-phone-use`](https://www.npmjs.com/package/@lusor/pi-phone-use) 是 npm 上的 Pi 包。
+
+<Steps>
+  <Step title="安装包">
+    ```bash
+    pi install npm:@lusor/pi-phone-use
+    ```
+  </Step>
+  <Step title="创建 API 密钥">
+    在 [app.lusor.ai](https://app.lusor.ai) 创建 Lusor 账户。打开你的工作区，在侧边栏中选择 **API keys** 创建密钥。
+  </Step>
+  <Step title="导出密钥">
+    在启动 Pi 的 shell 中导出密钥：
+
+    ```bash
+    export LUSOR_API_KEY="lusor_..."
+    ```
+  </Step>
+  <Step title="添加手机">
+    在 [app.lusor.ai](https://app.lusor.ai) 中配对你自己拥有的 iPhone 或 Android 手机，或在那里添加一台 Lusor Phone。然后启动 Pi，让它在你的手机上完成某项操作。
+  </Step>
+</Steps>
+
+该包添加以下工具：
+
+| 工具 | 作用 |
+| --- | --- |
+| `lusor_devices` | 列出你的手机、显示某台手机，或显示某台手机上正在运行的任务及其排队中的任务。 |
+| `lusor_map` | 以 `app://` 地址列出某个应用的已知屏幕。它会立即返回，且从不接触手机。 |
+| `lusor_scrape` | 将某个应用屏幕读取为 Markdown、按 schema 要求的 JSON 字段，或截图。参见 [Scrape](/zh/core/scrape)。 |
+| `lusor_crawl` | 从某个屏幕开始，读取其行和标签页打开的每个页面，受页面数量和深度限制。参见 [Crawl](/zh/core/crawl)。 |
+| `lusor_search` | 在手机上的视频应用中搜索，并读取找到的每个视频。 |
+| `lusor_agent` | 用自然语言在手机上运行 Lusor 手机代理来执行任务。它还可以检查任务、回答任务的问题或停止任务。 |
+| `lusor_interact` | 逐轮操作单个屏幕，可使用提示词、扁平的 `phone.*` 脚本（`phone.snapshot()`、`phone.tap()`、`phone.longTap()`、`phone.type()`、`phone.press()`、`phone.open()`、`phone.wait()`、`phone.text()`、`phone.visible()`、`phone.count()`），或精确的 `direct` 操作（带单调递增 `seq` 和分代 `e0`、`e1`、... 引用的 `state`，按引用或从 0 开始的 selector 执行 `tap` 和 `fill`，以及滑动、输入和截图）。参见 [Interact](/zh/interact)。 |
+| `lusor_account` | 显示套餐和剩余额度，给出连接你自己手机的步骤，列出并安装 Lusor Phone 上的目录应用，以及添加、移除或清除 Lusor Phone。 |
+
+该包包含 `lusor-phone` 技能。它会告诉 Pi 哪个工具适合某项工作、`app://` 地址如何工作、如何使用快照引用并通过 `output` 中新的 `screen` 从 `stale_ref` 恢复，以及如何等待正在运行的任务而不重复启动它。当 `screen` 缺失或过大而无法内联时，`lusor_interact` 工具响应会指示 Pi 在重试前先运行一次新的 `state` 调用。该技能还会让 Pi 在点击购买、删除或退出登录的按钮前先询问你。
+
+这些工具调用位于 `https://api.lusor.ai` 的 Lusor API。设置 `LUSOR_API_URL` 可使用其他地址。使用 `mode: "local"` 时，这些工具还会通过 `adb` 驱动 Android 手机，或通过 `lusor` CLI 经 WebDriverAgent runner 驱动 iPhone，并使用相同的 `seq` 和 `e0`、`e1`、... 快照引用以及 `stale_ref` 恢复机制。
+
+<Note>
+`@lusor/pi-phone-use@0.5.0` 已在 npm 上线，包含分代快照引用、`stale_ref` 恢复以及原生 Pi Roam Live View 侧边面板。
+</Note>
+
+## 在 Pi Roam Desktop 中安装
+
+Pi Roam Desktop 内置 Node，但不包含 `npm`。请使用 `lusor-ai/lusor` 上的零依赖 `pi-roam` 分支，直接从 UI 安装原生 Pi Roam 插件（`lusor.phone-use`）：
+
+<Steps>
+  <Step title="添加插件">
+    在 Pi Roam Desktop 中打开 **Plugins**，点击 **Add plugin**。将 `https://github.com/lusor-ai/lusor@pi-roam` 粘贴到 **Source** 框中，点击 **Look up**，然后点击 **Install** 并应用插件更改。
+  </Step>
+  <Step title="配置 Lusor Cloud（本地手机可选）">
+    打开 **Settings**，选择 **Lusor**，在 **Lusor Cloud** 下保存你的 API 密钥。Pi Roam 会将密钥加密存储在它的 vault 中。若要在没有 Lusor 账户的情况下控制本地 Android 或 iPhone 设备，请安装 `lusor-ai`（`npm install -g lusor-ai`）并跳过 API 密钥。
+  </Step>
+  <Step title="打开 Live View">
+    从会话侧边面板菜单打开 **Live View**，在对话旁观看 Lusor Cloud 运行，或本地 Android 手机、Android Emulators、iOS Simulators 和 WebDriverAgent iPhone。
+  </Step>
+</Steps>
+
+Pi CLI 使用 `pi install npm:@lusor/pi-phone-use`；包含 `npm` 的 Node 或服务器版 Pi Roam 环境也可以安装 `npm:@lusor/pi-phone-use`。
+
+## 通过远程 MCP 连接
+
+Pi 通过 streamable HTTP 连接远程 MCP 服务器，并自行处理登录。
+
+<Steps>
+  <Step title="添加服务器">
+    ```bash
+    pi mcp add lusor --url https://mcp.lusor.ai/mcp
+    ```
+
+    这会将 Lusor 添加到用户级的 `~/.pi/agent/mcp.json`。
+  </Step>
+  <Step title="登录">
+    ```bash
+    pi mcp login lusor
+    ```
+
+    Pi 会打开 Lusor 登录页面。登录并选择你的工作区。通过 SSH 使用时，当 Pi 提示时，将重定向后的 URL 粘贴到终端中。在会话内，你也可以使用 `/mcp login lusor`。
+  </Step>
+  <Step title="检查连接">
+    ```bash
+    pi mcp list
+    ```
+
+    Lusor 会显示为已连接并列出其工具。在已打开的会话中运行 `/reload` 以加载它。
+  </Step>
+</Steps>
+
+### 改用 API 密钥
+
+```bash
+export LUSOR_API_KEY="lusor_..."
+pi mcp add lusor --url https://mcp.lusor.ai/mcp --bearer-token-env-var LUSOR_API_KEY
+```
+
+随后 Pi 会发送 `Authorization: Bearer $LUSOR_API_KEY` 并跳过登录。
+
+关于 Lusor 通过 MCP 允许哪些操作，请参见 [连接 AI 应用](/zh/connect)。
+
+## 常见问题
+
+### 在 Pi 中应该使用 `@lusor/pi-phone-use` 还是远程 MCP？
+
+如果你需要内置的 `lusor-phone` 技能、8 个高层 `lusor_*` 工具，或通过 `lusor` CLI 以 `mode: "local"` 控制本地设备，请安装 `@lusor/pi-phone-use`。如果你希望使用 OAuth 登录且磁盘上无需保存 API 密钥（20 个工具），或使用 `LUSOR_API_KEY` 获得全部 27 个 MCP 工具，请使用远程 MCP（`https://mcp.lusor.ai/mcp`）。
+
+### Pi 中的 `mode: "local"` 需要什么硬件？
+
+本地 Android 控制不需要 Mac，也不需要 Lusor 账户，可通过 Wi-Fi `adb connect`、Wireless Debugging、USB `adb` 或 Android Emulators 连接。本地 iPhone 控制需要一台运行 Xcode WebDriverAgent runner 的 Mac（`--wda-url`、USB `iproxy` 或 iOS Simulator）；若要在 Lusor Cloud 中无需 Mac 配对 iPhone，请使用 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight beta）：在 iOS 27+ 上通过 Wi-Fi 配对且无需电脑，或在 iOS 26 上通过 Wi-Fi 配合一次性的 Chrome 或 Edge USB 配对（iOS 26.4+；目前仅支持 Wi-Fi），或者添加一台 Cloud Android Lusor Phone（$40/月）。
+
+### Pi 手机会话会自动录制吗？
+
+手机上的托管代理会话默认录制；没有代理的会话在启用时录制（参见 [录制与回放](/zh/agents/recordings-and-replay)）。本地 CLI 运行仅在传入 `--record` 时录制。
+
+最后更新：2026-12-23

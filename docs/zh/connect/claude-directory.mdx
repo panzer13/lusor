@@ -1,0 +1,126 @@
+---
+title: "Claude（Lusor Directory）"
+description: "将 Claude 和 Claude Code 连接到 https://mcp.lusor.ai/search 端点，在 Cloud 测试手机上检查和测试你的移动应用、查阅 Lusor 文档，并查询公开商店与目录元数据。"
+---
+
+Lusor 位于 `https://mcp.lusor.ai/search`，可将 Claude 连接到已登录 Lusor 账户中的 Cloud 测试手机，用于移动应用 QA，同时提供只读的 Lusor 文档查询，以及用于 QA 夹具和对比的只读公开元数据查询。你可以查看流程在真实设备上的表现、检查屏幕和 UI 元素、针对自己的移动应用执行分步 QA 操作、阅读官方 Lusor 文档，并核验公开商店或目录记录。
+
+通过 OAuth 2.1 连接：使用 [Lusor 账户](https://app.lusor.ai) 登录，或使用工作区 API 密钥（`Authorization: Bearer lusor_...`）进行身份验证。在工作区中添加一台 Cloud [Lusor Phone](/zh/help/lusor-phones)，让 Claude 有一台可供检查和驱动的 Cloud 测试手机。
+
+自定义连接器适用于 Claude Free、Pro、Max、Team 和 Enterprise 套餐，支持网页版、Claude Desktop 和 Claude 移动应用。
+
+## 账户范围与安全性
+
+- **仅限已登录账户中的 Cloud 测试手机。** Claude 只能访问你登录的 Lusor 账户（或与你的 API 密钥绑定的工作区）中的 Cloud 测试手机。
+- **显式指定手机。** 先调用 `lusor_list_phones` 查看哪些 Cloud 测试手机在线且空闲，并获取各自的 `phone_id`。每个操作和单设备读取（`lusor_get_phone`、`lusor_screenshot`、`lusor_screen_state` 和 `lusor_phone_action`）都需要显式传入 `phone_id`；`lusor_check_connection` 和 `lusor_map` 接受可选的 `phone_id`，用于指定某台 Cloud 测试手机或其平台。`lusor_docs` 和 `lusor_web_search` 不接触任何手机。
+- **显式工具注解。** 每个工具都声明了 MCP 的 `readOnlyHint`、`destructiveHint`、`idempotentHint` 和 `openWorldHint` 注解，使 Claude 能够区分只读的检查与查询调用，以及在 Cloud 测试手机上执行的实时写入和破坏性 QA 步骤。
+- **服务端屏幕读取披露。** 当 `lusor_screen_state` 读取屏幕时（包括未暴露完整原生无障碍树的屏幕），Lusor, Inc. 的托管 AI 视觉解析器会在 Lusor 服务器上运行，将截图和 UI 屏幕解析为包含元素引用、文本、标签和 id 的结构化屏幕状态。
+- **限定范围的查询工具。** `lusor_map` 仅接受 `app://` 移动应用路由和屏幕地址（例如 `app://settings/general/about`）。`lusor_docs` 严格限定于 `https://docs.lusor.ai` 上的官方 Lusor 文档。`lusor_web_search` 仅查询固定的结构化公开元数据源，用于 QA 夹具和对比。
+
+## Pro、Max 和 Free
+
+<Steps>
+  <Step title="添加连接器">
+    在 Claude 中打开 **Customize -> Connectors**，选择 **+ Add**，然后选择 **Add custom connector**。
+  </Step>
+  <Step title="输入服务器 URL">
+    将连接器命名为 `Lusor`，并输入：
+
+    ```
+    https://mcp.lusor.ai/search
+    ```
+
+    选择 **Continue**，保留检测到的登录设置，然后选择 **Add**。
+  </Step>
+  <Step title="连接你的账户">
+    选择 **Connect**，登录 Lusor，选择 Claude 应使用其 Cloud 测试手机的工作区，并允许访问。
+  </Step>
+  <Step title="试用">
+    在新对话中，用 *"列出我 Lusor 账户中的 Cloud 测试手机，并对我在线的那台测试手机截图。"* 来检查你的 Cloud 测试手机。
+  </Step>
+</Steps>
+
+## Team 和 Enterprise
+
+由 Owner（或拥有管理连接器权限的 Enterprise 角色）为组织添加一次 Lusor。随后每位成员连接各自的 Lusor 账户。
+
+<Steps>
+  <Step title="Owner：添加 Lusor">
+    打开 **Organization settings -> Connectors**，选择 **Add**，然后选择 **Custom -> Web**。将其命名为 `Lusor`，输入 `https://mcp.lusor.ai/search`，然后选择 **Continue** 和 **Add**。
+  </Step>
+  <Step title="成员：连接">
+    每位成员打开 **Customize -> Connectors**，找到 `Lusor`，选择 **Connect**，然后登录 Lusor。
+  </Step>
+</Steps>
+
+## Claude Code
+
+在终端中注册远程 MCP 服务器：
+
+```bash
+claude mcp add --transport http lusor https://mcp.lusor.ai/search
+```
+
+在 Claude Code 中打开 MCP 连接器列表，选择 `lusor`，然后选择 **Authenticate** 以通过 OAuth 2.1 登录。必须使用 `--transport http`，这样 Claude Code 才会将该 URL 视为远程 HTTP MCP 服务器。
+
+如需使用工作区 API 密钥而非 OAuth 登录，请传入授权头：
+
+```bash
+claude mcp add --transport http lusor https://mcp.lusor.ai/search \
+  --header "Authorization: Bearer $LUSOR_API_KEY"
+```
+
+## 在 Claude 中使用工作区 API 密钥
+
+如需在 Claude 中不使用 OAuth 登录进行连接，请在添加连接器时将 **Authentication** 设为 **No sign in**。在 **Request headers** 下添加 `Authorization`，值为 `Bearer lusor_...`，该密钥来自 [Lusor](https://app.lusor.ai) 工作区的 **API keys** 页面。所有使用该连接器的人都共享该密钥所属的工作区。
+
+## 工具
+
+`https://mcp.lusor.ai/search` 端点提供 9 个工具，分为三类：6 个只读的 Cloud 手机检查与应用路由工具、1 个写入与操作 QA 工具，以及 2 个只读的文档与公开元数据查询工具。7 个 Cloud QA 工具和 `lusor_web_search` 设置 `openWorldHint: true`；`lusor_docs` 设置 `openWorldHint: false`，因为它严格限定于 `https://docs.lusor.ai`。
+
+### 只读 Cloud 手机检查工具（6 个）
+
+这 6 个工具用于检查已登录 Lusor 账户中的 Cloud 测试手机，或列出已知的移动应用屏幕，且不会修改设备状态。六个工具均声明 `readOnlyHint: true`、`destructiveHint: false` 和 `openWorldHint: true`。
+
+| 工具 | 幂等性 | `phone_id` | 用途 |
+| --- | --- | --- | --- |
+| `lusor_list_phones` | `idempotentHint: true` | 不使用 | 列出已登录 Lusor 账户中的 Cloud 测试手机、其在线、忙碌或空闲状态、暂停状态以及 `phone_id`。 |
+| `lusor_get_phone` | `idempotentHint: true` | 必需 | 按 `phone_id` 读取一台 Cloud 测试手机的详细信息、套餐、操作系统与应用版本、暂停状态和控制路由。 |
+| `lusor_check_connection` | `idempotentHint: true` | 可选 | 对工作区中的 Cloud 测试手机或指定的 `phone_id` 执行只读连接检查，不截图也不启动任务。 |
+| `lusor_screenshot` | `idempotentHint: false` | 必需 | 按 `phone_id` 对一台 Cloud 测试手机拍摄最新截图，以检查布局和视觉状态。 |
+| `lusor_screen_state` | `idempotentHint: false` | 必需 | 按 `phone_id` 将一台 Cloud 测试手机的当前屏幕读取为结构化 UI 元素，包含引用（`e0`、`e1`、...）、文本、标签和 id（`detail: "compact"` 或 `"full"`）。使用 Lusor, Inc. 在 Lusor 服务器上托管的 AI 视觉解析器，将截图和 UI 屏幕读取为结构化屏幕状态。 |
+| `lusor_map` | `idempotentHint: false` | 可选 | 从已索引的映射中列出 Cloud 测试手机上某移动应用已知的 `app://` 路由和屏幕地址，无需打开应用或接触手机。 |
+
+### 写入与操作 QA 工具（1 个）
+
+该工具在已登录 Lusor 账户中指定的 Cloud 测试手机上执行单个原子 QA 操作。它声明 `readOnlyHint: false`、`destructiveHint: true`、`idempotentHint: false` 和 `openWorldHint: true`。
+
+| 工具 | 注解 | `phone_id` | 用途 |
+| --- | --- | --- | --- |
+| `lusor_phone_action` | `readOnlyHint: false`、`destructiveHint: true`、`idempotentHint: false`、`openWorldHint: true` | 必需 | 按 `phone_id` 在指定的 Cloud 测试手机上执行一个精确的原子步骤：`tap`（按 `text`、`desc` 或 `res`，可选从 0 开始的 `index`，或按 `x` 和 `y`）、`fill`、`swipe`、`type`、`key`、`back`、`home` 或 `launch_app`（可选 `return_screen`）。标记为破坏性，因为在实时测试手机上点击或输入可能改变应用状态或触发不可逆的应用内操作；操作绝不会自动重试。 |
+
+### 只读文档与公开元数据辅助工具（2 个）
+
+这 2 个只读工具不接触任何手机，也绝不会修改设备状态。两者均声明 `readOnlyHint: true` 和 `destructiveHint: false`。
+
+| 工具 | 注解 | `phone_id` | 用途 |
+| --- | --- | --- | --- |
+| `lusor_docs` | `readOnlyHint: true`、`destructiveHint: false`、`idempotentHint: true`、`openWorldHint: false` | 不使用 | 搜索（`action: "search"` 配合 `query`）、列出（`action: "list"`，可选 `prefix` 和 `limit`）或读取（`action: "read"` 配合 `path`）严格限定于 `https://docs.lusor.ai` 的官方 Lusor 开发者文档。消耗 0 积分。 |
+| `lusor_web_search` | `readOnlyHint: true`、`destructiveHint: false`、`idempotentHint: false`、`openWorldHint: true` | 不使用 | 通过选择 `source` 和 `action`，查询固定的结构化公开元数据源，用于移动应用 QA 夹具、对比和开发者研究。支持的源与操作：`app_store`（`search`、`app`、`charts`、`reviews`）、`play_store`（`search`、`app`、`reviews`）、`youtube`（`search`、`video`、`channel`、`comments`、`transcript`）、`tiktok`（`profile`、`video`、`search`）、`instagram`（`profile`）、`x`（`profile`）、`amazon`（`search`、`product`，可选 `deep: true` 以进行扩展的 Amazon 目录查询）、`google_shopping`（`search`）和 `google_maps`（`search`）。按工作区积分计费。 |
+
+## 示例提示词
+
+- **检查 Cloud 测试手机：** "列出我 Lusor 账户中的 Cloud 测试手机，检查我在线的那台 Android 测试手机的连接状态，并用 `lusor_screenshot` 截图。"
+- **分步验证移动应用流程：** "使用 `lusor_phone_action` 在我在线的 Cloud 测试手机上启动 `com.example.myapp`，用 `lusor_screen_state` 读取引导页元素，点击 Get Started，并用 `lusor_screenshot` 验证下一个屏幕。"
+- **检查表单和输入状态：** "用 `lusor_screen_state` 读取当前屏幕，使用 `lusor_phone_action` 将 Email 字段填入 `qa@example.com`，点击 Continue，并确认出现验证消息。"
+- **在 QA 期间查阅 Lusor 文档：** "使用 `lusor_docs` 在 `docs.lusor.ai` 中搜索直接点击和填充的参数，并读取匹配的页面。"
+- **将公开商店元数据与测试构建对比：** "使用 `lusor_web_search`，设置 `source: "app_store"` 和 `action: "app"`，查询 bundle id `com.example.myapp`，以检查线上 App Store 版本，并与我 Cloud 测试手机上的 About 屏幕进行对比。"
+
+## 积分与限制
+
+- **Cloud 手机分钟数：** 在 Cloud 测试手机上运行 `lusor_screenshot`、`lusor_screen_state` 或 `lusor_phone_action` 会按 Cloud 手机分钟数计费。
+- **工作区积分：** 成功的 `lusor_map` 调用（1 积分）和 `lusor_web_search` 查询会消耗 Lusor 工作区积分。对于 `source: "amazon"` 的 `lusor_web_search`，设置 `deep: true` 会以更高的积分成本执行扩展的 Amazon 目录查询。
+- **零成本只读工具：** `lusor_list_phones`、`lusor_get_phone`、`lusor_check_connection` 和 `lusor_docs` 消耗 0 积分，也不使用 Cloud 手机分钟数。
+- **超时与重试：** 被阻止的请求和无效输入消耗 0 积分。`lusor_web_search` 每次查询强制执行 45 秒超时。如果 `lusor_phone_action`、`lusor_screenshot`、`lusor_screen_state` 或 `lusor_web_search` 调用超时或返回未确认的失败，手机步骤或查询可能已经完成并已计费。不要自动重试超时的调用；对于手机操作，请先用 `lusor_screenshot` 或 `lusor_screen_state` 检查手机屏幕。
+
+在 [app.lusor.ai/settings/plans](https://app.lusor.ai/settings/plans) 管理你的工作区套餐和积分，或在 [lusor.ai/pricing](https://lusor.ai/pricing) 查看套餐详情。法律条款请参阅 [Privacy Policy](https://lusor.ai/privacy) 和 [Terms of Service](https://lusor.ai/terms) 。

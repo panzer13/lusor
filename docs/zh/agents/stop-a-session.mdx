@@ -1,0 +1,76 @@
+---
+title: "停止会话"
+description: "停止已启动的会话，或撤回仍在等待的轮次或消息。"
+---
+
+使用哪个调用取决于工作是否已经开始。
+
+| 情况 | 调用 |
+| --- | --- |
+| 会话正在工作，或正在等待你的回答 | `POST /v1/sessions/{id}/stop` |
+| 轮次正在等待开始 | `POST /v1/agents/{id}/turns/{sessionId}/cancel` |
+| 轮次正在等待该 agent 更早的轮次，或后续消息正在等待其会话当前运行结束 | `DELETE /v1/sessions/{id}/queue/{invocationId}` |
+
+## 停止已启动的会话
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://api.lusor.ai/v1/sessions/<session id>/stop \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, requests
+
+r = requests.post(
+    "https://api.lusor.ai/v1/sessions/<session id>/stop",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+)
+print(r.json())
+```
+
+```javascript Node.js
+const res = await fetch("https://api.lusor.ai/v1/sessions/<session id>/stop", {
+  method: "POST",
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY },
+});
+console.log(await res.json());
+```
+
+</CodeGroup>
+
+```json Response
+{ "ok": true, "status": "stopping", "sessionId": "mobile_use_9c2e…" }
+```
+
+agent 会停止，会话以状态 `cancelled` 结束。停止操作可以安全地重复调用：会话停止后，后续调用会返回 `status: "noop"`。处于 `awaiting_human` 暂停状态的会话也可以用同样的方式停止。
+
+未使用 agent 启动的已停止会话仍然可以接收[后续消息](/zh/agents/follow-up-messages)。如果你想在停止其轮次后给 agent 分配下一个任务，请[发送新轮次](/zh/agents/send-a-turn)。
+
+## 撤回等待中的轮次
+
+当 agent 正在处理其更早的轮次时，轮次会处于等待状态（`queued: true`）。要在它开始前撤回：
+
+```bash
+curl -X POST https://api.lusor.ai/v1/agents/<agent id>/turns/<session id>/cancel \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| 响应 | 含义 |
+| --- | --- |
+| `200`，`cancelled: true` | 轮次已撤回，不会开始。 |
+| `200`，`cancelled: false` | 轮次已经完成，没有任何变化。 |
+| `400` | 轮次已经开始。请改用 `POST /v1/sessions/{id}/stop` 停止其会话。 |
+| `409` | 取消操作仍在处理中。请稍后重试。 |
+
+## 撤回等待中的消息
+
+在其会话仍在工作时发送的[后续消息](/zh/agents/follow-up-messages)会排在后面等待，其响应包含 `queued: true` 和 `invocationId`。等待中的轮次响应也带有 `invocationId`。要在它们开始前撤回任意一个：
+
+```bash
+curl -X DELETE https://api.lusor.ai/v1/sessions/<session id>/queue/<invocation id> \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+该调用可以安全地重复执行：撤回一个已经撤回的条目会返回 `alreadyCancelled: true`。未知的 `invocationId` 会返回 `404`。

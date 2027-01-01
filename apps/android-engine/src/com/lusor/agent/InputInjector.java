@@ -358,6 +358,11 @@ final class InputInjector {
     }
 
     static TypeResult typeStrict(String text, boolean secret) {
+        return typeStrictWithDelays(text, secret, null);
+    }
+
+    static TypeResult typeStrictWithDelays(String text, boolean secret,
+            java.util.function.IntFunction<long[]> customDelays) {
         int len = text.length();
         if (secret) {
             for (int i = 0; i < len; i++) {
@@ -384,15 +389,21 @@ final class InputInjector {
                 throw new IllegalArgumentException(
                         "text contains " + unmapped + " character(s) with no virtual keyboard mapping");
             }
+            long[] delays = customDelays != null ? customDelays.apply(len) : null;
             Object im;
             try {
                 im = inputManager();
             } catch (Throwable ignored) {
                 return new TypeResult(0, len);
             }
+            if (delays != null) {
+                return injectStrictSequences(keys, delays, 0, 0,
+                        SystemClock::sleep, SystemClock::uptimeMillis, ev -> injectChecked(im, ev));
+            }
             return injectPlainStrict(im, keys, steps);
         }
         KeyEvent[][] keys = mapKeyEvents(kcm, text);
+        long[] delays = (keys != null && customDelays != null) ? customDelays.apply(len) : null;
         Object im;
         try {
             im = inputManager();
@@ -400,9 +411,13 @@ final class InputInjector {
             return new TypeResult(0, len);
         }
         if (keys != null) {
+            if (delays != null) {
+                return injectStrictSequences(keys, delays, 0, 0,
+                        SystemClock::sleep, SystemClock::uptimeMillis, ev -> injectChecked(im, ev));
+            }
             return injectPlainStrict(im, keys, countSteps(keys));
         }
-        int injected = typeUnicodeLines(im, kcm, text, null);
+        int injected = typeUnicodeLines(im, kcm, text, customDelays);
         return new TypeResult(injected, len);
     }
 
@@ -412,17 +427,24 @@ final class InputInjector {
         long scale = Math.max(PLAIN_TYPE_BUDGET_MS, plannedMs);
         long keyDelay = PLAIN_KEY_DELAY_MS * PLAIN_TYPE_BUDGET_MS / scale;
         long stepDelay = PLAIN_SHIFT_STEP_MS * PLAIN_TYPE_BUDGET_MS / scale;
-        return injectStrictSequences(keys, keyDelay, stepDelay,
+        return injectStrictSequences(keys, null, keyDelay, stepDelay,
                 SystemClock::sleep, SystemClock::uptimeMillis, ev -> injectChecked(im, ev));
     }
 
     static TypeResult injectStrictSequences(KeyEvent[][] keys, long keyDelay, long stepDelay,
             java.util.function.LongConsumer sleeper, java.util.function.LongSupplier clock,
             KeySink sink) {
+        return injectStrictSequences(keys, null, keyDelay, stepDelay, sleeper, clock, sink);
+    }
+
+    static TypeResult injectStrictSequences(KeyEvent[][] keys, long[] delays, long keyDelay, long stepDelay,
+            java.util.function.LongConsumer sleeper, java.util.function.LongSupplier clock,
+            KeySink sink) {
         int len = keys.length;
         int injected = 0;
         for (int i = 0; i < len; i++) {
-            if (i > 0 && keyDelay > 0) sleeper.accept(keyDelay);
+            long delay = delays != null ? delays[i] : (i > 0 ? keyDelay : 0);
+            if (delay > 0) sleeper.accept(delay);
             if (!injectKeySequence(keys[i], stepDelay, sleeper, clock, sink, false)) {
                 break;
             }

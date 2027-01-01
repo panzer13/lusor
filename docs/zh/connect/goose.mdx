@@ -1,0 +1,92 @@
+---
+title: "Goose"
+description: "通过 goose configure、config.yaml 或从官方 MCP Registry（ai.lusor/lusor）导入 Goose CLI server.json，以 Streamable HTTP 方式将 Lusor 添加到 Goose Desktop 或 Goose CLI。"
+---
+
+Goose 可在 Goose Desktop、`goose configure`、`goose session` 和 `config.yaml` 中直接连接到 Lusor 的 Streamable HTTP 端点。Lusor 也已在外部官方 MCP Registry 中发布为 `ai.lusor/lusor`（版本 `1.0.2`）。Goose Desktop 不会通过内置发现功能索引或直接从该注册表安装；请在 Goose Desktop 中使用直接的 Streamable HTTP URL 设置，或通过 Goose CLI 导入外部注册表的 `server.json` 定义。
+
+## 前提条件
+
+- 已安装 Goose Desktop 或 Goose CLI（`goose`）。
+- 拥有 [app.lusor.ai](https://app.lusor.ai) 上的 Lusor 账户，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+
+## 使用 OAuth 将 Lusor 添加到 Goose
+
+Goose 的 Streamable HTTP 扩展会通过 Client ID Metadata Documents 或 Dynamic Client Registration 自动获取 OAuth 客户端，`https://mcp.lusor.ai/mcp` 同时支持这两种方式。
+
+<Steps>
+  <Step title="在 Goose Desktop 或 Goose CLI 中添加 Lusor">
+    **Goose Desktop（直接 Streamable HTTP URL）：** 打开 **Extensions**，添加一个名为 `lusor` 的 **Remote Extension (Streamable HTTP)**，端点设为 `https://mcp.lusor.ai/mcp`，超时设为 `300`，并将自定义请求头留空以使用 OAuth。
+
+    **Goose CLI：** 运行 `goose configure`，选择 **Add Extension**，然后选择 **Remote Extension (Streamable HTTP)**，将其命名为 `lusor`，输入 `https://mcp.lusor.ai/mcp` 作为端点 URI，超时设为 `300`，并在自定义请求头处选择 **No**。或者启动一次性会话：
+
+    ```bash
+    goose session --with-streamable-http-extension "https://mcp.lusor.ai/mcp"
+    ```
+
+    **外部官方 MCP Registry 条目（`ai.lusor/lusor`，`1.0.2`）：** Lusor 在外部官方 MCP Registry 中维护着 `ai.lusor/lusor`（`1.0.2`）的有效条目。Goose Desktop 不会浏览该外部注册表或从中一键安装；请在 Goose Desktop 中使用上述直接的 Streamable HTTP URL 设置，或在支持 `server.json` 导入的 Goose CLI 中导入该注册表的 `server.json` 条目。
+  </Step>
+  <Step title="或直接编辑 config.yaml">
+    在 macOS 和 Linux 上编辑 `~/.config/goose/config.yaml`（Windows 上为 `%APPDATA%\Block\goose\config\config.yaml`）。Goose 使用 `type: streamable_http`（而非 `streamable-http`）和 `uri`（而非 `url`）：
+
+    ```yaml ~/.config/goose/config.yaml
+    extensions:
+      lusor:
+        type: streamable_http
+        name: lusor
+        display_name: Lusor
+        enabled: true
+        uri: "https://mcp.lusor.ai/mcp"
+        timeout: 300
+    ```
+  </Step>
+  <Step title="登录并运行零额度检查">
+    在 Goose 连接时完成浏览器 OAuth 登录（OAuth 登录会提供 20 个工具）。在 Goose 会话中提问：*"列出我的 Lusor 手机并检查连接状态。"*
+
+    预期结果：Goose 调用 `lusor_list_phones` 和 `lusor_check_connection`，不消耗额度，也不会打开任何应用。
+  </Step>
+  <Step title="尝试只读屏幕读取">
+    让 Goose 读取某个屏幕，例如 `app://settings/general/about`（这是英文 iPhone 设置路径；在 Android 或其他语言环境下请替换为实际可见的路径）。对于多步骤智能体运行，远程 MCP `lusor_agent` 接受 `max_duration_seconds`（而非 `maxCredits`），并返回任务 `id`，你可以用 `lusor_agent_status` 跟踪该任务。
+  </Step>
+</Steps>
+
+## 使用 API 密钥与 env_keys
+
+若要在不将明文密钥写入 `config.yaml` 的情况下使用全部 27 个 API 密钥工具（20 个登录工具加上 7 个 Lusor Phone 管理和 `/v1` API 工具），请在 `env_keys` 下声明 `LUSOR_API_KEY`，让 Goose 从环境变量或密钥存储中解析它，并在 `headers` 中替换 `${LUSOR_API_KEY}`：
+
+```yaml ~/.config/goose/config.yaml
+extensions:
+  lusor:
+    type: streamable_http
+    name: lusor
+    display_name: Lusor
+    enabled: true
+    uri: "https://mcp.lusor.ai/mcp"
+    headers:
+      Authorization: "Bearer ${LUSOR_API_KEY}"
+    env_keys:
+      - LUSOR_API_KEY
+    timeout: 300
+```
+
+在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 页面创建工作区密钥。
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 的开源 Kits 和 App Skills，让 Goose 遵循经过验证的移动端工作流：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+启用内置 Developer 扩展后，Goose 还可以针对本地 Android 手机（通过 Wi-Fi `adb connect` 和无线调试、USB `adb` 或 Android 模拟器）、本地 iPhone（通过运行 Xcode 的 Mac 使用 `--wda-url` 运行 WebDriverAgent、USB `iproxy` 或 iOS 模拟器）或 Lusor Cloud Phones 运行 [Local CLI](/zh/core/local-cli) 命令（`npx lusor-ai`）。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复方法 |
+| --- | --- | --- |
+| 启动时跳过扩展 | 配置使用了旧版 `type: sse` 或 `url`，而非 `uri` | 在 `config.yaml` 中改为 `type: streamable_http` 和 `uri: "https://mcp.lusor.ai/mcp"`。 |
+| 使用 `headers` 时出现 `401 Unauthorized` | Goose 的密钥存储和环境变量中缺少 `LUSOR_API_KEY` | 通过 `goose configure` 添加 `LUSOR_API_KEY`，或在 shell 中导出它；也可以移除 `headers` 和 `env_keys` 以使用浏览器 OAuth。 |
+| 一次性 `--with-streamable-http-extension` 无法读取自定义请求头 | 单次运行的 CLI URL 标志不会附加请求头密钥 | 使用 OAuth 登录，或在 `config.yaml` 中配置带 `headers` 和 `env_keys` 的 `lusor`。 |
+
+有关 Lusor 通过 MCP 允许执行的操作，请参阅[连接 AI 应用](/zh/connect)。

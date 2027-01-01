@@ -1,0 +1,201 @@
+---
+title: "代码回合"
+sidebarTitle: "代码回合"
+description: "在扁平 phone 句柄上运行 JavaScript 脚本，操作原生 iPhone 和 Android 应用，无需智能体模型。可直接向每个手机动词传入快照 ref、目标选择器、描述或坐标。"
+---
+
+`code` 回合在扁平的 `phone` 句柄上运行 JavaScript，无需智能体模型。可直接向 `phone.tap`、`phone.type`、`phone.wait` 和 `phone.text` 等手机原生动词传入快照 ref、声明式目标、描述或坐标。原生应用没有 DOM，因此 Lusor 会依据无障碍树和屏幕来匹配目标。若要通过 CDP 在 Android 的 Chrome 上运行 Playwright 本身，请参阅 [Android Chrome 上的 Playwright](/zh/playwright)。脚本返回的值会作为 `output` 返回，并以文本形式呈现。
+
+## 运行脚本
+
+通过 `POST /v1/interact` 从某个地址开始。此脚本会搜索 Android 的设置应用并读取电池电量：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d @- <<'EOF'
+{
+  "url": "app://settings",
+  "code": "await phone.tap({ id: \"com.android.settings:id/search_action_bar\" });\nawait phone.type({ text: \"Search settings\" }, \"battery\");\nawait phone.press(\"Enter\");\nawait phone.tap({ text: \"Battery\", index: 0 });\nreturn await phone.text({ describe: \"the battery percentage at the top\" });"
+}
+EOF
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const battery = await lusor.interact("app://settings", {
+  code: `
+    await phone.tap({ id: "com.android.settings:id/search_action_bar" });
+    await phone.type({ text: "Search settings" }, "battery");
+    await phone.press("Enter");
+    await phone.tap({ text: "Battery", index: 0 });
+    return await phone.text({ describe: "the battery percentage at the top" });
+  `,
+});
+console.log(battery.output);
+```
+
+</CodeGroup>
+
+通过 `POST /v1/interact/{id}` 将下一个脚本发送到同一任务。它会从上一回合结束时的屏幕开始。这里它会再次打开设置，滚动到关于手机，并读取 Android 版本：
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d @- <<'EOF'
+{
+  "code": "await phone.open(\"app://settings\");\nawait phone.scroll(\"down\");\nawait phone.tap({ desc: \"About phone\" });\nreturn await phone.text({ describe: \"the Android version number\" });",
+  "formats": ["markdown"]
+}
+EOF
+```
+
+```ts TypeScript
+const about = await lusor.interact(battery.id, {
+  code: `
+    await phone.open("app://settings");
+    await phone.scroll("down");
+    await phone.tap({ desc: "About phone" });
+    return await phone.text({ describe: "the Android version number" });
+  `,
+  formats: ["markdown"],
+});
+console.log(about.output, about.data?.markdown);
+```
+
+</CodeGroup>
+
+抛出异常的脚本会使该回合失败，`error` 中会保存其消息。手机拒绝操作时会保留自己的错误码，例如 `passcode_prompt`。
+
+在 CLI 中，`npx lusor-ai interact` 除了内联的 `--code` 外，还接受 `--code-file <path>`（或使用 `--code-file -` 从标准输入读取）。多行脚本请使用 `--code-file`，以避免 shell 引号问题和 Windows `.cmd` shim 的换行截断。传入 `--cloud` 可继续托管会话；继续本地会话时省略 `--cloud`：
+
+```bash
+npx lusor-ai interact --cloud --id "$TASK_ID" --code-file ./steps.js
+printf 'const snap = await phone.snapshot();\nreturn snap.elements.map((e) => e.text);\n' | npx lusor-ai interact --cloud --id "$TASK_ID" --code-file -
+```
+
+## `phone` 句柄
+
+每个脚本都会收到扁平的 `phone` 句柄。没有 `page` 对象，也没有链式定位器 API。
+
+### 目标形式
+
+可直接向目标类动词（`phone.tap`、`phone.longTap`、`phone.type`、`phone.press`、`phone.wait`、`phone.text`、`phone.visible` 和 `phone.count`）传入目标：
+
+| 目标 | 匹配内容 |
+| --- | --- |
+| `"e4"` 或 `{ ref, seq? }` | 通过 `phone.snapshot()` 返回的带代际快照 `ref`（`"e0"`、`"@e0"`、`"s1:e0"` 或 `{ ref, seq }`）匹配元素。 |
+| `{ text, index? }` | 屏幕上绘制的可见文本。可选的从 0 开始的 `index` 在存在多个匹配时选择一个。 |
+| `{ desc, index? }` | 无障碍标签。在 Android 上，匹配元素的文本，或在元素不显示文本时匹配其内容描述。支持从 0 开始的 `index`。 |
+| `{ id, index? }` | 元素 id：Android 资源 id 或 iPhone 无障碍标识符。在 Android 上，只比较最后一个 `/` 之后的部分。支持从 0 开始的 `index`。`{ res, index? }` 可作为输入别名接受，同时传入 `id` 和 `res` 会被拒绝。 |
+| `{ describe }` | 用自然语言描述的元素，例如 `"the search field at the top"`。不接受 `index`。 |
+| `{ x, y }` | 以像素为单位的屏幕坐标。仅在 `phone.tap` 和 `phone.longTap` 上支持。 |
+
+### 动词
+
+| 方法 | 作用 |
+| --- | --- |
+| `phone.snapshot(options?)` | 读取当前屏幕并返回 `{ seq, app, title, elements }`，其中 `seq` 单调递增。每个元素使用 `{ ref, type, text, desc, res, box }`，`ref` 为带代际的 `"e0"`、`"e1"` 等（注意这里的 `type`、`box` 和 `res` 与 `direct` `state` 中的 `class`、`frame` 和 `id` 不同）。在 iPhone 上，当默认过滤后的树中缺少某个元素时，传入 `{ full: true }` 以包含完整的无障碍树。 |
+| `phone.screenshot()` | 截取当前屏幕的截图。 |
+| `phone.tap(target, opts?)` | 点击目标（`"e4"`、`{ ref, seq? }`、`{ text, index? }`、`{ desc, index? }`、`{ id, index? }`、`{ describe }` 或 `{ x, y }`）。可选的 `{ timeout }` 设置等待超时，单位为毫秒。 |
+| `phone.longTap(target, opts?)` | 长按目标。可选的 `{ duration, timeout }` 单位为毫秒。 |
+| `phone.type(target, text, opts?)` | 聚焦目标并替换文本字段中的文本，或设置受支持的滑块（例如 `"30%"`）或 iPhone 选择器滚轮（例如 `"35"`）。可选的 `{ timeout }` 单位为毫秒。 |
+| `phone.press(key, target?, opts?)` | 按下按键，例如 `"Enter"`。提供 `target` 时会先聚焦该目标。可选的 `{ timeout }` 单位为毫秒。 |
+| `phone.back()` | 返回上一屏。 |
+| `phone.home()` | 返回主屏幕。 |
+| `phone.scroll(direction)` | 滚动半屏。`direction` 为 `"up"`、`"down"`、`"left"` 或 `"right"`，表示要显示的内容，因此 `"down"` 会显示更靠下的行。 |
+| `phone.swipe(from, to)` | 在屏幕上滑动。接受 `(from, to)`、`{ from, to }`、`{ startX, startY, endX, endY }` 或方向字符串。 |
+| `phone.open(target, opts?)` | 打开 `app://...` 地址、`https://...` URL 或自定义 scheme/intent（`{ app?, action?, extras?, freshLaunch? }`）。`freshLaunch: true` 会先停止应用再冷启动。参见 [冷启动应用](/zh/interact#冷启动应用)。 |
+| `phone.wait(msOrTarget, opts?)` | 等待 `ms` 毫秒（`phone.wait(500)`），或等待目标（`phone.wait(target, { state, scroll?, timeout? })`，其中 `state` 为 `"visible"` 或 `"gone"`）。传入 `scroll: true` 可在等待屏幕外目标时滚动列表。 |
+| `phone.text(target)` | 返回匹配元素的文本。 |
+| `phone.visible(target)` | 当匹配元素在屏幕上时返回 `true`。 |
+| `phone.count(target)` | 返回匹配目标的数量。 |
+
+### 系统快捷操作
+
+| 方法 | 作用 |
+| --- | --- |
+| `phone.clipboard.get()` | 读取当前剪贴板文本。 |
+| `phone.clipboard.set(text)` | 将 `text` 写入手机剪贴板。 |
+| `phone.notifications.list()` | 列出手机上的当前通知。 |
+| `phone.files.push(remotePath, contentBase64)` | 将 base64 编码的文件字节写入手机上的 `remotePath`。仅限 Android。 |
+| `phone.files.pull(remotePath)` | 从手机上的 `remotePath` 读取文件。仅限 Android。 |
+
+## 快照 ref 与 StaleRefError
+
+调用 `await phone.snapshot()` 检查当前屏幕。它返回 `{ seq, app, title, elements }`，其中每个元素使用 `{ ref, type, text, desc, res, box }`，`ref` 为带代际的 `"e0"`、`"e1"` 等。与使用 `class`、`frame` 和 `id` 的 `direct` `state` 不同，`phone.snapshot()` 使用 `type`、`box` 和 `res`。可直接将 ref 传给 `phone.tap`、`phone.longTap`、`phone.type`、`phone.press`、`phone.wait`、`phone.text`、`phone.visible` 或 `phone.count`：
+
+```js
+const snap = await phone.snapshot();
+const search = snap.elements.find((el) => el.text === "Search settings");
+await phone.type({ ref: search.ref, seq: snap.seq }, "battery");
+await phone.press("Enter");
+
+const results = await phone.snapshot();
+const battery = results.elements.find((el) => el.text === "Battery");
+await phone.tap({ ref: battery.ref, seq: results.seq });
+```
+
+每个 `ref` 都绑定到其快照 `seq`。任何改变屏幕的操作都会使先前的 ref 失效，因此在点击、输入、滚动或导航后，若要定位另一个 ref，请再次调用 `await phone.snapshot()`。
+
+如果脚本定位的是来自较旧或已失效快照的 ref，或手机发生变化后来自上一回合的 ref，则不会执行点击或输入。该调用会抛出错误，其消息以 `StaleRefError:` 开头，并且可能包含最新的屏幕文本，而不是结构化的快照对象。捕获该错误并在同一脚本中调用 `phone.snapshot()` 进行结构化恢复：
+
+```js
+try {
+  await phone.tap({ ref: target.ref, seq: snap.seq });
+} catch (err) {
+  if (String(err?.message ?? "").startsWith("StaleRefError:")) {
+    const fresh = await phone.snapshot();
+    const updated = fresh.elements.find((el) => el.text === "Battery");
+    if (updated) await phone.tap({ ref: updated.ref, seq: fresh.seq });
+  } else {
+    throw err;
+  }
+}
+```
+
+如果未捕获 `StaleRefError`，该回合会以 `failed` 结束，`error` 中会保存 `StaleRefError:` 消息。
+
+## 等待并滚动到目标
+
+向 `phone.wait(target, { state: "visible", scroll: true })` 传入 `{ scroll: true }`，可滚动列表直到目标出现。滚动方式取决于该回合的 `read`：
+
+- **`"hybrid"`（默认）和 `"tree"`。** 每个声明式目标都会滚动列表，直到元素显示。
+- **`"screen"`。** 带有 `{ text }`、`{ desc }` 或 `{ id }` 的目标会滚动屏幕图片以查找元素。`{ describe }` 目标只等待元素出现，不会滚动。当所描述的元素在屏幕外时，请先调用 `phone.scroll("down")`。
+
+对于快照 `{ ref, seq }` 目标，`phone.wait(target, { state })` 会针对该快照 ref 检查一次可见性；如果可见性不匹配则抛出 `TimeoutError`，如果 ref 已失效则抛出 `StaleRefError`。
+
+## 未知方法与选项
+
+调用 `phone` 未定义的方法会使该回合失败。选项对象中的未知选项键会被忽略，除非被明确拒绝：
+
+- `phone.scroll(direction, { behavior })` 会使该回合失败。滚动没有 `behavior`。
+- 带 `duration` 选项的 `phone.swipe` 会使该回合失败。滑动没有 `duration`。
+- 在同一目标对象中同时传入 `id` 和 `res` 会使该回合失败。
+
+## 代码回合的费用
+
+`code` 回合按脚本运行器已开始的分钟数计费，每分钟 2 积分，因此至少为 2（1 分 1 秒 = 4），未启动运行器时为 0。其 AI 检查已包含在内。`formats` 另行计费。参见 [回合的费用](/zh/interact#每轮的费用)。
+
+## 相关
+
+<CardGroup cols={2}>
+  <Card title="提示回合" icon="comments" href="/zh/interact/prompt">
+    用自然语言给出指令，而不是脚本。
+  </Card>
+  <Card title="回合与会话" icon="layer-group" href="/zh/interact/sessions">
+    继续任务、停止回合并安全重试。
+  </Card>
+  <Card title="Android Chrome 上的 Playwright" icon="chrome" href="/zh/playwright">
+    通过 CDP 将 Playwright 或 Puppeteer 连接到 Android 手机上的 Chrome。
+  </Card>
+</CardGroup>

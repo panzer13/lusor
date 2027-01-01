@@ -1,0 +1,230 @@
+---
+title: "选择调用方式"
+icon: "signs-post"
+description: "选择合适的 Lusor 接口：Web API (/v1/web/*)、Interact、Agent、Kits 与 phone-cli，或屏幕读取（Scrape、Map、Crawl）。"
+---
+
+Lusor 将公开网页查询与真机执行分开，让你的工作流保持快速且可预测：
+
+1. **无需手机的公开网页查询（`POST /v1/web/*`、`client.web.*`）。** 调用同步的 [Web API](/zh/core/web-api)，覆盖 10 个来源的 29 个公开端点（包括 6 个 AI Search 端点，每个 3 credits），消耗 1 到 5 credits 和 0 手机分钟，然后在需要时将返回的 `appUrl` 或 `webUrl` 链接交给手机处理。
+2. **交互式与自主手机控制（`Interact`、`Agent`、`Kits`、`phone-cli`）。** 驱动真实的 Cloud iPhone（按月付费 $80/月，或按年付费 $65/月，即 $780/年）、订阅制 Cloud Android 手机（按月付费 $40/月，或按年付费 $32/月，即 $384/年）、按量付费的 Cloud Android 手机（开机每分钟 20 credits），或你自己配对的手机。使用 [`phone-cli`](/zh/core/phone-cli)（无需 Xcode 的原生 iOS 27+ 与 Android 控制）或 [`npx lusor-ai`](/zh/core/local-cli) 在本地运行工作流，无需 Lusor 账号，并安装可运行的 [Kits & App Skills](/zh/core/kits-and-app-skills)。
+3. **直接屏幕读取（`Scrape`、`Map`、`Crawl`）。** 当你已经拥有 `app://` 地址时，可将屏幕读取为 Markdown、经页面校验的 JSON（任何未在屏幕上找到的值都会在 `metadata.unverified` 中标记）以及截图。托管版 `Crawl` 会遍历行和标签页来读取页面并构建你的工作区地图；`Map` 则从该索引中列出已知地址，无需打开应用。
+
+所有托管端点均可通过 REST API、SDK 和 MCP 使用。`/v1/web/*` 和 `/v1/map` 以托管方式运行，无需手机；而 `interact`、`agent`、`scrape` 和 `crawl` 运行在配对的个人手机或 [Lusor Cloud Phone](/zh/phones/personal-vs-cloud) 上。使用 `npx lusor-ai --cloud` 支持 `map`、`crawl`、`interact`、`run` 和 `scrape`（仅 Markdown 和截图；结构化 JSON 抓取请使用托管 REST API、SDK 或 MCP）。无需 Lusor 账号的本地 `npx lusor-ai` 可直接在你自己的手机上执行 `scrape`（Markdown、截图或本地视频）、`crawl`、`interact` 和 `run`。
+
+```mermaid
+flowchart LR
+  start(["你需要什么？"])
+
+  subgraph nophone ["无需手机（0 手机分钟）"]
+    web["Web API\nPOST /v1/web/*"]
+    map["Map\nPOST /v1/map"]
+  end
+
+  subgraph phone ["在真实手机上运行"]
+    interact["Interact\nPOST /v1/interact"]
+    agent["Agent\nPOST /v1/agent"]
+    scrape["Scrape\nPOST /v1/scrape"]
+    crawl["Crawl\nPOST /v1/crawl"]
+  end
+
+  start -->|"跨 10 个来源的公开查询"| web
+  start -->|"应用名称，需要已知的 app:// 地址"| map
+  start -->|"已知屏幕 + 步骤、代码或直接操作"| interact
+  start -->|"用自然语言描述目标"| agent
+  start -->|"确切的 app:// 屏幕地址，无需步骤"| scrape
+  start -->|"起始页面，读取屏幕并构建地图"| crawl
+```
+
+<CardGroup cols={2}>
+  <Card title="Web API (/v1/web/*)" icon="globe" href="/zh/core/web-api">
+    跨 10 个公开来源的同步查询，消耗 1 到 5 credits 和 0 手机分钟，并可交接给真实手机。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    打开屏幕并以 phone.* 代码、自然语言提示或直接手机操作来执行步骤。
+  </Card>
+  <Card title="Agent" icon="robot" href="/zh/core/agent">
+    用一条提示描述你想要的结果，返回文本或结构化 JSON。
+  </Card>
+  <Card title="phone-cli & Kits" icon="terminal" href="/zh/core/phone-cli">
+    从终端驱动本地 iOS 27+ iPhone、Android 手机和 --cloud 手机，或运行 MIT Kits。
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/zh/core/scrape">
+    读取你已有 `app://` 地址的单个屏幕，无需额外步骤。
+  </Card>
+  <Card title="Map & Crawl" icon="sitemap" href="/zh/core/map">
+    用 Map 立即列出已知的 `app://` 地址，或用 Crawl 读取屏幕并构建工作区地图。
+  </Card>
+</CardGroup>
+
+## 对比各调用方式
+
+| 调用 | 适用场景 | 功能 | 是否使用手机 |
+| --- | --- | --- | --- |
+| [Web API](/zh/core/web-api) | 在 10 个受支持来源上进行公开查询、AI 搜索提示、个人资料、视频、商品或应用 ID 查询 | 同步返回结构化 JSON，消耗 1 到 5 credits，并提供 `webUrl` 和 `appUrl` 字段用于移动端交接。 | 否（0 手机分钟） |
+| [Interact](/zh/interact) | 已知屏幕或应用，且到达或操作它需要搜索、点击或登录等步骤 | 打开地址，以 `phone.*` 代码、提示或直接手机操作执行你的步骤，并返回答案。后续轮次继续同一任务。 | 是 |
+| [Agent](/zh/core/agent) | 只知道你想要的结果 | 在真实手机上用一条提示运行一个任务，并以文本或你指定结构的 JSON 返回答案。 | 是 |
+| [Scrape](/zh/core/scrape) | 已知屏幕的确切 `app://` 地址，且无需步骤 | 按固定规则跟随地址，将页面返回为 Markdown、经页面校验的 JSON 字段或截图。 | 是 |
+| [Map](/zh/core/map) | 已知应用，但不知道屏幕地址 | 立即从你的工作区地图和基础地图中列出已知的 `app://` 地址。从不打开应用。 | 否 |
+| [Crawl](/zh/core/crawl) | 已知起始页面，并希望将其子页面和路由加入工作区地图 | 打开每个允许的行和标签页，将每个页面返回为 Markdown，并将发现的路径记录到工作区地图供 Map 使用。 | 是 |
+
+<div id="settings-about-five-ways" />
+
+## 使用 TypeScript SDK 的六个示例
+
+<CodeGroup>
+
+```ts Web API
+const search = await lusor.web.appStore.search({
+  query: "podcast",
+  country: "us",
+  limit: 5,
+});
+console.log(search.creditsUsed, search.data.apps[0]?.appUrl);
+```
+
+```ts Interact
+const name = await lusor.interact("app://settings/general/about", {
+  code: 'return await phone.text({ text: "Name" });',
+});
+console.log(name.output);
+```
+
+```ts Agent
+const answer = await lusor.agent({
+  prompt: "In Settings, read this iPhone's iOS version.",
+  schema: { type: "object", properties: { version: { type: "string" } } },
+});
+console.log(answer.data);
+```
+
+```ts Scrape
+const about = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown"],
+});
+console.log(about.markdown);
+```
+
+```ts Map
+const map = await lusor.map("app://settings", { search: "about" });
+const first = map.links[0];
+if (first) console.log((await lusor.scrape(first.url)).markdown);
+```
+
+```ts Crawl
+const general = await lusor.crawl("app://settings/general", {
+  limit: 30,
+  maxDiscoveryDepth: 1,
+});
+for (const page of general.data) console.log(page.metadata.url);
+```
+
+</CodeGroup>
+
+每个示例都使用 [TypeScript SDK](/zh/sdks/typescript)，并配合 `const lusor = new LusorClient({ apiKey })`。
+
+<div id="scrape-an-android-screen-to-markdown-or-json" />
+
+## 将 Android 屏幕读取为 Markdown 或 JSON
+
+你可以使用开源 [Local CLI](/zh/core/local-cli)（通过 Wi-Fi `adb connect` 或无线调试、USB `adb` 或 Android 模拟器运行 `npx lusor-ai`；无需 Mac）直接将 Android 应用屏幕读取为 Markdown，无需模型密钥和 Lusor 账号；也可以通过 Lusor Cloud 提取经页面自身文本校验的结构化 JSON 字段（`scrape` 会将任何未在屏幕上找到的值在 `metadata.unverified` 中标记为 `null`）：
+
+<CodeGroup>
+
+```bash Local Android CLI (Markdown, no account)
+npx lusor-ai scrape app://settings --formats markdown
+```
+
+```ts Cloud SDK (Markdown + page-checked JSON)
+const doc = await lusor.scrape("app://settings/about-phone", {
+  formats: [
+    "markdown",
+    {
+      type: "json",
+      schema: {
+        type: "object",
+        properties: {
+          androidVersion: { type: "string" },
+          model: { type: "string" },
+        },
+      },
+    },
+  ],
+});
+console.log(doc.markdown, doc.json, doc.metadata.unverified);
+```
+
+</CodeGroup>
+
+有关 schema 限制以及 `metadata.unverified` 如何防止字段幻觉，请参阅 [将字段提取为 JSON](/zh/core/scrape/json)。
+
+<div id="lusor-core-vs-web-scrapers" />
+
+## Web API、网页抓取器与真实手机
+
+选择能够到达所需数据或操作的最轻量层级：
+
+| 需求 | 最佳选项 | 原因 |
+| --- | --- | --- |
+| 在 AI Search、App Store、Play Store、Google Maps、Google Shopping、YouTube、TikTok、X、Instagram 或 Amazon 上进行公开查询 | **Lusor Web API**（`POST /v1/web/*`） | 同步返回 JSON，消耗 1 到 5 credits 和 0 手机分钟，并提供 `webUrl` 和 `appUrl` 字段用于移动端交接。 |
+| 上述 10 个来源之外的任意开放网页、文档或公开 HTML | **网页抓取器**（如 Firecrawl） | 当页面是公开 HTML 时，比驱动移动操作系统更快、更便宜。有关将开放网页读取与已登录移动应用结合使用，请参阅 [Firecrawl + Lusor](/zh/connect/firecrawl)。 |
+| 仅限移动端的屏幕、已登录的 iOS 或 Android 应用、原生信息流、短信/邮件流程或写入操作 | **真实手机上的 Lusor**（`Interact`、`Agent`、`Scrape`、`Crawl`、`Kits`、`phone-cli`） | 驱动真实的 iPhone 或 Android 手机，具备真实设备指纹、持久登录的应用配置，以及住宅或移动代理。 |
+
+## Map 还是 Crawl
+
+Map 和 Crawl 都基于应用的 `app://` 地址工作，但方向相反。
+
+- **Map 读取已知内容。** 它通过一次请求，从你工作区先前运行记录的屏幕以及 Lusor 提供的基础地图中返回答案。它从不打开应用，不占用手机，也不运行模型。没有任何运行访问过的应用会返回空列表。
+- **Crawl 操作手机并构建工作区地图。** 托管屏幕抓取会打开应用，点击每个允许的行和标签页，将读取的页面返回为 Markdown，并记录发现的屏幕和命名步骤，以便后续 Map 列出它们（`Scrape`、`Interact` 和 `Agent` 运行也会贡献数据）。本地抓取和视频信息流抓取不会更新工作区地图；[`phone-cli`](/zh/core/phone-cli) 中的 `phone walk` 会在你的电脑上构建单独的本地地图文件。
+
+先从 Map 开始。当 Map 对该应用没有内容时，或当你希望将页面内容和新路径加入工作区地图时，运行托管 Crawl。
+
+## Agent 还是 Agents & sessions
+
+这两个名称听起来相似，但职责不同。
+
+- **[Agent](/zh/core/agent)** 用一条提示运行一个任务（`POST /v1/agent`），以 `data` 返回答案，之后不保留助手。当你不知道到达屏幕的路径时，用它完成一次性任务或提取数据。
+- **[Agents & sessions](/zh/agents/create-an-agent)** 是保存的助手。保存的 agent 有名称、模型、最多一部手机、轮次历史，以及可选的定时 **routines**。你向它发送轮次、跟踪每个会话并回答它的问题。当助手需要在任务之间保留上下文时使用它。
+
+## Scrape 还是 Interact
+
+Scrape 就是不带步骤的 Interact。`POST /v1/interact` 只提供地址而不提供 `prompt` 或 `code` 时，启动的任务与 `POST /v1/scrape` 相同。当地址足够时使用 Scrape。当屏幕需要先搜索、点击或登录时，或当你希望在 Scrape、Web API 交接或 Agent 任务结束的屏幕上继续操作时，使用 Interact。
+
+## 共享行为
+
+- **地址。** Interact、Scrape、Map 和 Crawl 接受 `app://` 地址。Agent 接受 `prompt`。Web API 按来源接受结构化 JSON 输入。参见[地址](/zh/core/scrape/addresses)。
+- **任务与同步调用。** Interact、Scrape、Crawl 和 Agent 会在手机上启动任务，并返回一个同时作为会话 ID 的 ID。Web API（`/v1/web/*`）和 Map 在单个请求中同步返回，不占用手机分钟数。Lusor 没有公开的 Jobs API；参见[核心概念](/zh/concepts)。
+- **一部手机，一个任务。** 一部手机一次只运行一个任务。发送到忙碌手机的新任务会等待。使用现有任务 ID 发送的 Interact 轮次则会返回 `429 device_busy`。
+- **读取模式。** `read` 设置手机调用读取屏幕的方式。参见[读取模式](/zh/core/scrape/read-modes)。
+- **互联网与代理。** 手机调用使用所选手机自身的连接。在 Lusor Cloud Phones 上，可以选择轮换住宅或移动 IP，在符合条件的 Cloud Android 套餐上保留 Persistent IP，或接入你自己的代理。参见 [Lusor Internet](/zh/phones/internet-and-static-ip) 和[代理](/zh/core/scrape/proxies)。
+- **手机与录制。** 本地 `phone-cli` 无需 Xcode 即可驱动真实的 iOS 27+ iPhone，并可通过 USB、Wi-Fi 或模拟器驱动 Android 手机，无需 Lusor 账号和模型密钥。本地 `npx lusor-ai` 可在 Android 上运行，无需 Mac 和 Lusor 账号（通过 Wi-Fi、USB 或模拟器使用 `adb`），并且仅在你传入 `--record` 时在本地保存 `recording.mp4` 和 `steps.json`；本地 `npx lusor-ai` 的 iPhone 运行需要装有 Xcode 并运行 WebDriverAgent 的 Mac（`--wda-url`、USB `iproxy` 或 iOS Simulator）。对于托管的 Lusor Cloud 调用，可通过 [Lusor AI](/zh/help/install-the-iphone-app)（TestFlight 测试版，无需电脑）通过 Wi-Fi 配对 iOS 27+ iPhone；通过 **Lusor AI** 和一次性 Chrome 或 Edge USB 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi）通过 Wi-Fi 配对 iOS 26.4+ iPhone；通过 [Lusor for Mac](/zh/help/connect-your-iphone) 配对 iOS 17 至 26.3 iPhone；或通过 [Lusor Launcher](/zh/help/connect-your-android) 配对 Android 12+ 手机；也可以开通 Cloud iPhone（按月 $80/月，按年计费 $65/月，即 $780/年）、订阅制 Cloud Android（按月 $40/月，按年计费 $32/月，即 $384/年）或按量付费 Cloud Android（每开机分钟 20 credits）。托管 Agent 会话默认录制。
+
+## 基准测试说明
+
+在 2026 年 11 月 9 日的 Lusor 生产版本（DeepSeek V4.1 Flash，低推理强度）上，Lusor Harness 在 Mobilerun 的 AndroidWorld 评分器分支上得分 116/116，在 Google 原始评分器上得分 114/116，每个任务的中位耗时为 48.2 秒，全部 116 个任务的模型总成本为 $2.95。`lusor-ai/lusor` 中的开源 CLI 和本地运行器是单独的发布版本，尚未进行基准测试。参见 [AndroidWorld 结果](/zh/benchmarks/androidworld-results)。
+
+## 常见问题
+
+<div id="how-do-i-scrape-an-android-app-screen-to-markdown-or-json-without-an-api" />
+
+### 如何在不使用 API 的情况下将 Android 应用屏幕读取为 Markdown 或 JSON？
+
+通过 Wi-Fi（`adb connect` 或无线调试）、USB `adb` 或模拟器连接 Android 手机，然后在本地运行 `npx lusor-ai scrape app://<app> --formats markdown`，无需 Lusor 账号。本地 `npx lusor-ai` 无需账号即可支持 `scrape`（Markdown、截图或本地视频）、`crawl`、`interact` 和 `run`。在 Lusor Cloud 上，`npx lusor-ai --cloud` 支持 `map` 以及 Markdown 或截图抓取，而经过页面校验的结构化 `json` 抓取可通过托管 REST API、SDK 和 MCP 使用。对已配对的个人手机或 Cloud Phone 调用 `lusor.scrape()` 并传入 `formats: [{ type: "json", schema }]`，或者在到达屏幕需要多步导航时使用带 `schema` 的 `lusor.agent()`。
+
+### Lusor 如何防止 JSON 抓取中出现幻觉字段？
+
+在 `scrape` 中，Lusor 返回结果前会将每个提取出的字符串和数字与页面自身文本进行核对。任何未出现在屏幕上的字段值都会返回为 `null`，并在 `metadata.unverified` 中列出。参见[将字段提取为 JSON](/zh/core/scrape/json)。
+
+<div id="do-i-need-a-mac-or-a-cloud-phone-to-extract-app-data" />
+
+### 控制手机或读取应用数据需要 Mac 或 Cloud Phone 吗？
+
+对于 Android、iOS 26.4+ Cloud 配对，或使用 `phone-cli` 进行本地 iOS 27+ 控制，都不需要。本地 `phone-cli` 无需 Xcode 即可控制真实的 iOS 27+ iPhone，并可通过 USB、Wi-Fi 或模拟器控制 Android 手机。本地 Android CLI 运行（`npx lusor-ai`）和已配对的个人 Android 手机（通过 Lusor Launcher 连接 Android 12+）不需要 Mac，也不需要 Cloud Phone。对于 Lusor Cloud iPhone 配对，iOS 27+ 可在 **Lusor AI**（TestFlight 测试版）中通过 Wi-Fi 配对，无需电脑；iOS 26.4+ 可通过 **Lusor AI** 和一次性 Chrome 或 Edge USB 配对进行 Wi-Fi 配对（无需 Mac 或 Xcode；目前仅支持 Wi-Fi）。只有 iOS 17 至 26.3 的 Cloud 配对（**Lusor for Mac**）和本地 `npx lusor-ai` 的 iPhone WDA 运行需要装有 Xcode 的 Mac。Cloud iPhone（按月 $80/月，按年计费 $65/月，即 $780/年）、订阅制 Cloud Android（按月 $40/月，按年计费 $32/月，即 $384/年）和按量付费 Cloud Android（每开机分钟 20 credits）完全不需要本地硬件，而 `/v1/web/*` 查询完全不需要手机。
+
+<div id="when-should-i-use-a-web-scraper-instead-of-lusor" />
+
+### 什么时候应该使用 `/v1/web/*`、网页抓取器或真实手机？
+
+对于 10 个受支持来源的同步公开查询，使用 `POST /v1/web/*`，费用为 1 至 5 credits，占用 0 手机分钟。对于这 10 个来源之外的任意公开 HTML 页面，使用网页抓取器。只要工作流需要已登录的 iOS 或 Android 应用、仅限移动端的状态或写入操作，就使用真实手机（`Interact`、`Agent`、`Scrape`、`Crawl` 或 `Kits`）。
+
+最后更新：2026-12-30

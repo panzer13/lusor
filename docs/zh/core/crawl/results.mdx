@@ -1,0 +1,82 @@
+---
+title: "结果"
+description: "一次爬取返回的内容：状态、读取到的每个页面的 Markdown、停止位置，以及无法返回的页面。"
+---
+
+使用 `GET /v1/crawl/{id}` 或 SDK 的 `getCrawlStatus(id)` 读取爬取结果。爬取运行期间，`data` 已经包含目前存储的页面。第一次读到 `completed` 时，会包含所有页面。
+
+## 响应
+
+| 字段 | 说明 |
+| --- | --- |
+| `success` | 爬取失败或被取消后为 `false`。 |
+| `id` | 任务 id，同时也是该爬取会话的 id。 |
+| `status` | 爬取当前所处状态。参见[启动与状态](/zh/core/crawl#启动与状态)。 |
+| `completed`、`total` | 目前存储的页面数。爬取在到达列表行之前无法知道列表有多少行，因此这两个数字相同。 |
+| `data` | 已存储的页面，起始页排在最前。爬取运行期间，包含目前存储的页面。 |
+| `creditsUsed` | 该任务目前已扣除的积分。参见[积分](/zh/core/crawl#积分)。 |
+| `expiresAt` | 页面离开你套餐历史窗口的时间。套餐永久保留时为 `null`。 |
+| `next` | 始终为 `null`。所有页面都在 `data` 中。 |
+| `stoppedAt` | 遍历停止的位置，格式为 `{ url, handle }`，适用于在列表结束前停止的情况，包括达到 `limit` 时。参见[恢复爬取](/zh/core/crawl/resume)。 |
+| `continues` | 本次爬取所恢复的爬取 id。仅出现在恢复的爬取中。 |
+| `liveViewUrl` | 爬取运行期间指向手机的只读观看链接。参见[观看运行](/zh/core/crawl#观看运行)。 |
+| `error` | 爬取失败的原因。对于已完成但在遍历结束前停止的爬取，若停止原因不是 `limit`，此处会说明原因。其他情况为 `null`。 |
+
+## 页面
+
+`data` 中的每一项对应一个页面：
+
+| 字段 | 说明 |
+| --- | --- |
+| `markdown` | 页面的 Markdown 形式，与 [Scrape](/zh/core/scrape#响应) 返回的格式相同。 |
+| `warning` | 爬取在到达此页面途中关闭的中断，以及每个中断的关闭方式。未关闭任何中断时不存在。参见[中断](/zh/core/crawl#中断)。 |
+| `metadata.url` | 页面地址。Scrape 可以跟随该地址。 |
+| `metadata.sourceURL` | 相同的地址。 |
+| `metadata.title` | 页面标题，读取到标题时存在。 |
+| `metadata.depth` | 距起始页的步数。`0` 表示起始页。 |
+| `metadata.screensRead` | 读取了该页面的多少个屏幕。 |
+| `metadata.reachedEnd` | 读取到达页面末尾时为 `true`。 |
+| `metadata.handle` | 打开该页面的行的行句柄。起始页和标签页上不存在。参见[恢复爬取](/zh/core/crawl/resume)。 |
+
+起始页存储为其标题，然后按列表顺序为遍历列出的每一行存储一行。其 `screensRead` 统计爬取在起始页上读取的每个列表屏幕，`reachedEnd` 表示遍历是否到达列表末尾。使用 `limit: 1` 或 `maxDiscoveryDepth: 0` 时不会遍历，起始页按 Scrape 的方式读取。
+
+## 未返回的页面
+
+`GET /v1/crawl/{id}/errors` 列出爬取无法读取或存储的每个页面及其原因。对于失败的爬取，还会列出爬取停止的原因。
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/crawl/$TASK_ID/errors" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const job = await lusor.crawl("app://settings", { limit: 30 });
+const { errors } = await lusor.getCrawlErrors(job.id);
+for (const e of errors) console.log(e.url, e.error);
+```
+
+</CodeGroup>
+
+```json
+{
+  "errors": [
+    {
+      "id": "5d8e4990-…",
+      "timestamp": "2026-12-05T14:20:00.000Z",
+      "url": "app://settings/backup",
+      "error": "other_app: the row opens com.google.android.gms, not com.android.settings; a crawl reads no other app, so it went Back to the list and went on"
+    }
+  ],
+  "robotsBlocked": []
+}
+```
+
+当某行的点击未打开其页面、点击后的屏幕无法确认为该行的页面、打开了其他应用，或页面需要手机密码时，该行会列在此处。`robotsBlocked` 始终为空，因为应用没有 robots.txt。被 `includePaths` 和 `excludePaths` 排除的行不会列出。
+
+当爬取无法证明起始列表的顶部时，会在打开任何行之前以 `TOP_UNPROVEN` 停止。如果爬取结束时手机的屏幕流没有画面，会以 `stream_unavailable` 失败，并保留已存储的页面。

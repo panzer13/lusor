@@ -1,0 +1,229 @@
+---
+title: "Microsoft Agent Framework"
+description: "通过 MCPStreamableHTTPTool 或 McpWorkbench，经由 Streamable HTTP 将 Microsoft Agent Framework（以及正在迁移到它的 AutoGen 应用）连接到 Lusor。"
+---
+
+Microsoft Agent Framework（Python 中的 `agent-framework-core` 和 .NET 中的 `Microsoft.Agents.AI`）是微软的统一继任者，整合了 AutoGen 和 Semantic Kernel。在 Python（`agent-framework-core`）中，使用 `MCPStreamableHTTPTool`（`static_headers` 或 `header_provider`、`allowed_tools` 和 `approval_mode`）通过 Streamable HTTP 连接到 Lusor。在 .NET（`Microsoft.Agents.AI`）中，通过官方 `ModelContextProtocol` C# SDK 连接，并将发现的 `AITool` 对象传入 `AsAIAgent(tools: ...)`。现有的 AutoGen（`autogen-agentchat` 和 `autogen-ext[mcp]`）应用在迁移期间可以继续使用 `McpWorkbench`、`StreamableHttpServerParams` 和 `FunctionTool` 保持连接。
+
+## 前提条件
+
+- **Microsoft Agent Framework（Python）：** Python 3.10 或更高版本（推荐 Python 3.11 到 3.14）、`agent-framework-core`、你的模型提供商包（例如带 `azure-identity` 的 `agent-framework-foundry`）、`mcp>=2.2.0,<3` 以及 `httpx`。
+- **AutoGen 兼容性（Python）：** Python 3.10 或更高版本、`autogen-agentchat>=0.5.0`、`autogen-core>=0.5.0`、`autogen-ext[mcp]>=0.5.0`、`mcp>=1.9.0,<2.0.0` 以及 `httpx`。
+- 从 [Lusor 应用](https://app.lusor.ai) 的 **API keys** 获取 Lusor 工作区 API 密钥，并从你的密钥管理器或运行时环境加载为 `LUSOR_API_KEY`（不要将密钥写入 shell 历史、仓库文件或静态请求头）。参见 [身份验证](/zh/authentication)。
+- 在 **Phones** 下至少有一台已连接的手机：已配对的个人 iPhone 或 Android 手机，或 Cloud Android / Cloud iPhone [Lusor Phone](/zh/phones/personal-vs-cloud)。
+
+安装 Microsoft Agent Framework 包：
+
+```bash
+pip install agent-framework-core agent-framework-foundry "mcp>=2.2.0,<3" azure-identity httpx
+```
+
+从密钥管理器或未纳入版本控制的 `.env` 文件加载 `LUSOR_API_KEY`（运行 agent 轮次时还需加载你的 Microsoft Foundry 或模型提供商凭据）。
+
+## 方案 1：Microsoft Agent Framework `MCPStreamableHTTPTool`
+
+使用 `Authorization: Bearer <key>` 对 `https://mcp.lusor.ai/mcp` 进行身份验证后，会暴露 27 个 API 密钥工具（在交互式客户端中通过 OAuth 登录会暴露 20 个工具）。`MCPStreamableHTTPTool` 接受 `static_headers` 用于工作区密钥，或接受 `header_provider` 用于从宿主上下文派生的每次运行令牌；两者都只向配置的源发送认证请求头，并在跨源重定向时将其剥离。
+
+开始时将 `allowed_tools` 限制为 `lusor_list_phones` 和 `lusor_check_connection`，并设置 `approval_mode` 为 `"default": "always_require"`，以便手机变更操作需要显式批准。
+
+```python ms_agent_framework_mcp.py
+from __future__ import annotations
+
+import asyncio
+import os
+
+from agent_framework import Agent, MCPStreamableHTTPTool
+from agent_framework.foundry import FoundryChatClient
+from azure.identity.aio import AzureCliCredential
+
+
+async def main() -> None:
+    api_key = os.environ["LUSOR_API_KEY"].strip()
+    if not api_key:
+        raise ValueError("Set LUSOR_API_KEY in your environment.")
+
+    mcp_tool = MCPStreamableHTTPTool(
+        name="lusor",
+        url="https://mcp.lusor.ai/mcp",
+        static_headers={"Authorization": f"Bearer {api_key}"},
+        allowed_tools=["lusor_list_phones", "lusor_check_connection"],
+        approval_mode={
+            "never_require_approval": ["lusor_list_phones", "lusor_check_connection"],
+            "default": "always_require",
+        },
+    )
+
+    async with mcp_tool:
+        print("Connected to Lusor MCP:", mcp_tool.name)
+
+        if os.environ.get("RUN_AGENT") == "1":
+            async with (
+                AzureCliCredential() as credential,
+                Agent(
+                    client=FoundryChatClient(credential=credential),
+                    name="LusorMobileAgent",
+                    instructions=(
+                        "You control real iPhone and Android phones through Lusor MCP tools. "
+                        "Report concise, verified answers."
+                    ),
+                    tools=mcp_tool,
+                ) as agent,
+            ):
+                result = await agent.run("Call lusor_list_phones without opening any app.")
+                print(result.text)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+如需每次运行的租户凭据，请将 `static_headers` 替换为 `header_provider=lambda _kwargs: {"Authorization": f"Bearer {resolve_key()}"}`。对于基于 `Microsoft.Agents.AI` 的 .NET agent，通过官方 `ModelContextProtocol` C# SDK 连接到 `https://mcp.lusor.ai/mcp`，并将发现的 `AITool` 对象传入 `AsAIAgent(tools: ...)`。
+
+Python Agent Framework 1.23 移除了 WebSocket MCP 传输（`MCPWebsocketTool` 会抛出异常）；请始终使用 `MCPStreamableHTTPTool`。通过远程 MCP，`lusor_agent` 接受 `max_duration_seconds`（而非 `maxCredits`）；请使用相同的 `id` 和 `wait_seconds: 50` 轮询 `lusor_agent_status`，而不是再次调用 `lusor_agent`。Cloud Phone 购买和移除工具会先返回预览确认，而 `lusor_wipe_phone` 需要手机的准确名称。
+
+## 方案 2：AutoGen 兼容性（`McpWorkbench` 和 `FunctionTool`）
+
+如果你的团队在迁移到 Microsoft Agent Framework 之前仍在使用 AutoGen（`autogen-agentchat` 和 `autogen-ext[mcp]`），请通过 `McpWorkbench` 配合 `StreamableHttpServerParams` 连接，或通过 `httpx` 将 `https://api.lusor.ai/v1` 端点封装到 `autogen_core.tools.FunctionTool` 中，以实现 REST `maxCredits` 上限和有界轮询。
+
+安装 AutoGen 包：
+
+```bash
+pip install "autogen-agentchat>=0.5.0" "autogen-core>=0.5.0" "autogen-ext[mcp]>=0.5.0" "mcp>=1.9.0,<2.0.0" httpx
+```
+
+```python autogen_lusor_compat.py
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import time
+from typing import Any
+
+import httpx
+from autogen_core.tools import FunctionTool
+from autogen_ext.tools.mcp import McpWorkbench, StreamableHttpServerParams
+
+
+def build_autogen_lusor_tools(api_key: str, default_device: str | None = None) -> list[FunctionTool]:
+    headers = {"X-Api-Key": api_key}
+    pinned = default_device.strip() if default_device and default_device.strip() else None
+
+    def lusor_list_devices() -> str:
+        """List connected phones in the Lusor workspace."""
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=30.0,
+            follow_redirects=False,
+        ) as client:
+            response = client.get("/v1/devices")
+            response.raise_for_status()
+            return json.dumps(response.json())
+
+    def lusor_scrape(url: str, device: str | None = None) -> str:
+        """Read one app screen as Markdown via POST /v1/scrape and bounded GET polling.
+
+        For example, app://settings/general/about is an English-language iPhone Settings path;
+        on Android or other languages, substitute an address that matches the phone.
+        """
+        payload: dict[str, Any] = {"url": url.strip(), "formats": ["markdown"]}
+        chosen = device.strip() if device and device.strip() else pinned
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/scrape", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(60):
+                status = client.get(f"/v1/scrape/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Scrape {task_id} still processing")
+
+    def lusor_agent(prompt: str, max_credits: int | None = None, device: str | None = None) -> str:
+        """Run an autonomous natural-language task on a phone via POST /v1/agent."""
+        payload: dict[str, Any] = {"prompt": prompt.strip()}
+        if max_credits is not None:
+            payload["maxCredits"] = max_credits
+        chosen = device.strip() if device and device.strip() else pinned
+        if chosen:
+            payload["device"] = chosen
+        with httpx.Client(
+            base_url="https://api.lusor.ai",
+            headers=headers,
+            timeout=60.0,
+            follow_redirects=False,
+        ) as client:
+            started = client.post("/v1/agent", json=payload)
+            started.raise_for_status()
+            task_id = started.json()["id"]
+            for _ in range(120):
+                status = client.get(f"/v1/agent/{task_id}")
+                status.raise_for_status()
+                body = status.json()
+                if body.get("status") != "processing":
+                    return json.dumps(body)
+                time.sleep(2)
+            raise TimeoutError(f"Agent task {task_id} still processing")
+
+    return [
+        FunctionTool(lusor_list_devices, description="List connected phones in Lusor.", name="lusor_list_devices"),
+        FunctionTool(lusor_scrape, description="Read one app screen via Lusor /v1/scrape.", name="lusor_scrape"),
+        FunctionTool(lusor_agent, description="Run a mobile agent task via Lusor /v1/agent.", name="lusor_agent"),
+    ]
+
+
+async def check_autogen_mcp() -> None:
+    api_key = os.environ["LUSOR_API_KEY"].strip()
+    if not api_key:
+        raise ValueError("Set LUSOR_API_KEY in your environment.")
+
+    params = StreamableHttpServerParams(
+        url="https://mcp.lusor.ai/mcp",
+        headers={"Authorization": f"Bearer {api_key}"},
+    )
+    async with McpWorkbench(params) as workbench:
+        tools = await workbench.list_tools()
+        print("AutoGen McpWorkbench discovered tools:", len(tools))
+
+
+if __name__ == "__main__":
+    asyncio.run(check_autogen_mcp())
+```
+
+将 `workbench` 和 `build_autogen_lusor_tools(api_key)` 传入 `autogen_agentchat.agents.AssistantAgent`。保持 `follow_redirects=False`，以免 `X-Api-Key` 在重定向中泄露；当工作区有多台手机时传入可选的 `device`；在 HTTP `202` 之后只轮询匹配的 `GET` 路由。在 `POST /v1/interact` 上，使用从 0 开始的快照引用（`{"ref": "e0", "seq": 1}`）、从 0 开始的选择器，或 `{"x": 540, "y": 240}` 坐标；旧版从 1 开始的裸 `index` 定位会被拒绝。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 修复 |
+| --- | --- | --- |
+| `MCPWebsocketTool` 抛出错误 | Python Agent Framework 1.23 移除了 WebSocket MCP 传输 | 使用指向 `https://mcp.lusor.ai/mcp` 的 `MCPStreamableHTTPTool`。 |
+| Agent Framework 与 AutoGen 之间的 `mcp` 依赖冲突 | Agent Framework 1.23 使用 `mcp>=2.2.0,<3`，而 AutoGen 0.5 使用 `mcp>=1.9.0,<2.0.0` | 迁移期间将 Agent Framework 和旧版 AutoGen 放在独立的虚拟环境中。 |
+| MCP 或 REST 请求返回 `401` | `LUSOR_API_KEY` 缺失、已撤销或格式错误 | 在 [app.lusor.ai](https://app.lusor.ai) 的 **API keys** 下验证 `LUSOR_API_KEY`。MCP 发送 `Authorization: Bearer`，`/v1` 发送 `X-Api-Key`。 |
+| `400 device_required` | 工作区中存在多台手机且省略了 `device` | 调用 `lusor_list_phones` 或 `GET /v1/devices`，并传入目标手机 id。 |
+
+## 后续步骤
+
+<CardGroup cols={2}>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    查看全部 27 个 API-key MCP 工具和只读检查。
+  </Card>
+  <Card title="Python SDK" icon="code" href="/zh/sdks/python">
+    需要时从源码安装带类型标注的 Python 客户端。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    使用从 0 开始的快照引用和选择器驱动多轮手机会话。
+  </Card>
+  <Card title="安全与人工审批" icon="shield" href="/zh/core/safety-and-human-approvals">
+    设置 REST maxCredits 支出上限，并查看手机安全边界。
+  </Card>
+</CardGroup>

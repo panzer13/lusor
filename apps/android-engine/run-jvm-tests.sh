@@ -47,8 +47,14 @@ done < <(find test -name '*.java' -print0 | LC_ALL=C sort -z)
 "$JAVAC" -encoding UTF-8 -source 11 -target 11 -cp "$ANDROID_JAR" -d "$WORK/classes" "${SRC_FILES[@]}"
 "$JAVAC" -encoding UTF-8 -source 11 -target 11 -cp "$WORK/classes:$ANDROID_JAR" -d "$WORK/test-classes" "${TEST_FILES[@]}"
 
+echo "Running HumanizedMotionTest..."
+"$JAVA_BIN" -cp "$WORK/test-classes:$WORK/classes:$ANDROID_JAR" com.lusor.agent.HumanizedMotionTest
+
 echo "Running LocalDaemonTest..."
 "$JAVA_BIN" -cp "$WORK/test-classes:$WORK/classes:$ANDROID_JAR" com.lusor.agent.LocalDaemonTest
+
+echo "Running UiCaptureScreenSizeTest..."
+"$JAVA_BIN" -cp "$WORK/test-classes:$WORK/classes:$ANDROID_JAR" com.lusor.agent.UiCaptureScreenSizeTest
 
 echo "Running LocalMain --serve --stdio subprocess smoke..."
 python3 - "$JAVA_BIN" "$WORK/classes:$ANDROID_JAR" <<'PY'
@@ -98,6 +104,7 @@ replies = [json.loads(line) for line in stdio_res.stdout.strip().splitlines()]
 assert len(replies) == 6, f"expected 6 replies, got {len(replies)}: {replies}"
 assert replies[0]["ok"] is True and replies[0]["id"] == "sub-1" and replies[0]["data"]["mode"] == "daemon"
 assert replies[1]["ok"] is True and replies[1]["id"] == 2 and replies[1]["data"]["license"] == "MIT"
+assert replies[1]["data"].get("humanize") is True and "humanize" in replies[1]["data"].get("capabilities", [])
 assert replies[2]["ok"] is True and replies[2]["id"] == "sub-3" and "epoch_ms" in replies[2]["data"]
 assert replies[3]["ok"] is False and replies[3]["error"] == "invalid JSON request"
 assert replies[4]["ok"] is False and "exceeds maximum length" in replies[4]["error"]

@@ -1,0 +1,265 @@
+---
+title: "简介"
+description: "面向 AI Agent 的隐蔽移动基础设施，运行在真实的 iOS 和 Android 手机上，内置代理、电话号码、Agent Mail 以及 /v1/web/*。"
+---
+
+Lusor 是面向 AI Agent 的隐蔽移动基础设施。你可以在真实的 iOS 和 Android 手机上运行 Agent、`phone.*` 脚本和确定性工作流，具备真实设备指纹、零虚拟机痕迹、持久登录的手机配置文件，以及内置的住宅和移动代理（Lusor Internet）。先从 `/v1/web/*` 上的同步公开发现能力开始，当任务需要已登录的应用或写入操作时，再交给已配对的个人手机，或托管的 Cloud iPhone、Cloud Android 手机。
+
+```mermaid
+flowchart LR
+  subgraph callers ["你的代码或 AI 应用"]
+    sdk["TypeScript 和 Python SDK"]
+    rest["REST API\napi.lusor.ai"]
+    cli["CLI\nphone-cli / npx lusor-ai"]
+    mcp["MCP (mcp.lusor.ai)\nChatGPT, Claude, Cursor, Codex, Pi"]
+  end
+
+  lusor["Lusor"]
+
+  subgraph infra ["真实手机 + Web API"]
+    web["Web API\nPOST /v1/web/*"]
+    own["你自己的 iPhone 或 Android"]
+    cloud["Cloud iPhone 和 Cloud Android\n住宅/移动 IP、短信、邮件"]
+  end
+
+  output["结构化输出\nJSON、Markdown\n截图、录屏"]
+
+  sdk --> lusor
+  rest --> lusor
+  cli --> lusor
+  mcp --> lusor
+  lusor --> web
+  lusor --> own
+  lusor --> cloud
+  web --> output
+  own --> output
+  cloud --> output
+```
+
+了解 Lusor 技术栈的六大核心构建模块：
+
+<CardGroup cols={2}>
+  <Card title="Cloud iPhone 和 Android" icon="mobile" href="/zh/phones/personal-vs-cloud">
+    开通隔离的 Cloud iPhone（iOS 27）和 Cloud Android 手机，或免费配对你自己拥有的 iPhone 或 Android 手机。
+  </Card>
+  <Card title="住宅和移动代理" icon="globe" href="/zh/phones/internet-and-static-ip">
+    选择轮换的住宅或移动 IP，在符合条件的 Cloud Android 套餐上保留 Persistent IP，或接入你自己的代理。
+  </Card>
+  <Card title="电话号码和 Agent Mail" icon="envelope" href="/zh/phones/phone-numbers-and-email">
+    查看工作区电话号码、收到的短信以及 Agent Mail 收件箱，覆盖你的所有手机和 Agent。
+  </Card>
+  <Card title="Web API (/v1/web/*)" icon="globe" href="/zh/core/web-api">
+    在 10 个来源（包括 AI Search）上运行 29 种同步查询，消耗 1 到 5 个积分、0 手机分钟，并可交接给真实手机。
+  </Card>
+  <Card title="Interact 和 Agent" icon="arrow-pointer" href="/zh/interact">
+    运行 phone.* 代码、自然语言提示、直接手机操作，或自主多步 Agent，并支持完整的会话回放。
+  </Card>
+  <Card title="phone-cli 和 Kits" icon="terminal" href="/zh/core/phone-cli">
+    无需 LLM 密钥即可驱动本地 iOS 27+ iPhone、Android 手机和 --cloud 手机，或安装 MIT Kits 和 App Skills。
+  </Card>
+</CardGroup>
+
+不确定该选哪个端点？在[选择调用方式](/zh/core/overview)中对比 `/v1/web/*`、[Interact](/zh/interact)、[Agent](/zh/core/agent)、[Kits 和 App Skills](/zh/core/kits-and-app-skills) 以及直接读取屏幕（[Scrape](/zh/core/scrape)、[Map](/zh/core/map) 和 [Crawl](/zh/core/crawl)）。
+
+## 使用 `phone-cli` 从终端控制手机
+
+安装 `phone-cli`，即可在真实的 iOS 27+ iPhone（无需 Xcode）和 Android 手机上获得扁平化、零 LLM 密钥的终端控制能力，以及本地 stdio MCP 服务器（`phone mcp`）。如果想对托管的 Lusor Cloud Phone 运行同样的命令，请传入 `--cloud`。
+
+```bash
+npm install -g phone-cli
+phone devices
+phone snapshot
+```
+
+<Card title="phone-cli" icon="terminal" href="/zh/core/phone-cli" arrow>
+  扁平化终端命令、代际快照引用、内置 Agent 技能，以及面向 iOS 27+、Android 和可选 --cloud 手机的 stdio MCP。
+</Card>
+
+## 在 Android Chrome 上使用 Playwright
+
+在 **Cloud 和个人手机** 下，通过 CDP 将 Playwright 或 Puppeteer 连接到真实 Android 手机上的 Chrome。参见 [在 Android Chrome 上使用 Playwright](/zh/playwright) 和 [通过 CDP 连接 Chrome](/zh/phones/browser-cdp)。
+
+## 你的第一个请求
+
+在 [Lusor 应用](https://app.lusor.ai) 的 **Settings → API Keys** 中创建 API 密钥，然后列出工作区中的手机：
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/devices \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, requests
+
+r = requests.get(
+    "https://api.lusor.ai/v1/devices",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+)
+print(r.json())
+```
+
+```javascript Node.js
+const res = await fetch("https://api.lusor.ai/v1/devices", {
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY },
+});
+console.log(await res.json());
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const phones = await lusor.devices.list();
+for (const phone of phones) console.log(phone.id, phone.name, phone.connected);
+```
+
+</CodeGroup>
+
+响应会列出每部手机及其 `id`，以及它是否处于 `connected` 状态。[快速开始](/zh/quickstart)会带你完成第一个 Agent 任务。
+
+## TypeScript SDK
+
+`@lusor/sdk` 是 API 的 TypeScript 客户端。它需要 Node 18.17 或更高版本，或任何支持 `fetch` 的运行时。
+
+```bash
+npm install @lusor/sdk
+```
+
+`lusor.web.*` 运行同步的 `/v1/web/*` 查询，不占用手机分钟。`interact`、`agent`、`scrape` 和 `crawl` 会在手机上启动任务并等待结果，而 `map` 会立即返回。`lusor.device(id)` 是单部手机的句柄，`lusor.session(id)` 是单次运行的句柄。
+
+<CodeGroup>
+
+```ts Web API
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const apps = await lusor.web.appStore.search({ query: "podcast", limit: 5 });
+console.log(apps.creditsUsed, apps.data.apps[0]?.appUrl);
+```
+
+```ts Interact
+const turn = await lusor.interact("app://settings", {
+  code: 'await phone.tap({ text: "General" });',
+  formats: ["markdown"],
+});
+const next = await lusor.interact(turn.id, { prompt: "Open About and read the model name." });
+console.log(next.output);
+```
+
+```ts Agent
+const task = await lusor.agent({
+  prompt: "Open Settings and tell me which software version this phone runs.",
+});
+console.log(task.data, task.recordingUrl);
+```
+
+```ts Phone
+const turn = await lusor.interact({
+  device: deviceId,
+  direct: [{ type: "home" }, { type: "screenshot" }],
+});
+const { apps } = await lusor.device(deviceId).listApps();
+```
+
+```ts Session
+const { id } = await lusor.startAgent({ prompt: "Open Settings and tap About" });
+const run = lusor.session(id);
+const { status } = await run.status();
+console.log(status);
+```
+
+```ts Scrape
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown", "screenshot"],
+});
+console.log(doc.markdown, doc.screenshot);
+```
+
+```ts Map
+const map = await lusor.map("app://settings", { search: "about" });
+console.log(map.links);
+```
+
+```ts Crawl
+const general = await lusor.crawl("app://settings/general", { limit: 30, maxDiscoveryDepth: 1 });
+for (const page of general.data) console.log(page.metadata.url, page.markdown);
+```
+
+</CodeGroup>
+
+[TypeScript SDK](/zh/sdks/typescript) 介绍了安装、错误和超时，该包的 [README](https://www.npmjs.com/package/@lusor/sdk) 介绍了所有方法。
+
+## 基础 URL
+
+```
+https://api.lusor.ai
+```
+
+所有端点都在 `/v1` 下进行版本管理。除非端点另有说明，请求和响应均为 JSON。例如，截图端点返回 PNG 字节。
+
+## `phone-cli`、本地 CLI、Kits 与安全
+
+无需注册即可在你自己的 Android 手机或 iPhone 上本地运行 Lusor，安装 MIT Kits 和 App Skills，或了解 Lusor 如何在 Pi 上运行以及如何保护敏感操作：
+
+<CardGroup cols={2}>
+  <Card title="phone-cli" icon="terminal" href="/zh/core/phone-cli">
+    通过 npm install -g phone-cli 获得面向真实 iOS 27+ iPhone、Android 手机和可选 --cloud 手机的扁平化零 LLM 密钥 CLI 与 stdio MCP。
+  </Card>
+  <Card title="Kits 和 App Skills" icon="box-open" href="/zh/core/kits-and-app-skills">
+    使用 npx skills add lusor-ai/lusor 安装 App Skills，并运行五个 MIT Kits。
+  </Card>
+  <Card title="本地 CLI" icon="terminal" href="/zh/core/local-cli">
+    使用 npx lusor-ai 驱动本地 Android 手机和 iPhone，或添加 --cloud 使用 Lusor Cloud。
+  </Card>
+  <Card title="基于 Pi 构建" icon="microchip" href="/zh/core/built-on-pi">
+    Pi 扩展、codemode、InteractEngine 和代际快照引用的工作原理。
+  </Card>
+  <Card title="视频抓取" icon="video" href="/zh/core/video-scraping">
+    使用 --formats video 在本地观看并转写短视频应用内容。
+  </Card>
+  <Card title="安全与人工审批" icon="shield-halved" href="/zh/core/safety-and-human-approvals">
+    运行时防护、Vault 密钥隔离、maxCredits 支出上限以及 awaiting_human 关卡。
+  </Card>
+  <Card title="连接 AI 应用" icon="plug" href="/zh/connect">
+    将 Lusor 的远程 MCP 服务器添加到 AI 应用、编码 Agent 和框架中。
+  </Card>
+</CardGroup>
+
+## 探索文档
+
+<CardGroup cols={2}>
+  <Card title="快速开始" icon="rocket" href="/zh/quickstart">
+    创建 API 密钥、发送第一个任务，并了解核心概念。
+  </Card>
+  <Card title="Cloud 和个人手机" icon="mobile" href="/zh/phones/overview">
+    管理 Cloud iPhone、Cloud Android 手机、个人手机、住宅和移动代理、短信、Agent Mail 以及通过 CDP 连接的 Chrome。
+  </Card>
+  <Card title="phone-cli、Kits 与本地" icon="terminal" href="/zh/core/phone-cli">
+    从终端控制真实手机、运行本地 CLI 命令，并安装 MIT Kits 和 App Skills。
+  </Card>
+  <Card title="Interact" icon="arrow-pointer" href="/zh/interact">
+    在任意已连接的手机上运行提示、phone.* 代码和直接手机操作轮次。
+  </Card>
+  <Card title="Agent 和会话" icon="robot" href="/zh/agents/create-an-agent">
+    运行一次性 Agent 任务、创建持久 Agent、跟踪会话并处理 webhook。
+  </Card>
+  <Card title="Web API 和屏幕读取" icon="globe" href="/zh/core/web-api">
+    调用 29 种同步 /v1/web/* 查询，或使用 Scrape、Map 和 Crawl 直接读取应用屏幕。
+  </Card>
+  <Card title="计费和限制" icon="credit-card" href="/zh/billing/credits-and-minutes">
+    积分、Lusor Phone 分钟数和速率限制。
+  </Card>
+  <Card title="API 参考" icon="code" href="/zh/api-reference/introduction">
+    所有端点，附带交互式调试台。
+  </Card>
+</CardGroup>
+
+## GitHub 上的开源项目
+
+<Card title="在 GitHub 上为 Lusor 加星" icon="github" href="https://github.com/lusor-ai/lusor" arrow>
+  查看源码、报告问题，或为仓库加星。
+</Card>

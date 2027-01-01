@@ -1,0 +1,80 @@
+---
+title: "GitHub Copilot CLI"
+description: "通过 copilot mcp add 或 ~/.copilot/mcp-config.json 将 Lusor 添加为 GitHub Copilot CLI 的远程 HTTP MCP 服务器。"
+---
+
+GitHub Copilot CLI 会从用户级的 `~/.copilot/mcp-config.json`，或仓库内的 `.mcp.json` 和 `.github/mcp.json` 连接远程 HTTP MCP 服务器。
+
+## 前提条件
+
+- 已安装 GitHub Copilot CLI（`copilot`）并已登录 GitHub。
+- 拥有 [app.lusor.ai](https://app.lusor.ai) 上的 Lusor 账号，且至少连接了一台 iPhone、Android 手机或 Lusor Phone。
+- 企业版计划需确保组织内的 MCP 允许列表策略允许 `https://mcp.lusor.ai/mcp`。
+
+## 将 Lusor 添加到 GitHub Copilot CLI
+
+<Steps>
+  <Step title="添加服务器">
+    ```bash
+    copilot mcp add --transport http lusor https://mcp.lusor.ai/mcp
+    ```
+
+    该命令会在 `~/.copilot/mcp-config.json` 的 `mcpServers` 下写入一个 `lusor` 条目。
+  </Step>
+  <Step title="检查并登录">
+    启动 `copilot` 并运行：
+
+    ```text
+    /mcp
+    ```
+
+    选择 `lusor`，完成浏览器中的 Lusor OAuth 登录，并选择 Copilot CLI 应使用其手机的工作区。如果 `lusor` 显示 `needs-auth`，请运行 `/mcp auth lusor`。
+  </Step>
+  <Step title="尝试只读检查">
+    在 Copilot CLI 会话中提问：*"列出我的 Lusor 手机。"*
+
+    预期结果：`/mcp` 显示 `lusor` 已连接并带有 20 个登录工具，Copilot 会调用 `lusor_list_phones` 列出每台手机的名称、id 和在线状态，而无需打开应用。
+  </Step>
+</Steps>
+
+## 手动配置
+
+将服务器添加到 `~/.copilot/mcp-config.json`（用户级）或 `.mcp.json` / `.github/mcp.json`（项目级）。GitHub Copilot CLI 读取 `mcpServers`，不读取 VS Code 的 `.vscode/mcp.json`。
+
+```json ~/.copilot/mcp-config.json
+{
+  "mcpServers": {
+    "lusor": {
+      "type": "http",
+      "url": "https://mcp.lusor.ai/mcp",
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+当服务器名称相同时，项目级 `.mcp.json` 会覆盖 `~/.copilot/mcp-config.json`。请在 Copilot CLI 中使用 OAuth 登录（`/mcp`），不要在命令行中传递明文 API 密钥，也不要在 `mcp-config.json` 或仓库文件中保存静态 `Authorization` 请求头。
+
+<Note>
+GitHub.com 上的 GitHub Copilot 云端编码代理不支持 OAuth 远程 MCP 服务器。如需为仓库的云端代理配置 MCP，请在 GitHub 仓库设置中将密钥保存为 `COPILOT_MCP_LUSOR_API_KEY` 密钥，并在其中引用 `"Authorization": "Bearer $COPILOT_MCP_LUSOR_API_KEY"`，不要在仓库文件中放置静态密钥。
+</Note>
+
+## 添加 Kits、App Skills 和本地 CLI
+
+安装 Lusor 的开源 Kits 和 App Skills，让 Copilot CLI 了解经过验证的移动端工作流：
+
+```bash
+npx skills add lusor-ai/lusor
+```
+
+Copilot CLI 还可以针对本地 Android 手机、iPhone、模拟器、仿真器或 Lusor Cloud Phones 运行 [Local CLI](/zh/core/local-cli) 命令（`npx lusor-ai`）。
+
+## 常见故障与恢复
+
+| 症状 | 原因 | 解决方法 |
+| --- | --- | --- |
+| `/mcp` 中不显示 `lusor` | 配置被放在了 `.vscode/mcp.json`，而不是 `~/.copilot/mcp-config.json`、`.mcp.json` 或 `.github/mcp.json` | 将 `mcpServers` 条目移到 `~/.copilot/mcp-config.json` 或 `.mcp.json`。 |
+| 服务器显示 `needs-auth` | OAuth 令牌尚未授权或已过期 | 在 Copilot CLI 中运行 `/mcp auth lusor` 并重新登录。 |
+| 服务器被策略阻止 | 企业 MCP 允许列表已启用 | 请企业管理员允许 `https://mcp.lusor.ai/mcp`。 |
+
+有关 Lusor 通过 MCP 允许的操作，请参阅[连接 AI 应用](/zh/connect)。
